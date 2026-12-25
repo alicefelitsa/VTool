@@ -56,6 +56,7 @@ public partial class MainWindow : Window
         player = new Player(vlc);
         View.MediaPlayer = player;
         SetupPreview();
+        SetupTones();
         Files.ItemsSource = assets;
         foreach (var entry in store.Load<Entry[]>("queue") ?? [])
         {
@@ -255,6 +256,7 @@ public partial class MainWindow : Window
         for (int i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
         void Brush(string name, string light, string night) =>
             Application.Current.Resources[name] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? night : light));
+        Brush("DoneInk", "#405D87", "#AEC4E6");
         Brush("Brand", "#305BDD", "#4168DF");
         Brush("BlueSoft", "#EAF0FF", "#243758"); Brush("BlueInk", "#254FC3", "#A5C3FF");
         Brush("GreenSoft", "#DCF6EA", "#163E34"); Brush("GreenInk", "#096544", "#88E5BC");
@@ -435,9 +437,11 @@ public partial class MainWindow : Window
     }
     async void StartQueue(object s, RoutedEventArgs e)
     {
+        if (!running && !paused) batchFailed = false;
         paused = false; RefreshQueueBadge();
         if (running) return;
         running = true;
+        bool notify = false;
         try
         {
             while (!paused && queue.FirstOrDefault(x => x.State == "等待中") is Entry entry)
@@ -458,9 +462,11 @@ public partial class MainWindow : Window
                     entry.State = "已完成"; entry.Fraction = 1; entry.Info = entry.Result;
                 }
                 catch (OperationCanceledException) { entry.State = closing ? "等待中" : "已取消"; entry.Info = "重新处理将从头开始"; entry.Fraction = 0; }
-                catch (Exception ex) { entry.State = "失败"; entry.Info = ex.Message; Log.Error(ex, "任务失败 {Name}", entry.Name); }
+                catch (Exception ex) { batchFailed = true; entry.State = "失败"; entry.Info = ex.Message; Log.Error(ex, "任务失败 {Name}", entry.Name); }
                 finally { current = null; entry.Refresh(); SaveQueue(); }
+                notify = entry.State is "已完成" or "失败";
             }
+            if (notify && !paused && !closing) NotifyBatch();
         }
         catch (Exception ex) { Error(ex); }
         finally

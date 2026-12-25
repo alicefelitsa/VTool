@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.IO;
+using System.Windows.Media;
 
 namespace Studio;
 
@@ -67,6 +68,8 @@ public partial class MainWindow
                     else
                     {
                         var tools=new[]{RunAllButton,PauseButton,CancelButton,RetryButton,RemoveButton,ClearButton};
+                        Check(Box(Tone).Right<Box(Audition).Left && Box(Audition).Right<Box(OpenButton).Left
+                            && Box(QueueHint).Width>150,id+" tone controls");
                         Check(EmptyQueue.IsVisible&&tools.All(b=>!b.IsEnabled)&&!OpenButton.IsEnabled,id+" disabled");
                         Check(tools.All(b=>Box(b).Right<=ActualWidth&&Box(b).Bottom<Box(Tasks).Top)
                             &&!tools.Any(a=>tools.Any(b=>a!=b&&Box(a).IntersectsWith(Box(b)))),id+" toolbar");
@@ -82,6 +85,28 @@ public partial class MainWindow
         await Task.Delay(3200);
         Check(Equals(AddQueueButton.Content,"加入队列")&&QueueBadge.IsVisible,"feedback timeout");
         Nav.SelectedIndex=4;Tasks.SelectedIndex=0;capture("waiting");
+        IEnumerable<DependencyObject> Children(DependencyObject parent)
+        {
+            for(int k=0;k<VisualTreeHelper.GetChildrenCount(parent);k++)
+            {
+                var child=VisualTreeHelper.GetChild(parent,k);
+                yield return child;
+                foreach(var nested in Children(child))yield return nested;
+            }
+        }
+        var label=Children(Tasks).OfType<TextBlock>().Single(t=>t.Name=="StateLabel");
+        var progress=Children(Tasks).OfType<ProgressBar>().Single();
+        for(int i=0;i<2;i++)
+        {
+            ThemeClick(this,new());
+            foreach(var (state,key) in new[]{("已完成","DoneInk"),("处理中","BlueInk"),("失败","RedInk"),("已取消","Sub"),("等待中","Sub")})
+            {
+                queue[0].State=state;queue[0].Refresh();UpdateLayout();
+                await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.Background);
+                Check(label.Text==state && Equals(label.Foreground,FindResource(key)) &&
+                    progress.IsVisible==(state=="处理中") && Equals(progress.Foreground,FindResource("Brand")),$"badge {state} dark={dark}");
+            }
+        }
         if(assets.Single().Bytes<2000000)
         {
             StartQueue(this,new());

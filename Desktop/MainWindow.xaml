@@ -356,13 +356,40 @@
             <DataTemplate>
               <StackPanel>
                 <DockPanel>
-                  <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Foreground="{DynamicResource Link}" />
-                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="StateIcon" FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE711;"
+                               Foreground="{Binding Foreground,ElementName=StateLabel}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="StateLabel" Text="{Binding State}" FontSize="12" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
                 </DockPanel>
                 <TextBlock Text="{Binding Settings}" Margin="0,5,0,0" FontSize="12" Foreground="{DynamicResource Sub}" TextWrapping="Wrap"/>
-                <ProgressBar Height="5" Margin="0,10" Foreground="{DynamicResource Accent}" Background="{DynamicResource Line}" BorderThickness="0" Maximum="1" Value="{Binding Fraction}" />
-                <TextBlock Text="{Binding Info}" Foreground="{DynamicResource Sub}" TextWrapping="Wrap" />
+                <ProgressBar x:Name="ActiveProgress" Height="4" Margin="0,9,0,2" Visibility="Collapsed"
+                             Foreground="{DynamicResource Brand}" Background="{DynamicResource Line}" BorderThickness="0" Maximum="1" Value="{Binding Fraction}" />
+                <TextBlock Text="{Binding Info}" Margin="0,5,0,0" Foreground="{DynamicResource Sub}" TextWrapping="Wrap" />
               </StackPanel>
+              <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding State}" Value="已完成">
+                  <Setter TargetName="StateIcon" Property="Text" Value="&#xE73E;"/>
+                  <Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource DoneInk}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="处理中">
+                  <Setter TargetName="StateIcon" Property="Text" Value="&#xE895;"/>
+                  <Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource BlueInk}"/>
+                  <Setter TargetName="ActiveProgress" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="等待中">
+                  <Setter TargetName="StateIcon" Property="Text" Value="&#xE823;"/>
+                  <Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource Sub}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="已取消">
+                  <Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource Sub}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding State}" Value="失败">
+                  <Setter TargetName="StateIcon" Property="Text" Value="&#xE783;"/>
+                  <Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource RedInk}"/>
+                </DataTrigger>
+              </DataTemplate.Triggers>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
@@ -370,6 +397,11 @@
       </Border>
       <DockPanel Grid.Row="2" Margin="0,14,0,0">
         <Button x:Name="OpenButton" Content="打开输出目录" Tag="&#xE8B7;" Style="{StaticResource BlueAction}" Click="OpenResult" Margin="8,0,0,0" DockPanel.Dock="Right" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,4,0">
+          <TextBlock Text="完成提示音" VerticalAlignment="Center" Foreground="{DynamicResource Sub}" Margin="0,0,8,0"/>
+          <ComboBox x:Name="Tone" Width="90" AutomationProperties.Name="完成提示音" ToolTip="整批任务结束时提醒一次。选择关闭可同时关闭失败提醒。"/>
+          <Button x:Name="Audition" Content="试听" Click="PreviewTone" Tag="&#xE767;" Style="{StaticResource BlueAction}" Margin="8,0,0,0"/>
+        </StackPanel>
         <TextBlock x:Name="QueueHint" TextWrapping="Wrap" VerticalAlignment="Center" Text="按顺序处理，暂停将在当前任务结束后生效。" />
       </DockPanel>
     </Grid>

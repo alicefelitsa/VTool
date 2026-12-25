@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Threading;
 using VideoEngine;
 
@@ -132,9 +133,23 @@ public partial class MainWindow
         int done = queue.Count(item => item.State == "已完成");
         ClearButton.IsEnabled = done > 0;
         UpdateSelection();
-        QueueHint.Text = queue.Count == 0 ? "队列为空" :
-            (paused ? (active ? "当前任务完成后暂停   ·   " : "已暂停   ·   ") : "") +
-            $"等待 {waiting} 项   ·   完成 {done} 项   ·   失败 {queue.Count(x => x.State == "失败")} 项";
+        if (queue.Count == 0) { QueueHint.Text = "队列为空"; return; }
+        QueueHint.Inlines.Clear();
+        void AddCount(string text, string color)
+        {
+            if (QueueHint.Inlines.Count > 0) QueueHint.Inlines.Add("  ·  ");
+            var run = new Run(text);
+            run.SetResourceReference(TextElement.ForegroundProperty, color);
+            QueueHint.Inlines.Add(run);
+        }
+        if (paused) AddCount(active ? "当前任务完成后暂停" : "已暂停", "AmberInk");
+        if (active) AddCount("处理中 1 项", "BlueInk");
+        int failed = queue.Count(x => x.State == "失败");
+        int canceled = queue.Count(x => x.State == "已取消");
+        AddCount($"等待 {waiting} 项", "Sub");
+        AddCount($"完成 {done} 项", done > 0 ? "DoneInk" : "Sub");
+        AddCount($"失败 {failed} 项", failed > 0 ? "RedInk" : "Sub");
+        if (canceled > 0) AddCount($"已取消 {canceled} 项", "Sub");
     }
 
     void ConfirmAdded(int count)

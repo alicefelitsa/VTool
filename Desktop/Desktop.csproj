@@ -16,6 +16,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Assets/Tones/*.wav" LogicalName="Tones.%(Filename).wav" />
     <Resource Include="Assets\VTool.ico" />
     <ProjectReference Include="../Engine/Engine.csproj" />
     <PackageReference Include="LibVLCSharp.WPF" Version="3.10.2" />

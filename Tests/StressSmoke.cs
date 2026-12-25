@@ -9,6 +9,8 @@ public partial class MainWindow
     async Task QueueStress(string root)
     {
         var timer=Stopwatch.StartNew();
+        var sounds=new List<string>();
+        playTone=sounds.Add;
         using var self=Process.GetCurrentProcess();
         var log=Path.Combine(root,"stress.txt");
         void Note(string message)=>File.AppendAllText(log,$"{timer.Elapsed.TotalSeconds:F1}s {message}\n");
@@ -38,6 +40,7 @@ public partial class MainWindow
         StartQueue(this,new());
         Pause(this,new());
         while(running)await Task.Delay(100);
+        if(sounds.Count!=0)throw new Exception("暂停时不应响铃");
         if(!PauseButton.IsEnabled||!Equals(PauseButton.Content,"继续队列")||queue[0].State!="失败"||queue[1].State!="等待中")throw new Exception("暂停或错误恢复失败");
         Pause(this,new());
         int next=0;
@@ -48,6 +51,7 @@ public partial class MainWindow
             await Task.Delay(150);
         }
         Sample(100);
+        if(!sounds.SequenceEqual(new[]{"warning"}))throw new Exception("批量任务结束应仅提醒一次失败");
         if(queue.Skip(1).Any(q=>q.State!="已完成"))throw new Exception(queue.Skip(1).First(q=>q.State!="已完成").Info);
         if(queue.Skip(1).Select(q=>q.Result).Distinct().Count()!=100)throw new Exception("重复输出");
         var persisted=store.Load<Entry[]>("queue")!;

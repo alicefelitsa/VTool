@@ -17,6 +17,26 @@ public partial class MainWindow
         {
             while(running)await Task.Delay(100);
         }
+        var sounds=new List<string>();
+        playTone=sounds.Add;
+        foreach(var id in ToneIds.Where(x=>x!="off").Append("warning"))
+        {
+            using var stream=ToneStream(id);
+            using var header=new BinaryReader(stream,System.Text.Encoding.ASCII,true);
+            stream.Position=28;
+            int bytesPerSecond=header.ReadInt32();
+            Check(bytesPerSecond>0 && stream.Length-44>=2L*bytesPerSecond,"minimum duration "+id);
+            stream.Position=0;
+            using var sound=new System.Media.SoundPlayer(stream);
+            sound.Load();
+            Check(sound.IsLoadCompleted,"tone "+id);
+        }
+        Tone.SelectedIndex=ToneIds.Length-1;
+        NotifyBatch();
+        Check(!Audition.IsEnabled&&sounds.Count==0,"disable notifications");
+        Tone.SelectedIndex=1;PreviewTone(this,new());
+        Check(sounds.SequenceEqual(new[]{"bubble"})&&store.Load<string>("completionTone")=="bubble","audition and persist");
+        sounds.Clear();
         var first=assets.First();
         var copy=Path.Combine(folder,"second video"+Path.GetExtension(first.Path));
         if(new FileInfo(first.Path).Length>2000000)return;
@@ -87,9 +107,10 @@ public partial class MainWindow
         Fast.IsChecked=false;RefreshOptions();
         Nav.SelectedIndex=4;
         StartQueue(this,new());Cancel(this,new());await WaitForQueue();
-        Check(queue[0].State=="已取消","cancel job");
+        Check(queue[0].State=="已取消"&&sounds.Count==0,"cancel job silently");
         Tasks.SelectedIndex=0;Retry(this,new());await WaitForQueue();
         Check(queue[0].State=="已完成"&&Directory.Exists(queue[0].Result),"retry job");
+        Check(sounds.SequenceEqual(new[]{"bubble"}),"single success tone");
         Tasks.SelectedIndex=0;RemoveTask(this,new());
         Check(queue.Count==0,"remove queue entry");
         Nav.SelectedIndex=0;
