@@ -101,7 +101,8 @@ public partial class MainWindow
         ((CheckBox)SubTracks.Children[0]).IsChecked=true;
         Check(Rule(true)=="2"&&Rule(false)=="3","explicit audio and sub selection");
         ResetOptions(this,new());
-        Check(SliceMode.SelectedIndex==0&&LayoutMode.SelectedIndex==0&&Position.SelectedIndex==3&&Start.Text=="0"&&End.Text==""&&SelectedHeights().SequenceEqual([0]),"reset controls");
+        Check(SliceMode.SelectedIndex==(int)Slice.HlsTs && Parameter.Text=="6" && Encrypt.IsChecked==false &&
+            LayoutMode.SelectedIndex==0&&Position.SelectedIndex==3&&Start.Text=="0"&&End.Text==""&&SelectedHeights().SequenceEqual([0]),"reset controls");
         Quality.SelectedIndex=0;
         Check(RateHint.Text.Contains("高画质") && RateHint.Text.Contains("预览为原片"),"quality guidance");
         Bitrate.Text="2300";

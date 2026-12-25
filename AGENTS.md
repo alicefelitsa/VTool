@@ -256,3 +256,10 @@ git diff --cached --check
 
 - 按用户要求将转码“目标体积”改为“输出文件大小”，比例项改为“压缩至原片的 70%”等，保留“不限制”。加宽下拉框，更新提示、无障碍名称和 README。计算规则、比例值及存储键均不变。LayoutSmoke 覆盖四档、默认项、深浅主题及最小/常规窗口文字宽度，Release 构建和桌面交互通过。
 - 用户询问 AVI、WMV、RMVB 支持情况。隔离测试确认 AVI/MPEG4 和 WMV/WMV2 可经目录导入，手动指定 .rmvb 扩展名的 RealMedia/RV20 样片可导入，三者均转码成功。未用真实 RV40 可变码率文件验证。当前筛选未列 RMVB，目录会跳过，未改筛选或已发布附件。
+
+### 2026-12-26 · v0.2.8 发布后开发版 · 默认 6 秒 TS、安卓实播和右栏间距
+
+- Desktop/MainWindow 桌面新建与重置默认 Slice.HlsTs、6 秒，保留普通切片可选、旧队列与引擎 Job 默认含义。用户红框实为顶部，输出设置标题固定上边距导致首行多 12 DIP，改为切片、裁剪、合成分组的下边距，底部共用区域保持不变。README、InteractionSmoke、LayoutSmoke 和 DesktopSmoke 更新。
+- 21 秒 1280×720 25fps H.264/AAC 样片实测，QSV 默认强制 I 帧未形成可切分 IDR，原结果 10.24、10.24、0.52 秒。Engine/Render.cs 对 HLS 硬件编码强制 IDR，QSV 与 AMF 用 -forced_idr，NVENC 用 -forced-idr。QSV 重测 6、6、6、3 秒，四个视频 TS 可单独解码。设置 VTOOL_HLS_TEST=1 后运行 Smoke.ps1 -InputPath 指向上述规格短片，检查桌面默认入队及分段，再移除该测试环境变量。未在 AMD、NVIDIA 实机验证。
+- Android 14 Pixel 7 API 34 只读模拟器，临时 Java 原生 APP 经本机 HTTP 播放原始 master.m3u8。Media3 ExoPlayer 1.4.1 和系统 MediaPlayer 均起播并跨首片，从约 7 秒跳至 14 秒后播完。系统播放器跳转后约 4 秒才看到进度继续。Media3 全程连续播放 21 秒，视频渲染 525 帧、音频缓冲 906、丢帧 0。模拟器关闭声音，未实测扬声器或安卓真机。已卸载临时 APP 并关闭模拟器和服务。
+- 本机 Release 构建零警告零错误，基础与 matrix 引擎共 78 PASS。初次桌面交互在部分重复批次后超时，原因未确认，后续两轮完整桌面测试通过。明暗两主题×两种窗口×四页的首行及底部位置均通过。此次仅更新开发版，不替换正式附件。

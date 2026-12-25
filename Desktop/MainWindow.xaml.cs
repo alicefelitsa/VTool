@@ -72,6 +72,7 @@ public partial class MainWindow : Window
         Init(Quality, "高画质 · 18", "标准 · 22", "高压缩 · 28", "小体积 · 32");
         Quality.SelectedIndex = 1;
         Init(SliceMode, "固定时长", "平均分段", "指定切点", "目标大小（近似）", "按章节", "HLS · MPEG-TS", "HLS · fMP4");
+        SliceMode.SelectedIndex = (int)Slice.HlsTs;
         Init(LayoutMode, "视频拼接", "批量添加片头片尾", "画中画", "图片水印", "左右拼接", "上下拼接", "四宫格", "替换 / 添加音频", "文字水印");
         Init(Position, "左上", "右上", "左下", "右下");
         Position.SelectedIndex = 3;
@@ -234,7 +235,8 @@ public partial class MainWindow : Window
     {
         AudioRule.SelectedIndex = SubRule.SelectedIndex = Format.SelectedIndex = CopyFormat.SelectedIndex = Fps.SelectedIndex = Codec.SelectedIndex = 0;
         Device.SelectedIndex = 0; Quality.SelectedIndex = 1; Fast.IsChecked = Burn.IsChecked = Encrypt.IsChecked = false; Fallback.IsChecked = true;
-        SliceMode.SelectedIndex = LayoutMode.SelectedIndex = 0;
+        SliceMode.SelectedIndex = (int)Slice.HlsTs;
+        LayoutMode.SelectedIndex = 0;
         Position.SelectedIndex = 3;
         SizeTarget.SelectedIndex = 0;
         Bitrate.Clear(); Start.Text = "0"; End.Clear(); Crop.Clear(); External.Clear(); Extra.Clear(); EndClip.Clear(); Prefix.Text = "part"; Parameter.Text = "6"; Percent.Text = "25";

@@ -200,7 +200,7 @@
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="0,0,4,0">
-            <StackPanel x:Name="SliceBox">
+            <StackPanel x:Name="SliceBox" Margin="0,0,0,12">
               <TextBlock Style="{StaticResource Heading}" Text="切片设置" />
               <TextBlock Style="{StaticResource Hint}" Text="切片方式" />
               <ComboBox x:Name="SliceMode" />
@@ -210,7 +210,7 @@
               <TextBox x:Name="Prefix" Text="part" />
               <CheckBox x:Name="Encrypt" Content="AES-128 加密视频与音频" IsChecked="false" />
             </StackPanel>
-            <StackPanel x:Name="TrimBox">
+            <StackPanel x:Name="TrimBox" Margin="0,0,0,12">
               <TextBlock Style="{StaticResource Heading}" Text="裁剪范围" />
               <UniformGrid Columns="2">
                 <StackPanel Margin="0,0,5,0">
@@ -227,7 +227,7 @@
               <TextBlock Style="{StaticResource Hint}" Text="画面裁剪  ·  X,Y,宽,高（偶数，留空保留全画面）" />
               <TextBox x:Name="Crop" Text="" />
             </StackPanel>
-            <StackPanel x:Name="MixBox">
+            <StackPanel x:Name="MixBox" Margin="0,0,0,12">
               <TextBlock Style="{StaticResource Heading}" Text="合成方式" />
               <ComboBox x:Name="LayoutMode" Margin="0,8,0,0"/>
               <TextBlock x:Name="LayoutLabel" Style="{StaticResource Hint}" />
@@ -257,7 +257,7 @@
                 </UniformGrid>
               </StackPanel>
             </StackPanel>
-            <DockPanel Margin="0,12,0,0">
+            <DockPanel x:Name="OutputHeader">
               <Button Content="重置" Margin="0" Click="ResetOptions" DockPanel.Dock="Right" Padding="9,4" />
               <TextBlock Style="{StaticResource Heading}" Text="输出设置" />
             </DockPanel>

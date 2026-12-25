@@ -44,6 +44,26 @@ public partial class MainWindow
                     Close();
                     return;
                 }
+                if(Environment.GetEnvironmentVariable("VTOOL_HLS_TEST")=="1")
+                {
+                    // Input fixture: 21 seconds, constant 25 fps and one AAC track.
+                    Nav.SelectedIndex=1;
+                    Output.Text=folder;
+                    Enqueue(StartButton,new());
+                    while(running)await Task.Delay(100);
+                    var hls=queue.Single();
+                    if(hls.State!="已完成" || hls.Job.Slice!=VideoEngine.Slice.HlsTs || hls.Job.Parameter!="6")
+                        throw new Exception("HLS 默认切片失败 "+hls.Info);
+                    var master=Path.Combine(hls.Result,"master.m3u8");
+                    if(!File.ReadAllText(master).Contains("audio0/index.m3u8"))throw new Exception("HLS 缺少音轨");
+                    var segments=File.ReadLines(Path.Combine(hls.Result,"original","index.m3u8"))
+                        .Where(line=>line.StartsWith("#EXTINF:"))
+                        .Select(line=>double.Parse(line[8..].Split(',')[0],System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                    if(segments.Length!=4 || segments.Where((t,i)=>Math.Abs(t-(i==3?3:6))>.05).Any())
+                        throw new Exception("HLS 切点错误 "+string.Join(",",segments));
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS HLS "+master);
+                    Close();return;
+                }
                 var dialog=new UpdateDialog();
                 var logo=dialog.UpdateLogo;
                 logo.Margin=new Thickness(0); // Render the mark without the gap before the heading.

@@ -221,6 +221,9 @@ public partial class Processor
                 if (j.Bitrate > 0 || hls) args.AddRange(["-b:v", rate + "k", "-maxrate", rate * 12 / 10 + "k", "-bufsize", rate * 2 + "k"]);
                 else if (dev == "amf") args.AddRange(["-rc", "cqp", "-qp_i", j.Quality.ToString(), "-qp_p", j.Quality.ToString()]);
                 else args.AddRange([dev switch { "qsv" => "-global_quality", "nvenc" => "-cq", _ => "-crf" }, j.Quality.ToString()]);
+                // Hardware encoders can emit non-IDR I frames that the HLS muxer cannot cut on.
+                if (hls && dev is "qsv" or "amf" or "nvenc")
+                    args.AddRange([dev == "nvenc" ? "-forced-idr" : "-forced_idr", "1"]);
                 if (split && (period > 0 || points != "")) args.AddRange(["-force_key_frames", period > 0 ? $"expr:gte(t,n_forced*{Num(period)})" : points]);
             }
             if (hls)
