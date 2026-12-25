@@ -1,4 +1,6 @@
 using System.IO;
+using System.Diagnostics;
+using System.Buffers.Binary;
 using System.Media;
 using System.Windows;
 using Microsoft.Win32;
@@ -16,7 +18,8 @@ public partial class MainWindow
     void SetupTones()
     {
         Init(Tone, ["清露", "气泡", "风铃", "木敲", "薄雾", .. LocalTones.Keys, "关闭"]);
-        Tone.SelectedIndex = Math.Max(0, Array.IndexOf(ToneIds, store.Load<string>("completionTone")));
+        var saved = store.Load<string>("completionTone");
+        Tone.SelectedIndex = Math.Max(0, Array.IndexOf(ToneIds, saved == "Codex 经典" ? "Codex" : saved));
         Audition.IsEnabled = ToneIds[Tone.SelectedIndex] != "off";
         Tone.SelectionChanged += (_, _) =>
         {
@@ -51,11 +54,8 @@ public partial class MainWindow
                 using var package = packages.OpenSubKey(name);
                 if (package?.GetValue("PackageRootFolder") is not string root || !Path.IsPathFullyQualified(root) ||
                     root.StartsWith(@"\\") || !string.Equals(Path.GetFileName(root), name, StringComparison.OrdinalIgnoreCase)) continue;
-                foreach (var (label,file) in new[]{("Codex","codex-notification.wav"),("Codex 经典","codex-classic.wav")})
-                {
-                    var path = Path.Combine(root,"app","resources",file);
-                    if (File.Exists(path)) tones[label] = path;
-                }
+                var path = Path.Combine(root,"app","resources","codex-notification.wav");
+                if (File.Exists(path)) tones["Codex"] = path;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -65,12 +65,43 @@ public partial class MainWindow
         return tones;
     }
 
+    static readonly Lazy<byte[]> ExtendedCodex = new(() => ExtendTone(LocalTones["Codex"]));
+
+    static byte[] ExtendTone(string file)
+    {
+        var exe = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
+        var info = new ProcessStartInfo(File.Exists(exe) ? exe : "ffmpeg")
+        {
+            CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true,
+            ArgumentList = { "-nostdin", "-v", "error", "-f", "wav", "-i", file,
+                "-af", "atempo=0.5,aecho=0.85:0.8:280|620|960:0.42|0.29|0.24,apad,afade=t=out:st=1.30:d=0.20",
+                "-t", "1.5", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", "-bitexact", "-f", "wav", "pipe:1" }
+        };
+        using var p = Process.Start(info)!;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var stop = timeout.Token.Register(() =>
+        {
+            try { if (!p.HasExited) p.Kill(); }
+            catch (Exception ex) { Log.Debug(ex, "停止提示音处理失败"); }
+        });
+        using var buffer = new MemoryStream();
+        p.StandardOutput.BaseStream.CopyTo(buffer);
+        p.WaitForExit();
+        var wav = buffer.ToArray();
+        if (p.ExitCode != 0 || wav.Length != 44 + 72000 * 4 || !wav.AsSpan(36,4).SequenceEqual("data"u8))
+            throw new InvalidDataException("无法生成 Codex 提示音");
+        // A pipe is not seekable. Finalize the RIFF sizes for SoundPlayer.
+        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(4), wav.Length - 8);
+        BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(40), wav.Length - 44);
+        return wav;
+    }
+
     static Stream ToneStream(string id)
     {
-        if (LocalTones.TryGetValue(id,out var file))
+        if (id == "Codex" && LocalTones.ContainsKey(id))
         {
-            try { return File.OpenRead(file); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { id = "dew"; }
+            try { return new MemoryStream(ExtendedCodex.Value, writable:false); }
+            catch (Exception ex) { Log.Warning(ex, "延长提示音失败，改用清露"); id = "dew"; }
         }
         return typeof(MainWindow).Assembly.GetManifestResourceStream($"Tones.{id}.wav")
             ?? throw new InvalidDataException("提示音资源缺失");

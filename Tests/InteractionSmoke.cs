@@ -19,16 +19,19 @@ public partial class MainWindow
         }
         var sounds=new List<string>();
         playTone=sounds.Add;
+        Check(!ToneIds.Contains("Codex 经典"), "classic removed");
         foreach(var id in ToneIds.Where(x=>x!="off").Append("warning"))
         {
             using var stream=ToneStream(id);
             using var header=new BinaryReader(stream,System.Text.Encoding.ASCII,true);
             stream.Position=28;
             int bytesPerSecond=header.ReadInt32();
-            if(LocalTones.TryGetValue(id,out var file))
-                Check(stream.Length==new FileInfo(file).Length,"original duration "+id);
-            else
-                Check(bytesPerSecond>0 && stream.Length-44==(id=="warning"?2.5:1.5)*bytesPerSecond,"duration "+id);
+            Check(bytesPerSecond>0 && stream.Length-44==(id=="warning"?2.5:1.5)*bytesPerSecond,"duration "+id);
+            if(id=="Codex")
+            {
+                stream.Position=44+bytesPerSecond;
+                Check(bytesPerSecond==192000 && Enumerable.Range(0,bytesPerSecond/4).Any(_=>Math.Abs((int)header.ReadInt16())>256),"extended Codex tail");
+            }
             stream.Position=0;
             using var sound=new System.Media.SoundPlayer(stream);
             sound.Load();
