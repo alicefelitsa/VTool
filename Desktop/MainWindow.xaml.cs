@@ -119,6 +119,10 @@ public partial class MainWindow : Window
         ContentRendered += (_, _) =>
         {
             PortableUpdate.CleanRunner();
+#if !DESKTOP_SMOKE
+            if (Environment.GetEnvironmentVariable("VTOOL_STATE_DIR") == null)
+                _ = Task.Run(DesktopShortcut.EnsureCurrent);
+#endif
             if (PortableUpdate.RolledBack) MessageBox.Show(this, "新版未能启动，已恢复原版本。", "VTool");
         };
         Loaded += async (_, _) =>

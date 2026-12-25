@@ -62,6 +62,13 @@ public partial class MainWindow
                 using var f=File.Create(Path.Combine(folder,name+".png"));png.Save(f);
             }
             try{
+                if(Environment.GetEnvironmentVariable("VTOOL_SHORTCUT_TEST")=="1")
+                {
+                    await Task.Run(()=>TestShortcut(folder));
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS desktop shortcut");
+                    Close();
+                    return;
+                }
                 if(Environment.GetEnvironmentVariable("VTOOL_TEST_ARCHIVE") is string zip)
                 {
                     await UpdateSmoke(zip,folder);
@@ -198,6 +205,7 @@ public partial class MainWindow
                 var src=await processor.Inspect(entry.Result);
                 if(Math.Abs(src.Duration-2)>.15)throw new Exception("时间裁剪失败");
                 await InteractionSmoke(folder);
+                await Task.Run(()=>TestShortcut(folder));
                 File.WriteAllText(Path.Combine(folder,"result.txt"),$"PASS {entry.Job.Device} {src.Duration} preview={player.State} audio={src.Audio.Count()}");
             }catch(Exception ex){File.WriteAllText(Path.Combine(folder,"result.txt"),ex.ToString());}
             Close();
