@@ -74,7 +74,7 @@ public partial class MainWindow
         var persisted=store.Load<Entry[]>("queue")!;
         if(persisted.Count(q=>q.State=="已完成")!=100)throw new Exception("队列恢复错误");
         foreach(var item in persisted.Skip(1)){
-            var file=Directory.GetFiles(item.Result,"*.mp4").Single();
+            var file=item.Result;
             var src=await processor.Inspect(file);
             if(src.Audio.Single().Language!="chi"||Math.Abs(src.Duration-2)>.12)throw new Exception("语言或时长错误");
             var si=new ProcessStartInfo("ffmpeg"){CreateNoWindow=true,UseShellExecute=false,ArgumentList={"-nostdin","-v","error","-xerror","-i",file,"-map","0:v","-map","0:a","-f","null","-"}};

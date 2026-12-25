@@ -127,6 +127,37 @@ static class Acceptance
         }
         else if (args[0] == "regress")
         {
+            await Test("direct-copy-collision", async () =>
+            {
+                string original = PathIn("原片.mkv");
+                File.Copy(video, original);
+                var copy = j with { Files = [original], Format = "mkv", Fast = true };
+                var first = (await processor.RunTask(copy)).Single();
+                var second = (await processor.RunTask(copy)).Single();
+                Require(first == PathIn("原片 (1).mkv") && second == PathIn("原片 (2).mkv") &&
+                    File.ReadAllBytes(video).SequenceEqual(File.ReadAllBytes(original)), "source or duplicate overwritten");
+                Decode(first);
+                Decode(second);
+            });
+            await Test("direct-variants-and-parts", async () =>
+            {
+                var job = j with { Output = PathIn("直接输出"), Heights = [180, 240] };
+                var outputs = await processor.RunTask(job);
+                Require(outputs.Select(Path.GetFileName).SequenceEqual(new[]{"双音轨_180p.mp4","双音轨_240p.mp4"}), "variant names");
+                var parts = await processor.RunTask(job with { Mode = Mode.Split, Slice = Slice.Duration, Parameter = "2", Prefix = "片段" });
+                Require(parts.Length == 4 && parts.Contains(Path.Combine(job.Output,"双音轨_180p_片段_00000.mp4")) &&
+                    !Directory.EnumerateDirectories(job.Output).Any(), "unexpected segment folders or names");
+                foreach (string path in outputs.Concat(parts)) Decode(path);
+            });
+            await Test("separate-hls-directories", async () =>
+            {
+                var task = j with { Mode = Mode.Split, Slice = Slice.HlsTs, Parameter = "2" };
+                string ts = (await processor.RunTask(task)).Single();
+                string mp4 = (await processor.RunTask(task with { Slice = Slice.HlsMp4 })).Single();
+                Require(ts != mp4 && !File.Exists(PathIn("index.m3u8")), "HLS collision");
+                Decode(Path.Combine(ts,"index.m3u8"));
+                Decode(Path.Combine(mp4,"index.m3u8"));
+            });
             var join = j with { Mode = Mode.Compose, Layout = Layout.Join, Files = [silent, video] };
             await Test("silent-first", async () =>
             {

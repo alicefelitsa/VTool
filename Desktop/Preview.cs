@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Media;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 namespace Studio;
@@ -24,7 +25,16 @@ public partial class MainWindow
         var saved = store.Load<Playback>("preview") ?? new Playback(80, false, true);
         Volume.Value = Math.Clamp(saved.Volume, 0, 100);
         muted = saved.Muted;
-        HardwarePreview.IsChecked = saved.Hardware;
+        VideoInput.ContextMenu = PreviewMenu;
+        VideoInput.Loaded += (_, _) =>
+        {
+            if (PresentationSource.FromVisual(VideoInput) is HwndSource host)
+            {
+                host.RemoveHook(VideoMouse);
+                host.AddHook(VideoMouse);
+            }
+        };
+        ForceSoftware.IsChecked = !saved.Hardware;
         Volume.ValueChanged += (_, _) => { muted = false; ApplyVolume(); };
         ApplyVolume();
         // Some decoders ignore start-time until their first paused frame is ready.
@@ -46,11 +56,11 @@ public partial class MainWindow
             Dispatcher.InvokeAsync(() =>
             {
                 decoder = e.Message;
-                HardwarePreview.ToolTip = decoder + "\n取消勾选可强制软件解码";
+                ForceSoftware.ToolTip = decoder + "\n勾选可强制软件解码";
                 Log.Information("预览解码 {Decoder}", decoder);
             });
         };
-        HardwarePreview.Click += (_, _) =>
+        ForceSoftware.Click += (_, _) =>
         {
             if (Cover.Visibility != Visibility.Visible && Files.SelectedItem is Asset a)
                 OpenPreview(a, Seek.Value, !player.IsPlaying);
@@ -58,7 +68,7 @@ public partial class MainWindow
         player.EncounteredError += (_, _) => Dispatcher.InvokeAsync(() =>
         {
             if (lifetime.IsCancellationRequested || Cover.Visibility == Visibility.Visible || player.State != VLCState.Error || Files.SelectedItem is not Asset a) return;
-            if (!softwareRetry && HardwarePreview.IsChecked == true)
+            if (!softwareRetry && !ForceSoftware.IsChecked)
             {
                 Status.Text = "预览失败，正在尝试软件解码";
                 OpenPreview(a, Seek.Value, true, true);
@@ -74,6 +84,19 @@ public partial class MainWindow
         };
         seekDelay.Tick += (_, _) => CommitSeek();
         Seek.LostMouseCapture += (_, _) => CommitSeek();
+    }
+
+    // LibVLCSharp's overlay is a separate, non-activating window. WPF can miss its mouse-up.
+    nint VideoMouse(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        if (message == 0x0205 && VideoInput.IsVisible) // WM_RBUTTONUP
+        {
+            handled = true;
+            PreviewMenu.PlacementTarget = VideoInput;
+            PreviewMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+            PreviewMenu.IsOpen = true;
+        }
+        return 0;
     }
 
     void CommitSeek()
@@ -158,8 +181,8 @@ public partial class MainWindow
         ClearCover();
         softwareRetry = forceSoftware;
         decoder = "";
-        bool hw = HardwarePreview.IsChecked == true && !forceSoftware;
-        HardwarePreview.ToolTip = hw ? "优先使用硬件，解码器不支持时自动回退。取消勾选可强制软件解码。" : "当前使用软件解码";
+        bool hw = !ForceSoftware.IsChecked && !forceSoftware;
+        ForceSoftware.ToolTip = hw ? "优先使用硬件，解码器不支持时自动回退。勾选可强制软件解码。" : "当前使用软件解码";
         player.EnableHardwareDecoding = hw;
         using var media = new Media(vlc, new Uri(a.Path));
         media.AddOption(hw ? ":avcodec-hw=any" : ":avcodec-hw=none");

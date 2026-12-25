@@ -156,7 +156,7 @@ public partial class MainWindow
             while(running)await Task.Delay(100);
             var job=queue.Single();
             Check(job.State=="已完成"&&ClearButton.IsEnabled&&OpenButton.IsEnabled,"target encode");
-            var output=new FileInfo(Directory.GetFiles(job.Result,"*.mp4").Single());
+            var output=new FileInfo(job.Result);
             var src=await processor.Inspect(output.FullName);
             Check(src.Audio.Count()==1&&output.Length<assets.Single().Bytes,"smaller sample with audio");
         }

@@ -86,8 +86,9 @@ public partial class MainWindow
             Enqueue(AddQueueButton,new());
             var item=queue.Single().Job;
             Check(item.Mode==mode && item.Bitrate>0 && RateHint.Text.Contains($"{item.Bitrate} kbps"),label+" consistent rate");
-            var dir=await processor.Run(item with {Device="cpu",Output=folder});
-            string file=Directory.GetFiles(dir,"*.mp4").Single();
+            var outputs=await processor.RunTask(item with {Device="cpu",Output=folder});
+            string file=outputs.Single();
+            Check(Path.GetDirectoryName(file)==folder,label+" direct output");
             var source=await processor.Inspect(file);
             double ratio=new FileInfo(file).Length/(bytes*.70);
             Check(Math.Abs(source.Duration-seconds)<.2 && ratio is >.65 and <1.35,
@@ -339,9 +340,9 @@ public partial class MainWindow
         Nav.SelectedIndex=4;
         Check(queue[0].State=="已取消"&&sounds.Count==0,"cancel job silently");
         Tasks.SelectedIndex=0;Retry(this,new());await WaitForQueue();
-        Check(queue[0].State=="已完成"&&Directory.Exists(queue[0].Result),"retry job");
+        Check(queue[0].State=="已完成"&&File.Exists(queue[0].Result),"retry job");
         Check(sounds.SequenceEqual(new[]{"bubble"}),"single success tone");
-        var exported=Directory.GetFiles(queue[0].Result,"*.mp4").Single();
+        var exported=queue[0].Result;
         queue.Add(new Entry(queue[0].Job with{Output=Path.Combine(folder,"retry")}){ State="失败" });
         Tasks.SelectAll();
         Check(Tasks.SelectionMode==SelectionMode.Extended && Tasks.SelectedItems.Count==2 &&

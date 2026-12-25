@@ -172,7 +172,7 @@ public partial class MainWindow : Window
         store.Save("prefs", new Job { Files = [], Output = Output.Text, Format = formats[Format.SelectedIndex], Codec = codecs[Codec.SelectedIndex], Quality = Quality.SelectedIndex, Fps = Fps.SelectedIndex, Heights = SelectedHeights(), Audio = AudioRule.SelectedIndex.ToString(), Subs = SubRule.SelectedIndex.ToString(), Bitrate = int.TryParse(Bitrate.Text, out int b) ? b : 0, Fallback = Fallback.IsChecked == true });
         store.Save("targetPercent", targets[Math.Max(0, SizeTarget.SelectedIndex)]);
         store.Save("dark", dark);
-        store.Save("preview", new Playback((int)Volume.Value, muted, HardwarePreview.IsChecked == true));
+        store.Save("preview", new Playback((int)Volume.Value, muted, !ForceSoftware.IsChecked));
         store.Save("sidebarHidden", Sidebar.Visibility == Visibility.Collapsed);
         store.Save("device", available[Math.Max(0, Device.SelectedIndex)]);
     }
@@ -522,14 +522,16 @@ public partial class MainWindow : Window
                 var watch = Stopwatch.StartNew();
                 try
                 {
-                    entry.Result = await processor.Run(entry.Job, new Progress<Update>(u =>
+                    var outputs = await processor.RunTask(entry.Job, new Progress<Update>(u =>
                     {
                         if (entry.State != "处理中") return;
                         entry.Fraction = u.Fraction;
                         entry.Info = $"{u.Fraction:P1}    {u.Status}    已用 {Time(watch.Elapsed.TotalSeconds)}";
                         entry.Refresh();
                     }), token.Token);
-                    entry.State = "已完成"; entry.Fraction = 1; entry.Info = entry.Result;
+                    entry.Result = outputs[0];
+                    entry.State = "已完成"; entry.Fraction = 1;
+                    entry.Info = outputs.Length == 1 ? entry.Result : $"共 {outputs.Length} 个视频 · {entry.Result}";
                 }
                 catch (OperationCanceledException) { entry.State = closing ? "等待中" : "已取消"; entry.Info = "重新处理将从头开始"; entry.Fraction = 0; }
                 catch (Exception ex) { batchFailed = true; entry.State = "失败"; entry.Info = ex.Message; Log.Error(ex, "任务失败 {Name}", entry.Name); }
@@ -599,6 +601,7 @@ public partial class MainWindow : Window
             if (Tasks.SelectedItems.Count == 1 && Tasks.SelectedItem is Entry entry)
             {
                 string dir = entry.Result == "" ? entry.Job.Output : entry.Result;
+                if (File.Exists(dir)) dir = Path.GetDirectoryName(dir)!;
                 if (Directory.Exists(dir)) Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
             }
         }

@@ -9,6 +9,48 @@ public partial class MainWindow
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool IsChild(nint parent, nint child);
 
+    async Task TestDecoderMenu(string folder)
+    {
+        var marker=Path.Combine(folder,"decoder.txt");
+        if(File.Exists(marker))
+        {
+            if(!ForceSoftware.IsChecked)throw new Exception("重启未恢复软解");
+            File.AppendAllText(marker,"PASS restart\n");
+            return;
+        }
+        if(ForceSoftware.IsChecked || PlayerPanel.ContextMenu!=PreviewMenu || VideoInput.ContextMenu!=PreviewMenu)
+            throw new Exception("解码菜单默认值或挂载错误");
+        var device=Device.SelectedIndex;
+        async Task Toggle(FrameworkElement target)
+        {
+            PreviewMenu.PlacementTarget=target;
+            PreviewMenu.Placement=System.Windows.Controls.Primitives.PlacementMode.Center;
+            PreviewMenu.IsOpen=true;
+            await Task.Delay(150);
+            if(!ForceSoftware.IsVisible || ForceSoftware.ActualWidth<90 || !Equals(ForceSoftware.Header,"强制软件解码"))
+                throw new Exception("解码菜单不可见");
+            var peer=new System.Windows.Automation.Peers.MenuItemAutomationPeer(ForceSoftware);
+            ((System.Windows.Automation.Provider.IInvokeProvider)peer).Invoke();
+            await Task.Delay(250);
+            PreviewMenu.IsOpen=false;
+            if(device!=Device.SelectedIndex)throw new Exception("意外改变导出设备");
+        }
+        await Toggle(PlayerPanel);
+        if(!Cover.IsVisible || !ForceSoftware.IsChecked || View.IsVisible)throw new Exception("封面切换误播放");
+        Seek.Value=1;CommitSeek();await Task.Delay(950);
+        if(player.EnableHardwareDecoding || !VideoInput.IsVisible || VideoInput.ActualWidth<View.ActualWidth-2)
+            throw new Exception($"软解画面菜单异常 {VideoInput.IsVisible} {VideoInput.ActualWidth}/{View.ActualWidth}");
+        ThemeClick(this,new());
+        await Toggle(VideoInput);await Task.Delay(800);
+        if(!player.EnableHardwareDecoding || player.IsPlaying || Math.Abs(player.Time-1000)>250)
+            throw new Exception($"暂停切换失败 {player.Time}");
+        Play(this,new());await Task.Delay(400);
+        await Toggle(VideoInput);await Task.Delay(500);
+        if(!player.IsPlaying || player.EnableHardwareDecoding || player.Time<900)
+            throw new Exception($"播放中切换失败 {player.Time}");
+        File.WriteAllText(marker,"PASS default, cover, paused, playing, themes, export device\n");
+    }
+
     partial void HookSmoke(){
         Loaded+=async(_,_)=>{
             string folder=Storage.Home;
@@ -34,6 +76,11 @@ public partial class MainWindow
                     throw new Exception("默认封面或初始播放位置异常");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
+                if(Environment.GetEnvironmentVariable("VTOOL_MENU_TEST")=="1"){
+                    await TestDecoderMenu(folder);
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS decoder");
+                    Close();return;
+                }
                 if(Environment.GetEnvironmentVariable("VTOOL_PREVIEW_TEST")=="1"){
                     await PreviewSmoke(folder);
                     Close();return;
@@ -143,7 +190,7 @@ public partial class MainWindow
                 Capture("queue");
                 var entry=queue.Last();
                 if(entry.State!="已完成")throw new Exception(entry.Info);
-                var src=await processor.Inspect(Directory.GetFiles(entry.Result,"*.mp4").Single());
+                var src=await processor.Inspect(entry.Result);
                 if(Math.Abs(src.Duration-2)>.15)throw new Exception("时间裁剪失败");
                 await InteractionSmoke(folder);
                 File.WriteAllText(Path.Combine(folder,"result.txt"),$"PASS {entry.Job.Device} {src.Duration} preview={player.State} audio={src.Audio.Count()}");

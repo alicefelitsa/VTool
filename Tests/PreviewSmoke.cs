@@ -14,7 +14,7 @@ public partial class MainWindow
         void Note(string msg)=>File.AppendAllText(Path.Combine(root,"preview.log"),msg+"\n");
 
         Volume.Value=0;
-        if(Environment.GetEnvironmentVariable("VTOOL_SOFT")=="1") HardwarePreview.IsChecked=false;
+        if(Environment.GetEnvironmentVariable("VTOOL_SOFT")=="1") ForceSoftware.IsChecked=true;
         bool compare=int.TryParse(Environment.GetEnvironmentVariable("VTOOL_COMPARE_SECONDS"),out int start);
         Seek.Value=compare?start:105;
         Play(this,new());

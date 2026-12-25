@@ -198,6 +198,13 @@ public partial class Processor : IProcessor
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> preferred = new();
 
     public async Task<string> Run(Job job, IProgress<Update>? progress = null, CancellationToken ct = default)
+        => (await RunCore(job, false, progress, ct))[0];
+
+    // The existing engine API returns a dedicated directory. Desktop jobs need the actual file paths.
+    public Task<string[]> RunTask(Job job, IProgress<Update>? progress = null, CancellationToken ct = default)
+        => RunCore(job, true, progress, ct);
+
+    async Task<string[]> RunCore(Job job, bool direct, IProgress<Update>? progress, CancellationToken ct)
     {
         Check(job.Files.Length > 0, "请添加视频");
         Check(job.Heights.Length > 0 && job.Heights.All(h => h >= 0 && h <= 8192 && h % 2 == 0), "请设置有效的偶数分辨率");
@@ -220,7 +227,7 @@ public partial class Processor : IProcessor
         Check(source.Duration > 0 && double.IsFinite(source.Duration), "视频时长无效");
         var parent = Directory.CreateDirectory(job.Output).FullName;
         string name = Path.GetFileNameWithoutExtension(source.Path) + "_" + job.Mode + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N")[..6];
-        string dir = Directory.CreateDirectory(Path.Combine(parent, "." + name + ".partial")).FullName;
+        string dir = Directory.CreateDirectory(Path.Combine(parent, $".vtool-{Guid.NewGuid():N}.partial")).FullName;
         try
         {
             try
@@ -237,9 +244,57 @@ public partial class Processor : IProcessor
                 await Render(job, source, "cpu", dir, progress, ct);
             }
             ct.ThrowIfCancellationRequested();
+            if (direct) return PublishOutputs(job, dir, parent, Path.GetFileNameWithoutExtension(source.Path), ct);
             Directory.Move(dir, Path.Combine(parent, name));
-            return Path.Combine(parent, name);
+            return [Path.Combine(parent, name)];
         }
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    static string[] PublishOutputs(Job job, string dir, string parent, string stem, CancellationToken ct)
+    {
+        string Move(string path, string basename, string extension, bool folder)
+        {
+            for (int i = 0; ; i++)
+            {
+                ct.ThrowIfCancellationRequested();
+                string suffix = i == 0 ? "" : $" ({i})";
+                string dest = Path.Combine(parent, basename + suffix + extension);
+                try
+                {
+                    if (folder) Directory.Move(path, dest);
+                    else File.Move(path, dest);
+                    return dest;
+                }
+                catch (IOException) when (File.Exists(dest) || Directory.Exists(dest)) { }
+            }
+        }
+
+        bool split = job.Mode == Mode.Split;
+        if (split && job.Slice is Slice.HlsTs or Slice.HlsMp4)
+            return [Move(dir, stem.TrimEnd(' ', '.') + "_HLS", "", true)];
+
+        var files = Directory.GetFiles(dir, "*." + job.Format, SearchOption.AllDirectories).Order().ToArray();
+        Check(files.Length > 0, "未找到输出视频。");
+        var moved = new List<string>();
+        try
+        {
+            foreach (string file in files)
+            {
+                string label = Path.GetFileNameWithoutExtension(file);
+                string? variant = split ? Path.GetFileName(Path.GetDirectoryName(file)) : label;
+                string basename = stem;
+                if (split && Path.GetDirectoryName(file) == dir) variant = null;
+                if (variant is not (null or "original")) basename += "_" + variant;
+                if (split) basename += "_" + label;
+                moved.Add(Move(file, basename, Path.GetExtension(file), false));
+            }
+            return moved.ToArray();
+        }
+        catch
+        {
+            for (int i = moved.Count - 1; i >= 0; i--) File.Move(moved[i], files[i]);
+            throw;
+        }
     }
 }
