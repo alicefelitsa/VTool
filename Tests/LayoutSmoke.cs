@@ -1,0 +1,91 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.IO;
+
+namespace Studio;
+
+public partial class MainWindow
+{
+    async Task LayoutCases(Action<string> capture)
+    {
+        var log=Path.Combine(Storage.Home,"layout.txt");
+        void Check(bool ok,string label)
+        {
+            if(!ok) throw new Exception("Layout: "+label);
+            File.AppendAllText(log,"PASS "+label+"\n");
+        }
+        Check(!App.NavigationKey(System.Windows.Input.Key.LeftAlt)&&!App.NavigationKey(System.Windows.Input.Key.RightAlt)
+            && App.NavigationKey(System.Windows.Input.Key.Tab)&&App.NavigationKey(System.Windows.Input.Key.Down),"keyboard navigation");
+        var ring=FindResource(SystemParameters.FocusVisualStyleKey);
+        Check(new Control[]{AddQueueButton,PlayButton,Quality,Start,Seek,(ListBoxItem)Nav.Items[2]}
+            .All(c=>ReferenceEquals(c.FocusVisualStyle,ring)),"keyboard ring style");
+        var original=(Width,Height);
+        var pages=new[]{"encode","split","trim","compose","empty"};
+        Rect Box(FrameworkElement c)=>new(c.TranslatePoint(new Point(),this),c.RenderSize);
+        foreach(bool small in new[]{false,true})
+        {
+            (Width,Height)=small?(MinWidth,MinHeight):original;
+            await Task.Delay(220);
+            foreach(string theme in new[]{"light","dark"})
+            {
+                if(dark!=(theme=="dark")) ThemeClick(this,new());
+                for(int page=0;page<5;page++)
+                {
+                    Nav.SelectedIndex=page;
+                    UpdateLayout();
+                    string id=$"{theme}-{(small?"min":"normal")}-{pages[page]}";
+                    capture(id);
+                    if(page==0)
+                    {
+                        SetPlaying(true);
+                        Check(ReferenceEquals(PlayButton.Background,FindResource("BlueSoft")) &&
+                            Equals(PlayButton.Content,"暂停"),id+" pause theme");
+                        SetPlaying(false);
+                        Check(ReferenceEquals(PlayButton.Foreground,FindResource("BlueInk")) &&
+                            Equals(PlayButton.Content,"播放"),id+" play theme");
+                    }
+                    if(page==2)
+                    {
+                        foreach(var (field,button) in new[]{(Start,MarkStart),(End,MarkEnd)})
+                        {
+                            var a=Box(field);var b=Box(button);
+                            Check(Math.Abs(a.Width-b.Width)<1&&Math.Abs(a.Left-b.Left)<1&&b.Top-a.Bottom>=7,id+button.Name);
+                        }
+                        Check(Box(MarkEnd).Left-Box(MarkStart).Right>=9,id+" gap");
+                    }
+                    if(page<4)
+                    {
+                        Check(Box(StartButton).Left-Box(AddQueueButton).Right>=9 &&
+                            Math.Abs(StartButton.ActualWidth-AddQueueButton.ActualWidth)<1.1,id+" footer");
+                    }
+                    else
+                    {
+                        var tools=new[]{RunAllButton,PauseButton,CancelButton,RetryButton,RemoveButton,ClearButton};
+                        Check(EmptyQueue.IsVisible&&tools.All(b=>!b.IsEnabled)&&!OpenButton.IsEnabled,id+" disabled");
+                        Check(tools.All(b=>Box(b).Right<=ActualWidth&&Box(b).Bottom<Box(Tasks).Top)
+                            &&!tools.Any(a=>tools.Any(b=>a!=b&&Box(a).IntersectsWith(Box(b)))),id+" toolbar");
+                    }
+                }
+            }
+        }
+        (Width,Height)=original;ThemeClick(this,new());Nav.SelectedIndex=0;
+        await Task.Delay(200);
+        Output.Text=Storage.Home;
+        SizeTarget.SelectedIndex=2;Enqueue(AddQueueButton,new());
+        capture("added");
+        await Task.Delay(3200);
+        Check(Equals(AddQueueButton.Content,"加入队列")&&QueueBadge.IsVisible,"feedback timeout");
+        Nav.SelectedIndex=4;Tasks.SelectedIndex=0;capture("waiting");
+        if(assets.Single().Bytes<2000000)
+        {
+            StartQueue(this,new());
+            while(running)await Task.Delay(100);
+            var job=queue.Single();
+            Check(job.State=="已完成"&&ClearButton.IsEnabled&&OpenButton.IsEnabled,"target encode");
+            var output=new FileInfo(Directory.GetFiles(job.Result,"*.mp4").Single());
+            var src=await processor.Inspect(output.FullName);
+            Check(src.Audio.Count()==1&&output.Length<assets.Single().Bytes,"smaller sample with audio");
+        }
+        RemoveTask(this,new());Nav.SelectedIndex=0;ResetOptions(this,new());
+    }
+}

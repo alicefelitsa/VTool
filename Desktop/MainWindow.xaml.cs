@@ -17,6 +17,7 @@ public partial class MainWindow : Window
 {
     record Asset(Source Source)
     {
+        public long Bytes { get; } = new FileInfo(Source.Path).Length;
         public string Name => System.IO.Path.GetFileName(Path);
         public string Path => Source.Path;
         public string Detail { get; } = $"{Source.Video.Width}×{Source.Video.Height}    {Time(Source.Duration)}    {new FileInfo(Source.Path).Length / 1048576d:F1} MB";
@@ -78,6 +79,7 @@ public partial class MainWindow : Window
             Sizes.Children.Add(new CheckBox { Tag = n, Content = n == 0 ? "原始" : n + "p", IsChecked = n == 0 });
         Output.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "VTool");
         Restore();
+        SetupOutputFeedback();
         ApplyTheme();
         Nav.SelectedIndex = 0;
         foreach (var selector in new System.Windows.Controls.Primitives.Selector[] { Nav, SliceMode, LayoutMode, AudioRule, SubRule })
@@ -93,7 +95,7 @@ public partial class MainWindow : Window
             {
                 updating = true; Seek.Value = player.Time / 1000d; updating = false;
             }
-            PlayButton.Content = player.IsPlaying ? "暂停" : "播放";
+            SetPlaying(player.IsPlaying);
             Clock.Text = Time(Seek.Value) + " / " + Time(Seek.Maximum);
         };
 
@@ -147,13 +149,14 @@ public partial class MainWindow : Window
                 }
                 return;
             }
-            seekDelay.Stop(); RememberWindow(); signals.Stop(); lifetime.Cancel(); timer.Stop(); SaveSettings(); SaveQueue(); store.Dispose();
+            addedTimer.Stop(); seekDelay.Stop(); RememberWindow(); signals.Stop(); lifetime.Cancel(); timer.Stop(); SaveSettings(); SaveQueue(); store.Dispose();
             View.MediaPlayer = null; player.Stop(); player.Dispose(); vlc.Dispose(); Log.CloseAndFlush();
         };
     }
     void SaveSettings()
     {
         store.Save("prefs", new Job { Files = [], Output = Output.Text, Format = formats[Format.SelectedIndex], Codec = codecs[Codec.SelectedIndex], Quality = Quality.SelectedIndex, Fps = Fps.SelectedIndex, Heights = SelectedHeights(), Audio = AudioRule.SelectedIndex.ToString(), Subs = SubRule.SelectedIndex.ToString(), Bitrate = int.TryParse(Bitrate.Text, out int b) ? b : 0, Fallback = Fallback.IsChecked == true });
+        store.Save("targetPercent", targets[Math.Max(0, SizeTarget.SelectedIndex)]);
         store.Save("dark", dark);
         store.Save("preview", new Playback((int)Volume.Value, muted, HardwarePreview.IsChecked == true));
         store.Save("sidebarHidden", Sidebar.Visibility == Visibility.Collapsed);
@@ -204,7 +207,7 @@ public partial class MainWindow : Window
         if (hls || n == 3) Fast.IsChecked = false;
         if (hls) { Codec.SelectedIndex = 0; }
         ShowIt(FormatRow, !hls); ShowIt(HlsNote, hls);
-        Quality.IsEnabled = !hls;
+        UpdateRateHint();
         ShowIt(Fast, !hls && n != 3);
         ShowIt(EncodeBox, Fast.IsChecked != true);
         ShowIt(CopyBox, Fast.IsChecked == true);
@@ -223,6 +226,7 @@ public partial class MainWindow : Window
         Device.SelectedIndex = 0; Quality.SelectedIndex = 1; Fast.IsChecked = Burn.IsChecked = Encrypt.IsChecked = false; Fallback.IsChecked = true;
         SliceMode.SelectedIndex = LayoutMode.SelectedIndex = 0;
         Position.SelectedIndex = 3;
+        SizeTarget.SelectedIndex = 0;
         Bitrate.Clear(); Start.Text = "0"; End.Clear(); Crop.Clear(); External.Clear(); Extra.Clear(); EndClip.Clear(); Prefix.Text = "part"; Parameter.Text = "6"; Percent.Text = "25";
         foreach (CheckBox c in Sizes.Children) c.IsChecked = (int)c.Tag == 0;
         RefreshOptions();
@@ -249,6 +253,13 @@ public partial class MainWindow : Window
             ["#202020", "#242424", "#F3F3F3", "#AEAEAE", "#3C3C3C", "#343434", "#FFFFFF", "#383838", "#181818", "#F3F3F3", "#191919", "#303030", "#666666"] :
             ["#FFFFFF", "#FFFFFF", "#202020", "#6B6B6B", "#E5E5E5", "#F2F2F2", "#121212", "#E5E5E5", "#F7F7F7", "#202020", "#FFFFFF", "#EDEDED", "#B8B8B8"];
         for (int i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
+        void Brush(string name, string light, string night) =>
+            Application.Current.Resources[name] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? night : light));
+        Brush("Brand", "#305BDD", "#4168DF");
+        Brush("BlueSoft", "#EAF0FF", "#243758"); Brush("BlueInk", "#254FC3", "#A5C3FF");
+        Brush("GreenSoft", "#DCF6EA", "#163E34"); Brush("GreenInk", "#096544", "#88E5BC");
+        Brush("AmberSoft", "#FFF0D5", "#48351D"); Brush("AmberInk", "#854600", "#FFD18B");
+        Brush("RedSoft", "#FFECEC", "#4C272F"); Brush("RedInk", "#B32437", "#FFADB4");
         Theme.Text = dark ? "切换浅色主题" : "切换深色主题";
         ThemeGlyph.Text = dark ? "\uE706" : "\uE708";
     }
@@ -296,15 +307,16 @@ public partial class MainWindow : Window
     }
     void SelectFile()
     {
-        seekDelay.Stop(); timer.Stop(); player.Stop(); ShowIt(View, false); ShowIt(Placeholder, true); Seek.Value = 0; Clock.Text = "00:00:00 / 00:00:00"; PlayButton.Content = "播放";
+        seekDelay.Stop(); timer.Stop(); player.Stop(); ShowIt(View, false); ShowIt(Placeholder, true); Seek.Value = 0; Clock.Text = "00:00:00 / 00:00:00"; SetPlaying(false);
         AudioTracks.Children.Clear(); SubTracks.Children.Clear();
-        if (Files.SelectedItem is not Asset a) return;
+        if (Files.SelectedItem is not Asset a) { UpdateRateHint(); return; }
         Seek.Maximum = a.Source.Duration;
         foreach (var t in a.Source.Audio.Concat(a.Source.Subs))
         {
             var box = new CheckBox { Content = t.ToString(), Tag = t.Index, ToolTip = t.ToString() };
             (t.Type == "audio" ? AudioTracks : SubTracks).Children.Add(box);
         }
+        UpdateRateHint();
         ShowIt(Placeholder, false); ShowIt(View, true);
         OpenPreview(a, 0, true);
         timer.Start();
@@ -315,7 +327,7 @@ public partial class MainWindow : Window
         if (player.IsPlaying) player.Pause();
         else { if (player.State == VLCState.Ended) player.Stop(); player.Play(); }
     }
-    void Mark(object s, RoutedEventArgs e) => (((Button)s).Tag != null ? Start : End).Text = Seek.Value.ToString("0.###");
+    void Mark(object s, RoutedEventArgs e) => (s == MarkStart ? Start : End).Text = Seek.Value.ToString("0.###");
     void Manage(object s, RoutedEventArgs e)
     {
         int i = Files.SelectedIndex;
@@ -359,9 +371,13 @@ public partial class MainWindow : Window
             int layout = LayoutMode.SelectedIndex;
             bool group = compose && layout is 0 or 4 or 5 or 6;
             if (group && (assets.Count < 2 || layout != 0 && assets.Count != (layout == 6 ? 4 : 2))) throw new ArgumentException(LayoutLabel.Text);
-            int rate = fast || Bitrate.Text == "" ? 0 : int.Parse(Bitrate.Text);
+            int rate = 0;
+            int sizePercent = TargetPercent;
+            if (!fast && sizePercent == 0 && !string.IsNullOrWhiteSpace(Bitrate.Text) &&
+                (!int.TryParse(Bitrate.Text, out rate) || rate is < 1 or > 1000000))
+                throw new ArgumentException("视频码率请填写 1 到 1000000 的整数，或留空。");
             int percent = compose && (layout is 2 or 3 or 8) ? int.Parse(Percent.Text) : 25;
-            if (rate < 0 || rate > 1000000 || percent is < 1 or > 100) throw new ArgumentException("请检查码率或相对大小（1–100）。");
+            if (percent is < 1 or > 100) throw new ArgumentException("相对大小应为 1 到 100。");
             var job = new Job
             {
                 Files = assets.Select(a => a.Path).ToArray(),
@@ -395,18 +411,28 @@ public partial class MainWindow : Window
             };
             if (job.Heights.Length == 0) throw new ArgumentException("至少选择一种输出清晰度。");
             foreach (var asset in assets) Processor.CheckContainer(job, asset.Source);
-            if (group) queue.Add(new(job));
-            else foreach (var file in job.Files) queue.Add(new(job with { Files = [file] }));
+            // Validate the whole batch before adding anything to the queue.
+            Job[] pending = group ? [job] : assets.Select(asset => job with
+            {
+                Files = [asset.Path],
+                Bitrate = sizePercent == 0 ? rate : TargetRate(asset, sizePercent, job.Audio, job.Format)
+            }).ToArray();
+            foreach (var item in pending) queue.Add(new(item));
             SaveQueue(); SaveSettings();
-            Status.Text = $"已加入队列   ·   {queue.Count(q => q.State == "等待中")} 项等待处理";
-            if (((Button)sender).Tag != null) { Nav.SelectedIndex = 4; StartQueue(sender, e); }
+            Status.Text = $"已加入 {pending.Length} 项   ·   {queue.Count(q => q.State == "等待中")} 项等待处理";
+            if (sender == StartButton) { Nav.SelectedIndex = 4; StartQueue(sender, e); }
+            else ConfirmAdded(pending.Length);
         }
         catch (Exception ex) { Error(ex); }
     }
-    void SaveQueue() => store.Save("queue", queue);
+    void SaveQueue()
+    {
+        store.Save("queue", queue);
+        RefreshQueueBadge();
+    }
     async void StartQueue(object s, RoutedEventArgs e)
     {
-        paused = false; PauseButton.Content = "暂停队列";
+        paused = false; RefreshQueueBadge();
         if (running) return;
         running = true;
         try
@@ -437,14 +463,14 @@ public partial class MainWindow : Window
         finally
         {
             running = false;
-            QueueHint.Text = $"完成 {queue.Count(x => x.State == "已完成")} 项   ·   失败 {queue.Count(x => x.State == "失败")} 项   ·   双击任务打开目录";
+            RefreshQueueBadge();
             if (closing) Close();
         }
     }
     void Pause(object s, RoutedEventArgs e)
     {
         if (paused) { StartQueue(s, e); return; }
-        paused = true; PauseButton.Content = "继续队列"; QueueHint.Text = "当前任务结束后暂停";
+        paused = true; RefreshQueueBadge();
     }
     void Cancel(object s, RoutedEventArgs e) => current?.Cancel();
     void Retry(object s, RoutedEventArgs e)

@@ -93,6 +93,8 @@ public partial class MainWindow
                 if(WindowState!=WindowState.Normal)throw new Exception("窗口还原失败");
                 ShowIt(View,false);ShowIt(Placeholder,true);
                 Capture("light");
+                await LayoutCases(Capture);
+                Nav.SelectedIndex=0;
                 ThemeClick(this,new());Nav.SelectedIndex=1;SliceMode.SelectedIndex=5;
                 Capture("dark");
                 Width=MinWidth;Height=MinHeight;await Task.Delay(300);
@@ -104,7 +106,7 @@ public partial class MainWindow
                 Nav.SelectedIndex=3;LayoutMode.SelectedIndex=3;
                 Nav.SelectedIndex=2;Start.Text="0.4";End.Text="2.4";Output.Text=folder;
                 Device.SelectedIndex=Array.IndexOf(available,"qsv")>=0?Array.IndexOf(available,"qsv"):1;
-                Enqueue(new Button{Tag="go"},new());
+                Enqueue(StartButton,new());
                 while(running)await Task.Delay(200);
                 Capture("queue");
                 var entry=queue.Last();

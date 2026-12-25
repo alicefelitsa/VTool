@@ -58,7 +58,10 @@
           <ListBoxItem Margin="0,2">
             <StackPanel Orientation="Horizontal" Margin="0,2">
               <TextBlock FontFamily="Segoe MDL2 Assets" Text="" FontSize="17" Margin="0,2,10,0" />
-              <TextBlock Text="任务队列" />
+              <TextBlock Text="任务队列" VerticalAlignment="Center"/>
+              <Border x:Name="QueueBadge" Background="{DynamicResource Brand}" CornerRadius="8" Padding="5,0" Margin="6,0,0,0" Visibility="Collapsed">
+                <TextBlock x:Name="QueueCount" Foreground="White" FontSize="11" VerticalAlignment="Center"/>
+              </Border>
             </StackPanel>
           </ListBoxItem>
         </ListBox>
@@ -78,7 +81,7 @@
             <TextBlock Text="添加目录"/>
           </StackPanel>
         </Button>
-        <Button Content="＋ 添加视频" Click="AddFiles" WindowChrome.IsHitTestVisibleInChrome="True" Padding="10,6" Margin="8,0,0,0"/>
+        <Button Content="添加视频" Tag="&#xE710;" Style="{StaticResource BlueAction}" Click="AddFiles" WindowChrome.IsHitTestVisibleInChrome="True" Padding="10,6" Margin="8,0,0,0"/>
       </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7,0">
         <Button x:Name="UpdateButton" Style="{StaticResource Tool}" Content="检查更新" Click="CheckUpdates" VerticalAlignment="Center" Padding="9,6" Margin="0,0,8,0"/>
@@ -105,7 +108,7 @@
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <Button Content="播放" Click="Play" x:Name="PlayButton" Padding="10,5" />
+            <Button Content="播放" Tag="&#xE768;" Style="{StaticResource BlueAction}" Click="Play" x:Name="PlayButton" Padding="10,5" />
             <Slider Grid.Column="1" x:Name="Seek" VerticalAlignment="Center" IsMoveToPointEnabled="True" Margin="5,0,12,0" />
             <TextBlock x:Name="Clock" Grid.Column="2" FontFamily="Consolas" VerticalAlignment="Center" Text="00:00:00 / 00:00:00" />
             <StackPanel Grid.Column="3" x:Name="AudioControls" Orientation="Horizontal" HorizontalAlignment="Right">
@@ -144,8 +147,8 @@
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
               <Button Content="↑" Click="Manage" Tag="0" Padding="10,5" />
               <Button Content="↓" Click="Manage" Tag="1" Padding="10,5" />
-              <Button Content="移除" Click="Manage" Tag="2" Padding="10,5" />
-              <Button Content="清空" Click="Manage" Tag="3" Padding="10,5" />
+              <Button Content="移除" Click="Manage" Tag="2" Background="{DynamicResource RedSoft}" Foreground="{DynamicResource RedInk}" Padding="10,5" />
+              <Button Content="清空" Click="Manage" Tag="3" Margin="0" Foreground="{DynamicResource RedInk}" Padding="10,5" />
             </StackPanel>
             <TextBlock x:Name="FileCount" Style="{StaticResource Heading}" Text="素材列表   0" />
           </DockPanel>
@@ -164,7 +167,7 @@
       <StackPanel Grid.Row="3">
         <TextBlock Style="{StaticResource Hint}" Text="输出目录" />
         <DockPanel>
-          <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="Output" Margin="6,0,0,0" />
+          <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="Output" Margin="8,0,0,0" />
           <TextBox x:Name="Output" Text="" />
         </DockPanel>
         <TextBlock x:Name="Status" Text="就绪" Margin="0,9,0,0" FontSize="12" Foreground="{DynamicResource Sub}" TextTrimming="CharacterEllipsis" />
@@ -174,8 +177,8 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
           <UniformGrid Columns="2">
-            <Button Content="加入队列" Click="Enqueue" />
-            <Button Content="开始处理" Click="Enqueue" Tag="go" Style="{StaticResource Primary}" Margin="0" />
+            <Button x:Name="AddQueueButton" Margin="0,0,5,0" Content="加入队列" Tag="&#xE710;" Style="{StaticResource BlueAction}" Click="Enqueue" />
+            <Button x:Name="StartButton" Content="开始处理" Click="Enqueue" Tag="&#xE768;" Style="{StaticResource RunAction}" Margin="5,0,0,0" />
           </UniformGrid>
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -196,12 +199,12 @@
                 <StackPanel Margin="0,0,5,0">
                   <TextBlock Style="{StaticResource Hint}" Text="起点（秒）" />
                   <TextBox x:Name="Start" Text="0" />
-                  <Button Content="取当前时间" Click="Mark" Tag="start" />
+                  <Button x:Name="MarkStart" Content="设为起点" Click="Mark" Style="{StaticResource BlueAction}" Tag="&#xE892;" Margin="0,8,0,0" ToolTip="以当前播放时间为起点"/>
                 </StackPanel>
                 <StackPanel Margin="5,0,0,0">
                   <TextBlock Style="{StaticResource Hint}" Text="终点（留空到末尾）" />
                   <TextBox x:Name="End" Text="" />
-                  <Button Content="取当前时间" Click="Mark" />
+                  <Button x:Name="MarkEnd" Content="设为终点" Click="Mark" Style="{StaticResource BlueAction}" Tag="&#xE893;" Margin="0,8,0,0" ToolTip="以当前播放时间为终点"/>
                 </StackPanel>
               </UniformGrid>
               <TextBlock Style="{StaticResource Hint}" Text="画面裁剪  ·  X,Y,宽,高（偶数，留空保留全画面）" />
@@ -209,18 +212,18 @@
             </StackPanel>
             <StackPanel x:Name="MixBox">
               <TextBlock Style="{StaticResource Heading}" Text="合成方式" />
-              <ComboBox x:Name="LayoutMode" />
+              <ComboBox x:Name="LayoutMode" Margin="0,8,0,0"/>
               <TextBlock x:Name="LayoutLabel" Style="{StaticResource Hint}" />
               <StackPanel x:Name="ExtraBox">
                 <DockPanel>
-                  <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="Extra" Margin="6,0,0,0" />
+                  <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="Extra" Margin="8,0,0,0" />
                   <TextBox x:Name="Extra" Text="" />
                 </DockPanel>
               </StackPanel>
               <StackPanel x:Name="TailBox">
                 <TextBlock Style="{StaticResource Hint}" Text="片尾视频（可选）" />
                 <DockPanel>
-                  <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="EndClip" Margin="6,0,0,0" />
+                  <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="EndClip" Margin="8,0,0,0" />
                   <TextBox x:Name="EndClip" Text="" />
                 </DockPanel>
               </StackPanel>
@@ -237,8 +240,8 @@
                 </UniformGrid>
               </StackPanel>
             </StackPanel>
-            <DockPanel Margin="0,6,0,0">
-              <Button Content="重置" Click="ResetOptions" DockPanel.Dock="Right" Padding="9,4" />
+            <DockPanel Margin="0,12,0,0">
+              <Button Content="重置" Margin="0" Click="ResetOptions" DockPanel.Dock="Right" Padding="9,4" />
               <TextBlock Style="{StaticResource Heading}" Text="输出设置" />
             </DockPanel>
             <CheckBox x:Name="Fast" Content="无损复制（切点靠近关键帧）" IsChecked="false" />
@@ -269,8 +272,18 @@
                   <ComboBox x:Name="Fps" />
                 </StackPanel>
               </UniformGrid>
-              <TextBlock Style="{StaticResource Hint}" Text="视频码率 kbps  ·  留空使用预设，HLS 自动分档" />
-              <TextBox x:Name="Bitrate" Text="" />
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition x:Name="TargetColumn"/></Grid.ColumnDefinitions>
+                <StackPanel x:Name="RateBox">
+                  <TextBlock Style="{StaticResource Hint}" Text="视频码率 kbps"/>
+                  <TextBox x:Name="Bitrate" ToolTip="留空使用画质预设，填写后按指定码率编码"/>
+                </StackPanel>
+                <StackPanel x:Name="TargetBox" Grid.Column="1" Margin="5,0,0,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="目标体积"/>
+                  <ComboBox x:Name="SizeTarget" ToolTip="按每个原文件的大小估算目标码率，实际体积会有偏差"/>
+                </StackPanel>
+              </Grid>
+              <TextBlock x:Name="RateHint" Foreground="{DynamicResource Sub}" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0" LineHeight="18"/>
             </StackPanel>
             <StackPanel x:Name="CopyBox">
               <TextBlock Style="{StaticResource Hint}" Text="封装格式" />
@@ -288,7 +301,7 @@
               <CheckBox x:Name="Burn" Content="将单条字幕烧录到画面" IsChecked="false" />
               <TextBlock Style="{StaticResource Hint}" Text="外挂字幕（可选）" />
               <DockPanel>
-                <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="External" Margin="6,0,0,0" />
+                <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="External" Margin="8,0,0,0" />
                 <TextBox x:Name="External" Text="" />
               </DockPanel>
             </StackPanel>
@@ -305,19 +318,26 @@
         <RowDefinition Height="*" />
         <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
-      <DockPanel Margin="0,0,0,18">
-        <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal">
-          <Button Content="开始全部" Click="StartQueue" Style="{StaticResource Primary}" />
-          <Button Content="暂停队列" Click="Pause" x:Name="PauseButton" />
-          <Button Content="取消当前" Click="Cancel" />
-          <Button Content="重试选中" Click="Retry" />
-          <Button Content="移除选中" Click="RemoveTask" />
-          <Button Content="清除已完成" Click="ClearDone" />
-        </WrapPanel>
-
-      </DockPanel>
+      <WrapPanel Margin="0,0,0,8">
+        <StackPanel Orientation="Horizontal" Margin="0,0,12,8">
+          <Button x:Name="RunAllButton" Content="开始全部" Tag="&#xE768;" Click="StartQueue" Style="{StaticResource RunAction}" ToolTip="按顺序处理等待中的任务"/>
+          <Button x:Name="PauseButton" Content="暂停队列" Tag="&#xE769;" Click="Pause" Style="{StaticResource PauseAction}" ToolTip="当前任务完成后暂停"/>
+          <Button x:Name="CancelButton" Content="取消当前" Tag="&#xE71A;" Click="Cancel" Style="{StaticResource RemoveAction}" ToolTip="停止正在处理的任务"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+          <Button x:Name="RetryButton" Content="重试选中" Tag="&#xE72C;" Click="Retry" Style="{StaticResource BlueAction}"/>
+          <Button x:Name="RemoveButton" Content="移除选中" Tag="&#xE74D;" Click="RemoveTask" Style="{StaticResource RemoveAction}" ToolTip="仅从队列移除，保留文件"/>
+          <Button x:Name="ClearButton" Content="清除已完成" Tag="&#xE75C;" Click="ClearDone" Style="{StaticResource Action}" Margin="0" ToolTip="清除已完成的任务记录，保留输出文件"/>
+        </StackPanel>
+      </WrapPanel>
       <Border Grid.Row="1" Style="{StaticResource Card}">
-        <ListBox x:Name="Tasks" MouseDoubleClick="OpenResult">
+        <Grid>
+        <StackPanel x:Name="EmptyQueue" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+          <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9D5;" Foreground="{DynamicResource BlueInk}" FontSize="28" HorizontalAlignment="Center"/>
+          <TextBlock Text="暂无任务" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,6"/>
+          <TextBlock Text="在工作台选好素材和参数后，点击「加入队列」" Foreground="{DynamicResource Sub}"/>
+        </StackPanel>
+        <ListBox x:Name="Tasks" Background="Transparent" MouseDoubleClick="OpenResult">
           <ListBox.ItemTemplate>
             <DataTemplate>
               <StackPanel>
@@ -325,16 +345,18 @@
                   <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Foreground="{DynamicResource Link}" />
                   <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
                 </DockPanel>
+                <TextBlock Text="{Binding Settings}" Margin="0,5,0,0" FontSize="12" Foreground="{DynamicResource Sub}" TextWrapping="Wrap"/>
                 <ProgressBar Height="5" Margin="0,10" Foreground="{DynamicResource Accent}" Background="{DynamicResource Line}" BorderThickness="0" Maximum="1" Value="{Binding Fraction}" />
                 <TextBlock Text="{Binding Info}" Foreground="{DynamicResource Sub}" TextWrapping="Wrap" />
               </StackPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
+        </Grid>
       </Border>
       <DockPanel Grid.Row="2" Margin="0,14,0,0">
-        <Button Content="打开输出目录" Click="OpenResult" DockPanel.Dock="Right" />
-        <TextBlock x:Name="QueueHint" VerticalAlignment="Center" Text="按顺序处理，暂停将在当前任务结束后生效。" />
+        <Button x:Name="OpenButton" Content="打开输出目录" Tag="&#xE8B7;" Style="{StaticResource BlueAction}" Click="OpenResult" Margin="8,0,0,0" DockPanel.Dock="Right" />
+        <TextBlock x:Name="QueueHint" TextWrapping="Wrap" VerticalAlignment="Center" Text="按顺序处理，暂停将在当前任务结束后生效。" />
       </DockPanel>
     </Grid>
     <Border x:Name="WindowOutline" IsHitTestVisible="False" Grid.RowSpan="2" Grid.ColumnSpan="3" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="8"/>

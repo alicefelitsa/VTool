@@ -39,8 +39,8 @@ public partial class MainWindow
         Check(assets.Count==1&&Files.SelectedIndex==0,"remove and select");
         await Task.Delay(500);
         Nav.SelectedIndex=2;
-        Seek.Value=.75;Mark(new Button{Tag="start"},new());
-        Seek.Value=2.5;Mark(new Button(),new());
+        Seek.Value=.75;Mark(MarkStart,new());
+        Seek.Value=2.5;Mark(MarkEnd,new());
         Check(double.Parse(Start.Text)==.75&&double.Parse(End.Text)==2.5,"mark range");
         Nav.SelectedIndex=1;
         for(int i=0;i<7;i++){
@@ -63,6 +63,23 @@ public partial class MainWindow
         Check(Rule(true)=="2"&&Rule(false)=="3","explicit audio and sub selection");
         ResetOptions(this,new());
         Check(SliceMode.SelectedIndex==0&&LayoutMode.SelectedIndex==0&&Position.SelectedIndex==3&&Start.Text=="0"&&End.Text==""&&SelectedHeights().SequenceEqual([0]),"reset controls");
+        Quality.SelectedIndex=0;
+        Check(RateHint.Text.Contains("高画质") && RateHint.Text.Contains("预览为原片"),"quality guidance");
+        Bitrate.Text="2300";
+        Check(!Quality.IsEnabled&&RateHint.Text.Contains("指定码率"),"manual overrides quality");
+        SizeTarget.SelectedIndex=2;
+        int budget=TargetRate(first,70,"first","mp4");
+        Check(!Bitrate.IsEnabled&&!Quality.IsEnabled&&RateHint.Text.Contains($"{budget} kbps"),"target rate");
+        Check(TargetRate(first,70,"all","mp4")==budget-Processor.AudioKbps,"multi audio budget");
+        Enqueue(AddQueueButton,new());
+        Check(queue.Count==1&&queue[0].Job.Bitrate==budget&&queue[0].Settings.Contains($"{budget} kbps"),"rate snapshot");
+        Check(QueueBadge.IsVisible&&QueueCount.Text=="1"&&AddQueueButton.Content.ToString()=="已加入 1 项","queue feedback");
+        Nav.SelectedIndex=4;Tasks.SelectedIndex=0;
+        Check(RunAllButton.IsEnabled&&!RetryButton.IsEnabled&&RemoveButton.IsEnabled&&!EmptyQueue.IsVisible,"waiting actions");
+        RemoveTask(this,new());
+        Check(!QueueBadge.IsVisible&&!RemoveButton.IsEnabled&&!OpenButton.IsEnabled&&QueueHint.Text=="队列为空","remove feedback");
+        Nav.SelectedIndex=0;ResetOptions(this,new());
+        Check(TargetPercent==0&&Bitrate.IsEnabled&&Quality.IsEnabled,"reset target");
         Fast.IsChecked=true;RefreshOptions();
         Check(!EncodeBox.IsVisible&&CopyBox.IsVisible,"stream copy options");
         Enqueue(new Button(),new());

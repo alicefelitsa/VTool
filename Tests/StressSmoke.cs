@@ -31,15 +31,15 @@ public partial class MainWindow
         Device.SelectedIndex=0;
         AudioRule.SelectedIndex=3;
         Enqueue(new Button(),new());
-        if(queue.Count!=100)throw new Exception("队列数量错误");
+        if(queue.Count!=100||QueueCount.Text!="99+"||!RunAllButton.IsEnabled)throw new Exception("队列数量错误");
         var first=queue.First().Job;
         queue.Insert(0,new Entry(first with{Files=[Path.Combine(root,"已移除.mp4")]}));
         Nav.SelectedIndex=4;
         StartQueue(this,new());
         Pause(this,new());
         while(running)await Task.Delay(100);
-        if(queue[0].State!="失败"||queue[1].State!="等待中")throw new Exception("暂停或错误恢复失败");
-        StartQueue(this,new());
+        if(!PauseButton.IsEnabled||!Equals(PauseButton.Content,"继续队列")||queue[0].State!="失败"||queue[1].State!="等待中")throw new Exception("暂停或错误恢复失败");
+        Pause(this,new());
         int next=0;
         while(running)
         {

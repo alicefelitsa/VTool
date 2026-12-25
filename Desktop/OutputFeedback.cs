@@ -1,0 +1,156 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Threading;
+using VideoEngine;
+
+namespace Studio;
+
+public partial class MainWindow
+{
+    static readonly int[] targets = [0, 90, 70, 50, 30];
+    readonly DispatcherTimer addedTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    int TargetPercent => mode == Mode.Encode && Fast.IsChecked != true && SizeTarget.SelectedIndex > 0
+        ? targets[SizeTarget.SelectedIndex] : 0;
+
+    void SetupOutputFeedback()
+    {
+        Init(SizeTarget, targets.Select(n => n == 0 ? "不限制" : $"原片的 {n}%").ToArray());
+        SizeTarget.SelectedIndex = Math.Max(0, Array.IndexOf(targets, store.Load<int>("targetPercent")));
+        foreach (var selector in new Selector[] { SizeTarget, Quality, Format, Codec })
+            selector.SelectionChanged += (_, _) => UpdateRateHint();
+        Bitrate.TextChanged += (_, _) => UpdateRateHint();
+        AudioTracks.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
+        AudioTracks.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
+        Tasks.SelectionChanged += (_, _) => UpdateSelection();
+        addedTimer.Tick += (_, _) => ClearAdded();
+        RefreshQueueBadge();
+    }
+
+    static int TargetRate(Asset asset, int percent, string audio, string format)
+    {
+        // Reserve room for container overhead. The encoder targets an average, not a hard limit.
+        double seconds = asset.Source.Duration;
+        if (!double.IsFinite(seconds) || seconds <= 0) throw new ArgumentException("无法获取时长，请取消目标体积。");
+        double kbps = asset.Bytes * 8d / 1000 / seconds * percent / 100 * (format == "ts" ? .90 : .97)
+            - Processor.AudioKbps * Processor.AudioCount(asset.Source, audio);
+        if (kbps < 50 || kbps > 1000000)
+            throw new ArgumentException($"{asset.Name} 的目标码率超出范围，请调整体积比例或音轨。");
+        return (int)kbps;
+    }
+
+    void UpdateRateHint()
+    {
+        bool encode = mode == Mode.Encode;
+        bool hls = mode == Mode.Split && SliceMode.SelectedIndex >= 5;
+        int percent = TargetPercent;
+        bool manual = percent == 0 && !string.IsNullOrWhiteSpace(Bitrate.Text);
+        ShowIt(TargetBox, encode);
+        TargetColumn.Width = encode ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        RateBox.Margin = encode ? new Thickness(0,0,5,0) : default;
+        Bitrate.IsEnabled = percent == 0;
+        Quality.IsEnabled = !hls && percent == 0 && !manual;
+        if (!encode)
+        {
+            RateHint.Text = manual ? "已指定视频码率，画质预设不生效。" :
+                hls ? "留空时按清晰度自动分配码率。" : "留空使用画质预设。";
+            return;
+        }
+        var asset = Files.SelectedItem as Asset;
+        string prefix = asset == null ? "" : $"原片 {asset.Source.Video.Codec.ToUpperInvariant()} · {asset.Bytes / 1048576d:F1} MB";
+        if (percent > 0)
+        {
+            RateHint.Text = "按每份原片单独估算，每档输出均使用此比例。";
+            if (asset == null || Format.SelectedIndex < 0) return;
+            try
+            {
+                int rate = TargetRate(asset, percent, Rule(true), formats[Format.SelectedIndex]);
+                RateHint.Text = $"{prefix} → 每档目标约 {asset.Bytes / 1048576d * percent / 100:F1} MB\n视频 {rate} kbps · 实际体积会有偏差";
+            }
+            catch (ArgumentException ex) { RateHint.Text = ex.Message; }
+            return;
+        }
+        if (manual)
+        {
+            RateHint.Text = "指定码率优先，画质预设不生效。";
+            if (!int.TryParse(Bitrate.Text, out int rate) || rate is < 1 or > 1000000)
+                RateHint.Text = "请输入 1 到 1000000 的整数，或留空使用预设。";
+            else if (asset != null)
+            {
+                try
+                {
+                    double mb = (rate + Processor.AudioKbps * Processor.AudioCount(asset.Source, Rule(true)))
+                        * asset.Source.Duration * 1000 / 8 / 1048576;
+                    RateHint.Text = $"{prefix} → 每档约 {mb:F1} MB\n指定码率优先，画质预设不生效。";
+                }
+                catch (ArgumentException ex) { RateHint.Text = ex.Message; }
+            }
+            return;
+        }
+        string info = Quality.SelectedIndex switch
+        {
+            0 => "高画质优先保留细节，文件可能比原片大。",
+            1 => "标准兼顾画质和体积，降分辨率不保证变小。",
+            2 => "高压缩可减小体积，细节会有损失。",
+            _ => "小体积优先，快速运动时可能出现色块。"
+        };
+        RateHint.Text = (asset == null ? "" : prefix + " · ") + "预览为原片\n" + info;
+    }
+
+    void SetPlaying(bool playing)
+    {
+        string text = playing ? "暂停" : "播放";
+        if (Equals(PlayButton.Content, text)) return;
+        PlayButton.Content = text;
+        PlayButton.Tag = playing ? "\uE769" : "\uE768";
+    }
+
+    void UpdateSelection()
+    {
+        var item = Tasks.SelectedItem as Entry;
+        RemoveButton.IsEnabled = item is { State: not "处理中" };
+        RetryButton.IsEnabled = item is { State: "已完成" or "已取消" or "失败" };
+        OpenButton.IsEnabled = item != null;
+    }
+
+    void RefreshQueueBadge()
+    {
+        int waiting = queue.Count(item => item.State == "等待中");
+        QueueCount.Text = waiting > 99 ? "99+" : waiting.ToString();
+        QueueBadge.ToolTip = $"{waiting} 项等待处理";
+        ShowIt(QueueBadge, waiting > 0);
+        ShowIt(EmptyQueue, queue.Count == 0);
+        bool active = queue.Any(item => item.State == "处理中");
+        if (!active && waiting == 0) paused = false;
+        RunAllButton.IsEnabled = !running && waiting > 0 && !paused;
+        CancelButton.IsEnabled = active;
+        PauseButton.IsEnabled = paused ? waiting > 0 : active && waiting > 0;
+        PauseButton.Content = paused ? "继续队列" : "暂停队列";
+        PauseButton.Tag = paused ? "\uE768" : "\uE769";
+        PauseButton.ToolTip = paused ? "继续处理等待任务" : "当前任务完成后暂停";
+        PauseButton.SetResourceReference(StyleProperty, paused ? "BlueAction" : "PauseAction");
+        int done = queue.Count(item => item.State == "已完成");
+        ClearButton.IsEnabled = done > 0;
+        UpdateSelection();
+        QueueHint.Text = queue.Count == 0 ? "队列为空" :
+            (paused ? (active ? "当前任务完成后暂停   ·   " : "已暂停   ·   ") : "") +
+            $"等待 {waiting} 项   ·   完成 {done} 项   ·   失败 {queue.Count(x => x.State == "失败")} 项";
+    }
+
+    void ConfirmAdded(int count)
+    {
+        addedTimer.Stop();
+        AddQueueButton.Content = $"已加入 {count} 项";
+        AddQueueButton.Tag = "\uE73E";
+        AddQueueButton.SetResourceReference(StyleProperty, "GreenAction");
+        addedTimer.Start();
+    }
+
+    void ClearAdded()
+    {
+        addedTimer.Stop();
+        AddQueueButton.Content = "加入队列";
+        AddQueueButton.Tag = "\uE710";
+        AddQueueButton.SetResourceReference(StyleProperty, "BlueAction");
+    }
+}

@@ -181,6 +181,9 @@ public partial class Processor : IProcessor
         return selected;
     }
 
+    public const int AudioKbps = 192;
+    public static int AudioCount(Source source, string rule) => SelectTracks(source.Audio, rule).Length;
+
     public static void CheckContainer(Job job, Source source)
     {
         if (job.Mode == Mode.Split && job.Slice is Slice.HlsMp4 or Slice.HlsTs) return;

@@ -217,7 +217,7 @@ public partial class Processor
             if (!j.Fast)
             {
                 if (j.Fps > 0) args.AddRange(["-r", j.Fps.ToString()]);
-                if (maps.Count > 0) args.AddRange(["-b:a", "192k"]);
+                if (maps.Count > 0) args.AddRange(["-b:a", AudioKbps + "k"]);
                 if (j.Bitrate > 0 || hls) args.AddRange(["-b:v", rate + "k", "-maxrate", rate * 12 / 10 + "k", "-bufsize", rate * 2 + "k"]);
                 else if (dev == "amf") args.AddRange(["-rc", "cqp", "-qp_i", j.Quality.ToString(), "-qp_p", j.Quality.ToString()]);
                 else args.AddRange([dev switch { "qsv" => "-global_quality", "nvenc" => "-cq", _ => "-crf" }, j.Quality.ToString()]);
