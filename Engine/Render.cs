@@ -42,7 +42,7 @@ public partial class Processor
         Check(hls || j.Format != "ts" || j.Burn || j.Subs == "" && j.External == "", "TS 直出请烧录字幕，保留可选字幕请改用 MKV");
         Check(!hls || !j.Encrypt || j.Burn || j.Subs == "" && j.External == "", "加密 HLS 请烧录字幕或关闭字幕，避免生成明文字幕。");
         Check(!hls || j.Codec == "h264", "HLS 请使用 H.264");
-        Check(!j.Fast || (!compose && !hls && !j.Burn && (!trim || j.Crop == "")), "此操作需要重新编码，请关闭无损复制");
+        Check(!j.Fast || (!compose && !j.Burn && (!trim || j.Crop == "")), "此操作需要重新编码，请关闭无损复制");
         var audio = join ? Array.Empty<Track>() : SelectTracks(src.Audio, j.Audio);
         var subs = SelectTracks(src.Subs, j.Subs);
         Check(!compose || subs.Length == 0 && j.External == "", "合成请先关闭字幕，完成后可重新封装");
@@ -86,6 +86,8 @@ public partial class Processor
         string burn = j.External != "" ? j.External : src.Path;
         string subtitleFilter = $"subtitles=filename='{Esc(burn)}'" + (j.External != "" ? "" : ":si=" + Array.IndexOf(src.Subs.ToArray(), subs.FirstOrDefault()));
         var heights = j.Fast ? [0] : j.Heights.Distinct().ToArray();
+        var plan = split ? PlanSplit(src, new FileInfo(src.Path).Length, j.Slice, j.Format, heights,
+            j.Audio, j.Quality, j.Bitrate, j.SplitSizePercent, j.Fast) : null;
         double period = split && (hls || j.Slice == Slice.Duration) ? Seconds(j.Parameter) : 0;
         string points = split && period == 0 ? string.Join(",", Points(src, j).Select(Num)) : "";
         var master = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:" + (mp4 ? 7 : 3) + "\n");
@@ -113,7 +115,12 @@ public partial class Processor
                 string subdir = Directory.CreateDirectory(Path.Combine(dir, folder)).FullName;
                 var a = Base();
                 a.AddRange(["-i", path, "-map", "0:" + index]);
-                if (sound) { a.AddRange(["-c:a", "aac", "-b:a", "160k"]); AddHls(a); }
+                if (sound)
+                {
+                    if (j.Fast) a.AddRange(["-c:a", "copy"]);
+                    else a.AddRange(["-c:a", "aac", "-b:a", HlsAudioKbps + "k"]);
+                    AddHls(a);
+                }
                 else a.AddRange(["-c:s", "webvtt", "captions.vtt"]);
                 progress?.Report(new(0, "生成 " + folder));
                 await Execute("ffmpeg", a, ct, subdir);
@@ -210,14 +217,14 @@ public partial class Processor
                         if (j.Format == "mkv" && subs[k].Codec == "mov_text") args.AddRange(["-c:s:" + k, "srt"]);
                 }
             }
-            int rate = j.Bitrate > 0 ? j.Bitrate : (height == 0 ? h : height) switch { <= 480 => 1200, <= 720 => 2800, <= 1080 => 5200, <= 1440 => 9500, _ => 19000 };
+            int rate = plan?.Variants[i].Kbps ?? j.Bitrate;
             string enc = j.Fast ? "copy" : Encoder(j.Codec, dev);
             args.AddRange(["-c:v", enc, "-c:a", j.Fast ? "copy" : "aac", "-map_chapters", "-1"]);
             if (!j.Fast)
             {
                 if (j.Fps > 0) args.AddRange(["-r", j.Fps.ToString()]);
                 if (maps.Count > 0) args.AddRange(["-b:a", AudioKbps + "k"]);
-                if (j.Bitrate > 0 || hls) args.AddRange(["-b:v", rate + "k", "-maxrate", rate * 12 / 10 + "k", "-bufsize", rate * 2 + "k"]);
+                if (j.Bitrate > 0 || hls || split && j.SplitSizePercent > 0) args.AddRange(["-b:v", rate + "k", "-maxrate", rate * 12 / 10 + "k", "-bufsize", rate * 2 + "k"]);
                 else if (dev == "amf") args.AddRange(["-rc", "cqp", "-qp_i", j.Quality.ToString(), "-qp_p", j.Quality.ToString()]);
                 else args.AddRange([dev switch { "qsv" => "-global_quality", "nvenc" => "-cq", _ => "-crf" }, j.Quality.ToString()]);
                 // Hardware encoders can emit non-IDR I frames that the HLS muxer cannot cut on.
@@ -250,7 +257,7 @@ public partial class Processor
             if (hls)
             {
                 var info = await Inspect(Path.Combine(wd, "index.m3u8"), ct, j.Encrypt);
-                master.AppendLine($"#EXT-X-STREAM-INF:BANDWIDTH={rate * 1350 + 220000},RESOLUTION={info.Video.Width}x{info.Video.Height}{groups}\n{variant}/index.m3u8");
+                master.AppendLine($"#EXT-X-STREAM-INF:BANDWIDTH={rate * 1350L + (audio.Length == 0 ? 0 : (long)Math.Ceiling(plan!.PeakAudioKbps * 1375))},RESOLUTION={info.Video.Width}x{info.Video.Height}{groups}\n{variant}/index.m3u8");
             }
         }
         if (hls) await File.WriteAllTextAsync(Path.Combine(dir, "index.m3u8"), master.ToString(), ct);

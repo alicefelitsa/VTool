@@ -32,7 +32,7 @@ public partial class MainWindow
             External = PathKey(job.External),
             Heights = job.Heights.Distinct().Order().ToArray(),
             Format = hls ? "" : job.Format,
-            Quality = job.Fast || hls || job.Bitrate > 0 ? 0 : job.Quality,
+            Quality = job.Fast || job.SplitSizePercent > 0 || job.Bitrate > 0 ? 0 : job.Quality,
             Bitrate = job.Fast ? 0 : job.Bitrate,
             Device = job.Fast ? "" : job.Device,
             Fallback = !job.Fast && job.Fallback,

@@ -356,7 +356,7 @@
               <UniformGrid x:Name="Sizes" Columns="3" />
               <UniformGrid Columns="2">
                 <StackPanel Margin="0,0,5,0">
-                  <TextBlock Style="{StaticResource Hint}" Text="画质预设" />
+                  <TextBlock Style="{StaticResource Hint}" x:Name="QualityLabel" Text="画质预设" />
                   <ComboBox x:Name="Quality" />
                 </StackPanel>
                 <StackPanel Margin="5,0,0,0">
@@ -365,8 +365,8 @@
                 </StackPanel>
               </UniformGrid>
               <Grid>
-                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition x:Name="TargetColumn"/></Grid.ColumnDefinitions>
-                <StackPanel x:Name="RateBox">
+                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.3*"/></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,5,0">
                   <TextBlock Style="{StaticResource Hint}" Text="视频码率 kbps"/>
                   <TextBox x:Name="Bitrate" ToolTip="留空使用画质预设，填写后按指定码率编码"/>
                 </StackPanel>
@@ -375,12 +375,12 @@
                   <ComboBox x:Name="SizeTarget" AutomationProperties.Name="输出文件大小" ToolTip="按每个原文件的大小估算码率，实际输出文件大小可能有偏差"/>
                 </StackPanel>
               </Grid>
-              <TextBlock x:Name="RateHint" Foreground="{DynamicResource Sub}" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0" LineHeight="18"/>
             </StackPanel>
             <StackPanel x:Name="CopyBox">
               <TextBlock Style="{StaticResource Hint}" Text="封装格式" />
               <ComboBox x:Name="CopyFormat" />
             </StackPanel>
+            <TextBlock x:Name="RateHint" Foreground="{DynamicResource Sub}" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0" LineHeight="18"/>
             <Border Height="1" Background="{DynamicResource Line}" Margin="0,15" />
             <TextBlock Style="{StaticResource Heading}" Text="音轨与字幕" />
             <TextBlock Style="{StaticResource Hint}" Text="音轨  ·  批量时应用于全部素材" />

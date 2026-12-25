@@ -7,6 +7,10 @@ namespace VideoEngine;
 
 public record Track(int Index, string Type, string Language, string Name, string Codec, int Width, int Height)
 {
+    public string PixelFormat { get; init; } = "";
+    public string Profile { get; init; } = "";
+    public bool Rotated { get; init; }
+    public double Kbps { get; init; }
     public double DisplayAspect { get; init; }
     public override string ToString() => $"#{Index}   {Language}   {Name}   {Codec}";
 }
@@ -36,6 +40,7 @@ public record Job
     public string Format { get; init; } = "mp4";
     public int[] Heights { get; init; } = [0];
     public int Quality { get; init; } = 22;
+    public int SplitSizePercent { get; init; }
     public int Bitrate { get; init; }
     public int Fps { get; init; }
     public bool Encrypt { get; init; }
@@ -141,13 +146,18 @@ public partial class Processor : IProcessor
             if (Get(t, "display_aspect_ratio").Split(':') is [var x, var y] &&
                 int.TryParse(x, out int dx) && dx > 0 && int.TryParse(y, out int dy) && dy > 0)
                 aspect = (double)dx / dy;
+            bool rotated = t.TryGetProperty("side_data_list", out var side) && side.EnumerateArray().Any(item =>
+                int.TryParse(Get(item, "rotation"), out var rotation) && rotation % 360 != 0);
             if (t.TryGetProperty("side_data_list", out var data) && data.EnumerateArray().Any(d =>
                 int.TryParse(Get(d, "rotation"), out var angle) && Math.Abs(angle % 180) == 90))
             {
                 (width, height) = (height, width);
                 if (aspect > 0) aspect = 1 / aspect;
             }
-            tracks.Add(new(t.GetProperty("index").GetInt32(), Get(t, "codec_type"), Get(tags, "language", "und"), Get(tags, "title"), Get(t, "codec_name"), width, height) { DisplayAspect = aspect });
+            tracks.Add(new(t.GetProperty("index").GetInt32(), Get(t, "codec_type"), Get(tags, "language", "und"), Get(tags, "title"), Get(t, "codec_name"), width, height) {
+                DisplayAspect = aspect, PixelFormat = Get(t, "pix_fmt"), Profile = Get(t, "profile"), Rotated = rotated,
+                Kbps = long.TryParse(Get(t, "bit_rate"), out long bits) && bits > 0 ? bits / 1000d : 0
+            });
         }
         double.TryParse(Get(root.GetProperty("format"), "duration"), Inv, out double duration);
         return new(Path.GetFullPath(file), duration, tracks.ToArray(), root.GetProperty("chapters").EnumerateArray().Select(c => Parse(Get(c, "start_time"))).Where(n => n > 0).ToArray());
@@ -187,7 +197,11 @@ public partial class Processor : IProcessor
 
     public static void CheckContainer(Job job, Source source)
     {
-        if (job.Mode == Mode.Split && job.Slice is Slice.HlsMp4 or Slice.HlsTs) return;
+        if (job.Mode == Mode.Split && job.Slice is Slice.HlsMp4 or Slice.HlsTs)
+        {
+            if (job.Fast) CheckHlsCopy(source, job.Audio, job.Burn);
+            return;
+        }
         string codec = job.Fast ? source.Video.Codec : job.Codec;
         Check(codec != "av1" || job.Format is "mkv" or "mp4",
             "AV1 视频请使用 MP4 或 MKV，MOV 与 TS 无法可靠封装此编码。");

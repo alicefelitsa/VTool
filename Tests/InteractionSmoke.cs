@@ -166,7 +166,43 @@ public partial class MainWindow
                 "trim percent "+targets[index]);
         }
         Nav.SelectedIndex=1;
-        Check(!TargetBox.IsVisible && TargetPercent==0 && Bitrate.IsEnabled,"split ignores target");
+        Check(TargetBox.IsVisible && TargetPercent==0 && Bitrate.IsEnabled && Quality.IsEnabled,"split quality");
+        foreach (int type in new[]{0,1})
+        {
+            SliceType.SelectedIndex=type;
+            var initial=RateHint.Text;
+            Quality.SelectedIndex=0;
+            Check(initial!=RateHint.Text && RateHint.Text.Contains("预计输出大小"),"preset estimate "+type);
+            Enqueue(AddQueueButton,new());
+            Quality.SelectedIndex=1;
+            Enqueue(AddQueueButton,new());
+            Check(queue.Count==2 && queue[0].Job.Quality==18 && queue[1].Job.Quality==22,"distinct presets "+type);
+            Bitrate.Text="2100";
+            Check(!Quality.IsEnabled && RateHint.Text.Contains("2100 kbps"),"manual split "+type);
+            SizeTarget.SelectedIndex=2;
+            Check(!Bitrate.IsEnabled && !Quality.IsEnabled && RateHint.Text.Contains("合计约"),"split budget "+type);
+            Enqueue(AddQueueButton,new());
+            Check(queue.Count==3 && queue.Last().Job.SplitSizePercent==70 && queue.Last().Job.Bitrate==0,"split snapshot "+type);
+            var low=Sizes.Children.Cast<CheckBox>().Single(b=>(int)b.Tag==240);
+            low.IsChecked=true;
+            Check(RateHint.Text.Contains("240p") && RateHint.Text.Contains("共用音轨")==(type==0),"split variants "+type);
+            low.IsChecked=false;
+            Fast.IsChecked=true;RefreshOptions();
+            Check(TargetPercent==0 && !EncodeBox.IsVisible && RateHint.IsVisible && RateHint.Text.Contains("合计约"),"direct size "+type);
+            Enqueue(AddQueueButton,new());
+            Check(queue.Count==4 && queue.Last().Job.Fast && queue.Last().Job.Bitrate==0,"direct snapshot "+type);
+            if(type==0)
+            {
+                Burn.IsChecked=true;
+                Enqueue(AddQueueButton,new());
+                Check(queue.Count==4 && RateHint.Text.Contains("直切无法烧录"),"reject burn in copy mode");
+                Burn.IsChecked=false;
+            }
+            Fast.IsChecked=false;RefreshOptions();
+            Bitrate.Clear();SizeTarget.SelectedIndex=0;
+            ClearQueueIfConfirmed(_=>true);
+        }
+        SliceType.SelectedIndex=0;
         SizeTarget.SelectedIndex=0;
         Nav.SelectedIndex=0;ResetOptions(this,new());
         await Task.Delay(500);
@@ -198,7 +234,7 @@ public partial class MainWindow
         foreach(var format in new[]{Slice.HlsTs,Slice.HlsMp4}){
             HlsFormat.SelectedIndex=format==Slice.HlsTs?0:1;
             Check(HlsOptions.IsVisible && !SliceMode.IsVisible && Encrypt.IsVisible==(format==Slice.HlsTs) &&
-                !FormatRow.IsVisible && !Quality.IsEnabled && !Fast.IsVisible,"stream options "+format);
+                !FormatRow.IsVisible && Quality.IsEnabled && Fast.IsVisible,"stream options "+format);
             Enqueue(AddQueueButton,new());
             var job=queue.Last().Job;
             Check(job.Slice==format && job.Parameter=="4" && job.Encrypt==(format==Slice.HlsTs),"stream snapshot "+format);

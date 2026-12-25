@@ -43,7 +43,7 @@ public partial class MainWindow
                         Check(Math.Abs((button.Top-Box(TitleBar).Top)-(Box(panel).Top-button.Bottom))<=1,
                             id+" title spacing "+panel.Name);
                     }
-                    if(page is 0 or 2 or 3)
+                    if(page is 0 or 1 or 2 or 3)
                     {
                         int selected=SizeTarget.SelectedIndex;
                         Check(SizeTarget.Items.Cast<string>().SequenceEqual(new[]{"不限制","压缩至原片的 90%","压缩至原片的 70%","压缩至原片的 50%","压缩至原片的 30%"}),id+" size options");
@@ -93,7 +93,7 @@ public partial class MainWindow
                         if(page==1)Check(Equals(SliceType.SelectedItem,"网络播放（HLS）") && Equals(HlsFormat.SelectedItem,"TS（推荐）") &&
                             HlsSeconds.Text=="6" && HlsOptions.IsVisible && !FileSplitOptions.IsVisible &&
                             Box(HlsSeconds).Left-Box(HlsFormat).Right>=9 &&
-                            HlsNote.IsVisible && !Fast.IsVisible && !FormatRow.IsVisible,id+" HLS TS default");
+                            HlsNote.IsVisible && Fast.IsVisible && Quality.IsEnabled && TargetBox.IsVisible && !FormatRow.IsVisible,id+" HLS TS default");
                         Check(Box(StartButton).Left-Box(AddQueueButton).Right>=9 &&
                             Math.Abs(StartButton.ActualWidth-AddQueueButton.ActualWidth)<1.1,id+" footer");
                     }

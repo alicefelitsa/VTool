@@ -149,6 +149,66 @@ static class Acceptance
                     !Directory.EnumerateDirectories(job.Output).Any(), "unexpected segment folders or names");
                 foreach (string path in outputs.Concat(parts)) Decode(path);
             });
+            foreach (var slice in new[]{Slice.HlsTs, Slice.HlsMp4})
+            {
+                await Test("stream-copy-"+slice,async () =>
+                {
+                    var task=j with { Mode=Mode.Split, Slice=slice, Parameter="2", Fast=true, Audio="all" };
+                    string result=(await processor.RunTask(task)).Single();
+                    Decode(Path.Combine(result,"index.m3u8"));
+                    string HashStream(string file,string map,bool audio) => Tool("ffmpeg","-v","error","-i",file,"-map",map,
+                        "-c","copy",audio?"-bsf:a":"-bsf:v",audio?"aac_adtstoasc":"h264_mp4toannexb,filter_units=pass_types=1-5",
+                        "-f","streamhash","-");
+                    Require(HashStream(video,"0:v:0",false)==HashStream(Path.Combine(result,"original","index.m3u8"),"0:v:0",false),"video payload changed");
+                    for(int i=0;i<2;i++)
+                        Require(HashStream(video,$"0:a:{i}",true)==HashStream(Path.Combine(result,$"audio{i}","index.m3u8"),"0:a:0",true),"audio payload changed");
+                    await Reject(task with { Burn=true, Subs="first" });
+                });
+            }
+            await Test("direct-compatibility",async () =>
+            {
+                string pcm=PathIn("pcm.mkv"), incompatible=PathIn("mpeg4.mp4");
+                FF("-i",video,"-map","0:v","-map","0:a:0","-c:v","copy","-c:a","pcm_s16le",pcm);
+                FF("-i",video,"-map","0:v","-c:v","mpeg4",incompatible);
+                var copy=j with {Mode=Mode.Split, Slice=Slice.HlsTs, Fast=true, Files=[pcm]};
+                await Reject(copy);
+                await Reject(copy with {Files=[incompatible],Audio=""});
+                string result=(await processor.RunTask(copy with {Audio=""})).Single();
+                Decode(Path.Combine(result,"index.m3u8"));
+                Require(!Directory.Exists(Path.Combine(result,"audio0")),"unselected audio converted");
+            });
+            await Test("hls-presets",async () =>
+            {
+                long previous=long.MaxValue;
+                foreach(int q in new[]{18,22,28,32})
+                {
+                    var task=j with {Mode=Mode.Split, Slice=Slice.HlsTs, Parameter="2", Quality=q, Audio=""};
+                    string result=(await processor.RunTask(task)).Single();
+                    Decode(Path.Combine(result,"index.m3u8"));
+                    long length=Directory.GetFiles(result,"*.ts",SearchOption.AllDirectories).Sum(f=>new FileInfo(f).Length);
+                    Require(length<previous,"preset did not change TS size");
+                    previous=length;
+                }
+            });
+            await Test("split-budget",async () =>
+            {
+                var source=await processor.Inspect(video);
+                long bytes=new FileInfo(video).Length;
+                foreach(var slice in new[]{Slice.Duration, Slice.HlsTs, Slice.HlsMp4})
+                {
+                    var task=j with { Mode=Mode.Split, Slice=slice, Parameter="2", Heights=[240,360], SplitSizePercent=70, Audio="" };
+                    var budget=Processor.PlanSplit(source,bytes,slice,"mp4",task.Heights,"",22,0,70,false);
+                    Require(Math.Abs(budget.TotalMB*1048576/bytes-.70)<.01 && budget.Variants[0].Kbps<budget.Variants[1].Kbps,"invalid split total");
+                    var paths=await processor.RunTask(task);
+                    if(slice==Slice.Duration) { Require(paths.Length==4,"missing files"); foreach(var path in paths) Decode(path); }
+                    else
+                    {
+                        string master=Path.Combine(paths.Single(),"index.m3u8");
+                        Decode(master);
+                        foreach(var v in budget.Variants) Require(File.ReadAllText(master).Contains($"BANDWIDTH={v.Kbps*1350},"),"wrong HLS rate");
+                    }
+                }
+            });
             await Test("separate-hls-directories", async () =>
             {
                 var task = j with { Mode = Mode.Split, Slice = Slice.HlsTs, Parameter = "2" };

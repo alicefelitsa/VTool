@@ -11,20 +11,26 @@ public partial class MainWindow
 {
     static readonly int[] targets = [0, 90, 70, 50, 30];
     readonly DispatcherTimer addedTimer = new() { Interval = TimeSpan.FromSeconds(3) };
-    int TargetPercent => mode != Mode.Split && Fast.IsChecked != true && SizeTarget.SelectedIndex > 0
+    int SelectedQuality => Quality.SelectedIndex switch { 0 => 18, 2 => 28, 3 => 32, _ => 22 };
+    int TargetPercent => Fast.IsChecked != true && SizeTarget.SelectedIndex > 0
         ? targets[SizeTarget.SelectedIndex] : 0;
 
     void SetupOutputFeedback()
     {
         Init(SizeTarget, targets.Select(n => n == 0 ? "不限制" : $"压缩至原片的 {n}%").ToArray());
         SizeTarget.SelectedIndex = Math.Max(0, Array.IndexOf(targets, store.Load<int>("targetPercent")));
-        foreach (var selector in new Selector[] { SizeTarget, Quality, Format, Codec })
+        foreach (var selector in new Selector[] { SizeTarget, Quality, Format, CopyFormat, Codec })
             selector.SelectionChanged += (_, _) => UpdateRateHint();
         foreach (var field in new[] { Bitrate, Start, End, Extra, EndClip })
             field.TextChanged += (_, _) => UpdateRateHint();
+        foreach (var panel in new Panel[] { Sizes, AudioTracks })
+        {
+            panel.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
+            panel.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
+        }
+        Burn.Checked += (_, _) => UpdateRateHint();
+        Burn.Unchecked += (_, _) => UpdateRateHint();
         assets.CollectionChanged += (_, _) => UpdateRateHint();
-        AudioTracks.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
-        AudioTracks.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
         Tasks.SelectionChanged += (_, _) => UpdateSelection();
         addedTimer.Tick += (_, _) => ClearAdded();
         RefreshQueueBadge();
@@ -32,7 +38,6 @@ public partial class MainWindow
 
     void UpdateRateHint()
     {
-        bool supportsSize = mode != Mode.Split;
         if (mode != Mode.Compose || LayoutMode.SelectedIndex != (int)Layout.Intro || clipPaths != (Extra.Text, EndClip.Text))
         {
             clipProbe?.Cancel();
@@ -41,6 +46,7 @@ public partial class MainWindow
         }
         SizeTarget.ToolTip = mode switch
         {
+            Mode.Split => "每个原片按所有清晰度和分片合计，HLS 共用音轨只计一次。",
             Mode.Trim => "按保留时长折算原片大小，再按比例估算每档输出。",
             Mode.Compose => "拼接按各段合计，多画面按首个视频和最短时长，其他按主视频估算。",
             _ => "按每份原片单独估算，每档输出均使用此比例。"
@@ -48,18 +54,16 @@ public partial class MainWindow
         bool hls = IsHls;
         int percent = TargetPercent;
         bool manual = percent == 0 && !string.IsNullOrWhiteSpace(Bitrate.Text);
-        ShowIt(TargetBox, supportsSize);
-        TargetColumn.Width = supportsSize ? new GridLength(1.3, GridUnitType.Star) : new GridLength(0);
-        RateBox.Margin = supportsSize ? new Thickness(0,0,5,0) : default;
         Bitrate.IsEnabled = percent == 0;
-        Quality.IsEnabled = !hls && percent == 0 && !manual;
-        if (!supportsSize)
+        Quality.IsEnabled = percent == 0 && !manual;
+        var asset = Files.SelectedItem as Asset ?? assets.FirstOrDefault();
+        ShowIt(RateHint, mode == Mode.Split || Fast.IsChecked != true);
+        if (mode == Mode.Split)
         {
-            RateHint.Text = manual ? "已指定视频码率，画质预设不生效。" :
-                hls ? "留空时按清晰度自动分配码率。" : "留空使用画质预设。";
+            try { RateHint.Text = SplitHint(asset, hls, percent, manual); }
+            catch (ArgumentException ex) { RateHint.Text = ex.Message; }
             return;
         }
-        var asset = Files.SelectedItem as Asset ?? assets.FirstOrDefault();
         string AudioSelection() => mode == Mode.Compose && LayoutMode.SelectedIndex == (int)Layout.Audio ? "" : Rule(true);
         string prefix = asset == null ? "" : $"原片 {asset.Source.Video.Codec.ToUpperInvariant()} · {asset.Bytes / 1048576d:F1} MB";
         if (percent > 0)
@@ -103,6 +107,35 @@ public partial class MainWindow
             _ => "小体积优先，快速运动时可能出现色块。"
         };
         RateHint.Text = (asset == null ? "" : prefix + " · ") + "预览为原片\n" + info;
+    }
+
+    string SplitHint(Asset? asset, bool hls, int percent, bool manual)
+    {
+        bool copy = Fast.IsChecked == true;
+        int rate = 0;
+        if (!copy && manual && (!int.TryParse(Bitrate.Text, out rate) || rate is < 1 or > 1000000))
+            return "请输入 1 到 1000000 的整数，或留空使用预设。";
+        string note = copy ? (hls ? "仅限 H.264 和 AAC-LC，按原片关键帧切分。" : "保留原画质，切点靠近关键帧。") :
+            percent > 0 ? "按全部分片合计分配码率，实际大小可能有偏差。" :
+            manual ? "各档使用指定码率，画质预设不生效。" :
+            hls ? "按画质和清晰度分配码率，实际大小可能有偏差。" : "按画质预设粗估，实际大小取决于画面和编码器。";
+        if (asset == null) return note + "\n添加素材后显示预计输出大小。";
+        string audio = Rule(true);
+        if (copy && hls) Processor.CheckHlsCopy(asset.Source, audio, Burn.IsChecked == true);
+        var plan = Processor.PlanSplit(asset.Source, asset.Bytes, SelectedSlice,
+            formats[Math.Max(0, (copy ? CopyFormat : Format).SelectedIndex)], copy ? [0] : SelectedHeights(),
+            audio, SelectedQuality, rate, percent, copy);
+        string scope = assets.Count > 1 ? "当前素材" : "";
+        var lines = new List<string> { $"{scope}预计输出大小 · 合计约 {plan.TotalMB:F1} MB" };
+        foreach (var v in plan.Variants)
+        {
+            string label = v.Height == 0 ? "原始" : $"{v.Height}p";
+            string approx = copy || !hls && percent == 0 && !manual ? "约 " : "";
+            lines.Add($"{label} · {approx}{v.Kbps} kbps · {v.MB:F1} MB");
+        }
+        if (plan.SharedAudioMB > 0) lines.Add($"共用音轨 · {plan.SharedAudioMB:F1} MB");
+        lines.Add(note);
+        return string.Join("\n", lines);
     }
 
     void SetPlaying(bool playing)

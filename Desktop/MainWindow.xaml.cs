@@ -242,13 +242,15 @@ public partial class MainWindow : Window
         bool hls = IsHls;
         ShowIt(HlsOptions, hls);
         ShowIt(FileSplitOptions, !hls);
-        if (hls || n == 3) Fast.IsChecked = false;
+        if (n == 3) Fast.IsChecked = false;
+        Fast.Content = hls ? "原画直切（视频、音频均不转码）" : "无损复制（切点靠近关键帧）";
+        QualityLabel.Text = hls ? "画质预设（按码率）" : "画质预设";
         if (hls) { Codec.SelectedIndex = 0; }
         ShowIt(FormatRow, !hls); ShowIt(HlsNote, hls);
         UpdateRateHint();
-        ShowIt(Fast, !hls && n != 3);
+        ShowIt(Fast, n != 3);
         ShowIt(EncodeBox, Fast.IsChecked != true);
-        ShowIt(CopyBox, Fast.IsChecked == true);
+        ShowIt(CopyBox, !hls && Fast.IsChecked == true);
         ShowIt(AudioTracks, AudioRule.SelectedIndex == 5); ShowIt(SubTracks, SubRule.SelectedIndex == 5);
         ShowIt(SubBox, n != 3);
         SliceLabel.Text = new[] { "每段时长（秒）", "分段数量", "切点秒数，用逗号分隔，如 10,30", "每段 MB（根据源文件大小估算）", "根据源视频章节分段" }[SliceMode.SelectedIndex];
@@ -485,7 +487,8 @@ public partial class MainWindow : Window
                 Device = available[Device.SelectedIndex],
                 Format = formats[(fast ? CopyFormat : Format).SelectedIndex],
                 Fps = Fps.SelectedIndex == 0 ? 0 : int.Parse((string)Fps.SelectedItem),
-                Quality = new[] { 18, 22, 28, 32 }[Quality.SelectedIndex],
+                Quality = SelectedQuality,
+                SplitSizePercent = mode == Mode.Split ? sizePercent : 0,
                 Heights = fast ? [0] : SelectedHeights(),
                 Bitrate = rate,
                 Fast = fast,
@@ -500,9 +503,14 @@ public partial class MainWindow : Window
                 External = compose ? "" : External.Text
             };
             if (job.Heights.Length == 0) throw new ArgumentException("至少选择一种输出清晰度。");
-            foreach (var asset in assets) Processor.CheckContainer(job, asset.Source);
             // Validate the whole batch before adding anything to the queue.
-            int RateFor(Asset asset) => sizePercent == 0 ? rate : Estimate(asset, job.Audio).Rate(sizePercent, job.Format);
+            int RateFor(Asset asset)
+            {
+                if (mode != Mode.Split) return sizePercent == 0 ? rate : Estimate(asset, job.Audio).Rate(sizePercent, job.Format);
+                Processor.PlanSplit(asset.Source, asset.Bytes, job.Slice, job.Format, job.Heights,
+                    job.Audio, job.Quality, rate, sizePercent, fast);
+                return rate;
+            }
             string name = mode == Mode.Split ? "" : ExportName.Text.Trim();
             if (name.EndsWith("." + job.Format, StringComparison.OrdinalIgnoreCase))
                 name = name[..^(job.Format.Length + 1)];
@@ -511,6 +519,7 @@ public partial class MainWindow : Window
             Job[] pending;
             try
             {
+                foreach (var asset in assets) Processor.CheckContainer(job, asset.Source);
                 pending = group ? [job with { Bitrate = RateFor(assets[0]) }] : assets.Select((asset,index) => job with
                 {
                     OutputName = name.Length > 0 && assets.Count > 1 ? $"{name}_{index+1:D3}" : name,
