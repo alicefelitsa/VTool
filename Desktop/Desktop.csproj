@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <DefineConstants Condition="'$(Smoke)'=='true'">$(DefineConstants);DESKTOP_SMOKE</DefineConstants>
-    <Version>0.2.3</Version>
+    <Version>0.2.4</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <TargetFramework>net10.0-windows</TargetFramework>
     <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
