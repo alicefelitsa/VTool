@@ -24,6 +24,7 @@ public partial class MainWindow
         if(File.Exists(marker))
         {
             if(WindowState!=WindowState.Maximized || !dark || PortableUpdate.RolledBack)throw new Exception("启动状态错误");
+            if(Volume.Value!=43||!muted||HardwarePreview.IsChecked!=false)throw new Exception("预览设置未恢复");
             ToggleMaximize(this,new());await Task.Delay(400);
             if(Math.Abs(ActualWidth-940)>1 || Math.Abs(ActualHeight-625)>1)throw new Exception($"还原尺寸错误 {ActualWidth} {ActualHeight}");
             if(ReleaseUpdate.Current.ToString()!=File.ReadAllText(marker))throw new Exception("升级版本错误");
@@ -62,6 +63,7 @@ public partial class MainWindow
             catch(InvalidDataException){}
         }
 
+        Volume.Value=43;ToggleMute(this,new());HardwarePreview.IsChecked=false;
         Width=940;Height=625;
         ThemeClick(this,new());
         await Task.Delay(300);

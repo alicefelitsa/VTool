@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     {
         public string Name => System.IO.Path.GetFileName(Path);
         public string Path => Source.Path;
-        public string Detail => $"{Source.Video.Width}×{Source.Video.Height}    {Time(Source.Duration)}    {new FileInfo(Path).Length / 1048576d:F1} MB";
+        public string Detail { get; } = $"{Source.Video.Width}×{Source.Video.Height}    {Time(Source.Duration)}    {new FileInfo(Source.Path).Length / 1048576d:F1} MB";
     }
     readonly ObservableCollection<Asset> assets = [];
     readonly ObservableCollection<Entry> queue = [];
@@ -51,9 +51,10 @@ public partial class MainWindow : Window
         SetSidebar(!store.Load<bool>("sidebarHidden"));
         Log.Logger = new LoggerConfiguration().WriteTo.File(Path.Combine(Storage.Home, "vtool-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 7).CreateLogger();
         Core.Initialize();
-        vlc = new LibVLC("--no-video-title-show", "--no-metadata-network-access");
+        vlc = new LibVLC("--no-video-title-show", "--no-metadata-network-access", "--file-caching=800", "--avcodec-hw=any", "-v");
         player = new Player(vlc);
         View.MediaPlayer = player;
+        SetupPreview();
         Files.ItemsSource = assets;
         foreach (var entry in store.Load<Entry[]>("queue") ?? [])
         {
@@ -88,14 +89,14 @@ public partial class MainWindow : Window
         assets.CollectionChanged += (_, _) => FileCount.Text = "素材列表   " + assets.Count;
         timer.Tick += (_, _) =>
         {
-            if (!Seek.IsMouseCaptureWithin && player.Time >= 0)
+            if (!Seek.IsMouseCaptureWithin && !seekDelay.IsEnabled && player.Time >= 0)
             {
                 updating = true; Seek.Value = player.Time / 1000d; updating = false;
             }
             PlayButton.Content = player.IsPlaying ? "暂停" : "播放";
             Clock.Text = Time(Seek.Value) + " / " + Time(Seek.Maximum);
         };
-        Seek.ValueChanged += (_, _) => { if (!updating && player.IsSeekable) player.Time = (long)(Seek.Value * 1000); };
+
         RefreshOptions();
         ContentRendered += (_, _) =>
         {
@@ -146,7 +147,7 @@ public partial class MainWindow : Window
                 }
                 return;
             }
-            RememberWindow(); signals.Stop(); lifetime.Cancel(); timer.Stop(); SaveSettings(); SaveQueue(); store.Dispose();
+            seekDelay.Stop(); RememberWindow(); signals.Stop(); lifetime.Cancel(); timer.Stop(); SaveSettings(); SaveQueue(); store.Dispose();
             View.MediaPlayer = null; player.Stop(); player.Dispose(); vlc.Dispose(); Log.CloseAndFlush();
         };
     }
@@ -154,6 +155,7 @@ public partial class MainWindow : Window
     {
         store.Save("prefs", new Job { Files = [], Output = Output.Text, Format = formats[Format.SelectedIndex], Codec = codecs[Codec.SelectedIndex], Quality = Quality.SelectedIndex, Fps = Fps.SelectedIndex, Heights = SelectedHeights(), Audio = AudioRule.SelectedIndex.ToString(), Subs = SubRule.SelectedIndex.ToString(), Bitrate = int.TryParse(Bitrate.Text, out int b) ? b : 0, Fallback = Fallback.IsChecked == true });
         store.Save("dark", dark);
+        store.Save("preview", new Playback((int)Volume.Value, muted, HardwarePreview.IsChecked == true));
         store.Save("sidebarHidden", Sidebar.Visibility == Visibility.Collapsed);
         store.Save("device", available[Math.Max(0, Device.SelectedIndex)]);
     }
@@ -219,6 +221,8 @@ public partial class MainWindow : Window
     {
         AudioRule.SelectedIndex = SubRule.SelectedIndex = Format.SelectedIndex = CopyFormat.SelectedIndex = Fps.SelectedIndex = Codec.SelectedIndex = 0;
         Device.SelectedIndex = 0; Quality.SelectedIndex = 1; Fast.IsChecked = Burn.IsChecked = Encrypt.IsChecked = false; Fallback.IsChecked = true;
+        SliceMode.SelectedIndex = LayoutMode.SelectedIndex = 0;
+        Position.SelectedIndex = 3;
         Bitrate.Clear(); Start.Text = "0"; End.Clear(); Crop.Clear(); External.Clear(); Extra.Clear(); EndClip.Clear(); Prefix.Text = "part"; Parameter.Text = "6"; Percent.Text = "25";
         foreach (CheckBox c in Sizes.Children) c.IsChecked = (int)c.Tag == 0;
         RefreshOptions();
@@ -292,7 +296,7 @@ public partial class MainWindow : Window
     }
     void SelectFile()
     {
-        timer.Stop(); player.Stop(); ShowIt(View, false); ShowIt(Placeholder, true); Seek.Value = 0; Clock.Text = "00:00:00 / 00:00:00"; PlayButton.Content = "播放";
+        seekDelay.Stop(); timer.Stop(); player.Stop(); ShowIt(View, false); ShowIt(Placeholder, true); Seek.Value = 0; Clock.Text = "00:00:00 / 00:00:00"; PlayButton.Content = "播放";
         AudioTracks.Children.Clear(); SubTracks.Children.Clear();
         if (Files.SelectedItem is not Asset a) return;
         Seek.Maximum = a.Source.Duration;
@@ -302,9 +306,8 @@ public partial class MainWindow : Window
             (t.Type == "audio" ? AudioTracks : SubTracks).Children.Add(box);
         }
         ShowIt(Placeholder, false); ShowIt(View, true);
-        using var media = new Media(vlc, new Uri(a.Path));
-        media.AddOption(":start-paused");
-        player.Play(media); timer.Start();
+        OpenPreview(a, 0, true);
+        timer.Start();
     }
     void Play(object s, RoutedEventArgs e)
     {
@@ -340,7 +343,7 @@ public partial class MainWindow : Window
     string Rule(bool audio)
     {
         var selector = audio ? AudioRule : SubRule;
-        if (selector.SelectedIndex < 5) return new[] { audio ? "first" : "", "all", audio ? "" : "first", "@chi|zho|zh|中文|简体|繁体|国语|普通话", "@eng|en|英文|英语" }[selector.SelectedIndex];
+        if (selector.SelectedIndex < 5) return new[] { audio ? "first" : "", "all", audio ? "" : "first", "@chi|zho|zh|Chinese|Mandarin|中文|简体|繁体|国语|普通话", "@eng|en|English|英文|英语" }[selector.SelectedIndex];
         var tracks = audio ? AudioTracks : SubTracks;
         string ids = string.Join(",", tracks.Children.Cast<CheckBox>().Where(c => c.IsChecked == true).Select(c => c.Tag));
         if (ids == "") throw new ArgumentException("按流编号模式请勾选轨道，或更换选择规则。");
@@ -391,6 +394,7 @@ public partial class MainWindow : Window
                 External = compose ? "" : External.Text
             };
             if (job.Heights.Length == 0) throw new ArgumentException("至少选择一种输出清晰度。");
+            foreach (var asset in assets) Processor.CheckContainer(job, asset.Source);
             if (group) queue.Add(new(job));
             else foreach (var file in job.Files) queue.Add(new(job with { Files = [file] }));
             SaveQueue(); SaveSettings();

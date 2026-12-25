@@ -18,6 +18,7 @@ public partial class Processor
         else
         {
             double count = job.Slice == Slice.Count ? int.Parse(job.Parameter) : Math.Ceiling(new FileInfo(src.Path).Length / (Seconds(job.Parameter) * 1048576));
+            if (job.Slice == Slice.Size && count == 1) return [];
             Check(count >= 2 && count <= 10000, "分段数需在 2 到 10000 之间");
             values = Enumerable.Range(1, (int)count - 1).Select(i => src.Duration * i / count).ToArray();
         }
@@ -42,13 +43,14 @@ public partial class Processor
         Check(!hls || !j.Encrypt || j.Burn || j.Subs == "" && j.External == "", "加密 HLS 请烧录字幕或关闭字幕，避免生成明文字幕。");
         Check(!hls || j.Codec == "h264", "HLS 请使用 H.264");
         Check(!j.Fast || (!compose && !hls && !j.Burn && (!trim || j.Crop == "")), "此操作需要重新编码，请关闭无损复制");
-        var audio = SelectTracks(src.Audio, j.Audio);
+        var audio = join ? Array.Empty<Track>() : SelectTracks(src.Audio, j.Audio);
         var subs = SelectTracks(src.Subs, j.Subs);
         Check(!compose || subs.Length == 0 && j.External == "", "合成请先关闭字幕，完成后可重新封装");
-        Check(!join || audio.Length <= 1, "拼接仅支持一条主音轨");
+
         Check(!j.Burn || subs.Length + (j.External != "" ? 1 : 0) == 1, "烧录需要且只能选择一条字幕");
         Check(j.Burn || !split || hls || subs.Length == 0 && j.External == "", "普通分段请使用烧录字幕或关闭字幕");
         Check(!j.Burn || subs.All(t => t.Codec is not ("hdmv_pgs_subtitle" or "dvd_subtitle")), "图形字幕请封装到 MKV");
+        Check(!trim || double.IsFinite(j.Start) && double.IsFinite(j.End) && j.End >= 0, "裁剪时间应为非负有限数");
         double start = trim ? j.Start : 0, end = trim && j.End > 0 ? j.End : src.Duration;
         Check(start >= 0 && end > start && end <= src.Duration + .1, "请检查起止时间及视频时长");
         double length = end - start;
@@ -60,6 +62,19 @@ public partial class Processor
             sources.Clear();
             foreach (var file in paths) sources.Add(file == src.Path ? src : await Inspect(file, ct));
             length = join ? sources.Sum(s => s.Duration) : sources.Min(s => s.Duration);
+        }
+        Track?[] joinTracks = [];
+        bool joinSound = false;
+        if (join)
+        {
+            joinTracks = sources.Select(s =>
+            {
+                if (!s.Audio.Any() || j.Audio == "") return null;
+                var selection = SelectTracks(s.Audio, j.Layout == Layout.Intro && s.Path != src.Path ? "first" : j.Audio);
+                Check(selection.Length <= 1, "拼接仅支持每段一条音轨，请选择第一条或指定语言");
+                return selection.FirstOrDefault();
+            }).ToArray();
+            joinSound = joinTracks.Any(t => t != null);
         }
         if (overlay || audioOnly) Check(File.Exists(j.Extra), "请选择叠加素材或音频");
         if (text)
@@ -75,7 +90,7 @@ public partial class Processor
         string points = split && period == 0 ? string.Join(",", Points(src, j).Select(Num)) : "";
         var master = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:" + (mp4 ? 7 : 3) + "\n");
         string groups = "";
-        List<string> Base() => ["-nostdin", "-hide_banner", "-v", "error", "-progress", "pipe:1", "-nostats", "-n"];
+        List<string> Base() => ["-nostdin", "-hide_banner", "-v", "error", "-xerror", "-abort_on", "empty_output", "-progress", "pipe:1", "-nostats", "-n"];
         void AddHls(List<string> a)
         {
             a.AddRange(["-f", "hls", "-hls_time", Num(period), "-hls_playlist_type", "vod", "-hls_flags", "independent_segments"]);
@@ -126,6 +141,10 @@ public partial class Processor
             if (j.External != "" && !j.Burn && !hls) args.AddRange(["-i", j.External]);
             if (!j.Fast && start > 0) args.AddRange(["-ss", Num(start)]);
             if (trim || mix || audioOnly || overlay) args.AddRange(["-t", Num(length)]);
+            // With reordered pictures -t checks DTS and can include packets from the next GOP.
+            // At the first keyframe at/after the requested end, drop it and the rest of that GOP.
+            if (trim && j.Fast && j.End > 0 && end < src.Duration)
+                args.AddRange(["-bsf:v", $"noise=amount=0:drop='st(0,max(ld(0),key*gte(pts*tb,{Num(length - .000001)})))'"]);
             string video = "0:" + src.Video.Index;
             var filters = new List<string>();
             var maps = new List<string>();
@@ -138,18 +157,18 @@ public partial class Processor
                     var s = sources[k];
                     graph.Append($"[{k}:{s.Video.Index}]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={(j.Fps > 0 ? j.Fps : 30)},format=yuv420p,setpts=PTS-STARTPTS[v{k}];");
                     pins += $"[v{k}]";
-                    if (join && audio.Length > 0)
+                    if (join && joinSound)
                     {
-                        var track = s.Path == src.Path ? audio[0] : s.Audio.FirstOrDefault();
+                        var track = joinTracks[k];
                         graph.Append(track == null ? $"anullsrc=r=48000:cl=stereo,atrim=duration={Num(s.Duration)}" : $"[{k}:{track.Index}]aresample=48000,aformat=channel_layouts=stereo");
                         graph.Append($",asetpts=PTS-STARTPTS[a{k}];");
                         pins += $"[a{k}]";
                     }
                 }
-                string op = join ? $"concat=n={sources.Count}:v=1:a={audio.Length}" : j.Layout switch { Layout.Grid => "xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0", Layout.Vertical => "vstack", _ => "hstack" };
-                filters.Add(graph + pins + op + "[assembled]" + (join && audio.Length > 0 ? "[sound]" : ""));
+                string op = join ? $"concat=n={sources.Count}:v=1:a={(joinSound ? 1 : 0)}" : j.Layout switch { Layout.Grid => "xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0", Layout.Vertical => "vstack", _ => "hstack" };
+                filters.Add(graph + pins + op + "[assembled]" + (join && joinSound ? "[sound]" : ""));
                 video = "[assembled]";
-                if (join && audio.Length > 0) maps.Add("[sound]");
+                if (join && joinSound) maps.Add("[sound]");
             }
             string x = j.Position % 2 == 0 ? "12" : "W-w-12", y = j.Position < 2 ? "12" : "H-h-12";
             if (overlay)
@@ -163,7 +182,7 @@ public partial class Processor
             if (trim && j.Crop != "")
             {
                 var crop = j.Crop.Replace('，', ',').Split(',').Select(int.Parse).ToArray();
-                Check(crop.Length == 4 && crop.All(c => c >= 0 && c % 2 == 0) && crop[2] > 0 && crop[3] > 0 && crop[0] + crop[2] <= w && crop[1] + crop[3] <= h, "裁剪范围无效，请填写偶数 X,Y,宽,高");
+                Check(crop.Length == 4 && crop.All(c => c >= 0 && c % 2 == 0) && crop[2] > 0 && crop[3] > 0 && crop[0] <= w - crop[2] && crop[1] <= h - crop[3], "裁剪范围无效，请填写偶数 X,Y,宽,高");
                 vf.Add($"crop={crop[2]}:{crop[3]}:{crop[0]}:{crop[1]}");
             }
             if (!j.Fast)
@@ -202,7 +221,7 @@ public partial class Processor
                 if (j.Bitrate > 0 || hls) args.AddRange(["-b:v", rate + "k", "-maxrate", rate * 12 / 10 + "k", "-bufsize", rate * 2 + "k"]);
                 else if (dev == "amf") args.AddRange(["-rc", "cqp", "-qp_i", j.Quality.ToString(), "-qp_p", j.Quality.ToString()]);
                 else args.AddRange([dev switch { "qsv" => "-global_quality", "nvenc" => "-cq", _ => "-crf" }, j.Quality.ToString()]);
-                if (split) args.AddRange(["-force_key_frames", period > 0 ? $"expr:gte(t,n_forced*{Num(period)})" : points]);
+                if (split && (period > 0 || points != "")) args.AddRange(["-force_key_frames", period > 0 ? $"expr:gte(t,n_forced*{Num(period)})" : points]);
             }
             if (hls)
             {
@@ -211,7 +230,7 @@ public partial class Processor
             }
             else if (split)
             {
-                args.AddRange(["-f", "segment", "-reset_timestamps", "1", period > 0 ? "-segment_time" : "-segment_times", period > 0 ? Num(period) : points, pattern + j.Format]);
+                args.AddRange(["-f", "segment", "-reset_timestamps", "1", period > 0 || points == "" ? "-segment_time" : "-segment_times", period > 0 ? Num(period) : points == "" ? Num(length + 1) : points, pattern + j.Format]);
             }
             else
             {

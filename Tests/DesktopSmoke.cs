@@ -28,6 +28,27 @@ public partial class MainWindow
                 if(assets.Count==0)throw new Exception("导入失败");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
+                if(Environment.GetEnvironmentVariable("VTOOL_PREVIEW_TEST")=="1"){
+                    await PreviewSmoke(folder);
+                    Close();return;
+                }
+                if(Environment.GetEnvironmentVariable("VTOOL_STRESS")=="100")
+                {
+                    await QueueStress(folder);
+                    Close();
+                    return;
+                }
+                Volume.Value=0;
+                Play(this,new());await Task.Delay(650);player.Pause();await Task.Delay(250);
+                Volume.Value=37;
+                await Task.Delay(200);
+                if(Math.Abs(player.Volume-37)>1||VolumeLabel.Text!="37%")throw new Exception("预览音量错误 "+player.Volume);
+                ToggleMute(this,new());
+                await Task.Delay(200);
+                if(player.Volume!=0||VolumeLabel.Text!="0%")throw new Exception("预览静音错误 "+player.Volume);
+                ToggleMute(this,new());
+                await Task.Delay(200);
+                if(Math.Abs(player.Volume-37)>1)throw new Exception("解除静音未恢复音量");
                 var workArea=SystemParameters.WorkArea;
                 if(Math.Abs(ActualWidth-Math.Min(1160,workArea.Width))>1 ||
                    Math.Abs(ActualHeight-Math.Min(780,workArea.Height))>1)
@@ -66,6 +87,7 @@ public partial class MainWindow
                 if(entry.State!="已完成")throw new Exception(entry.Info);
                 var src=await processor.Inspect(Directory.GetFiles(entry.Result,"*.mp4").Single());
                 if(Math.Abs(src.Duration-2)>.15)throw new Exception("时间裁剪失败");
+                await InteractionSmoke(folder);
                 File.WriteAllText(Path.Combine(folder,"result.txt"),$"PASS {entry.Job.Device} {src.Duration} preview={player.State} audio={src.Audio.Count()}");
             }catch(Exception ex){File.WriteAllText(Path.Combine(folder,"result.txt"),ex.ToString());}
             Close();

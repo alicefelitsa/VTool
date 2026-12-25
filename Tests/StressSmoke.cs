@@ -1,0 +1,67 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows.Controls;
+using VideoEngine;
+
+namespace Studio;
+public partial class MainWindow
+{
+    async Task QueueStress(string root)
+    {
+        var timer=Stopwatch.StartNew();
+        using var self=Process.GetCurrentProcess();
+        var log=Path.Combine(root,"stress.txt");
+        void Note(string message)=>File.AppendAllText(log,$"{timer.Elapsed.TotalSeconds:F1}s {message}\n");
+        void Sample(int done)
+        {
+            self.Refresh();
+            Note($"done={done} privateMiB={self.PrivateMemorySize64/1048576} managedMiB={GC.GetTotalMemory(false)/1048576} handles={self.HandleCount} peakWorkingMiB={self.PeakWorkingSet64/1048576}");
+        }
+        string original=assets.Single().Path;
+        if(new FileInfo(original).Length>2000000)throw new Exception("请用 Tests 生成的小样本");
+        assets.Clear();
+        string inputs=Directory.CreateDirectory(Path.Combine(root,"输入")).FullName;
+        for(int i=1;i<=100;i++) File.Copy(original,Path.Combine(inputs,$"第 {i:D3} 集.mkv"));
+        await Import([inputs]);
+        if(assets.Count!=100)throw new Exception("导入数量错误");
+        Note("imported 100");
+        Output.Text=Path.Combine(root,"结果");
+        Nav.SelectedIndex=2;
+        Start.Text="0.4";End.Text="2.4";
+        Device.SelectedIndex=0;
+        AudioRule.SelectedIndex=3;
+        Enqueue(new Button(),new());
+        if(queue.Count!=100)throw new Exception("队列数量错误");
+        var first=queue.First().Job;
+        queue.Insert(0,new Entry(first with{Files=[Path.Combine(root,"已移除.mp4")]}));
+        Nav.SelectedIndex=4;
+        StartQueue(this,new());
+        Pause(this,new());
+        while(running)await Task.Delay(100);
+        if(queue[0].State!="失败"||queue[1].State!="等待中")throw new Exception("暂停或错误恢复失败");
+        StartQueue(this,new());
+        int next=0;
+        while(running)
+        {
+            int count=queue.Count(q=>q.State=="已完成");
+            if(count>=next){Sample(count);next+=10;}
+            await Task.Delay(150);
+        }
+        Sample(100);
+        if(queue.Skip(1).Any(q=>q.State!="已完成"))throw new Exception(queue.Skip(1).First(q=>q.State!="已完成").Info);
+        if(queue.Skip(1).Select(q=>q.Result).Distinct().Count()!=100)throw new Exception("重复输出");
+        var persisted=store.Load<Entry[]>("queue")!;
+        if(persisted.Count(q=>q.State=="已完成")!=100)throw new Exception("队列恢复错误");
+        foreach(var item in persisted.Skip(1)){
+            var file=Directory.GetFiles(item.Result,"*.mp4").Single();
+            var src=await processor.Inspect(file);
+            if(src.Audio.Single().Language!="chi"||Math.Abs(src.Duration-2)>.12)throw new Exception("语言或时长错误");
+            var si=new ProcessStartInfo("ffmpeg"){CreateNoWindow=true,UseShellExecute=false,ArgumentList={"-nostdin","-v","error","-xerror","-i",file,"-map","0:v","-map","0:a","-f","null","-"}};
+            using var p=Process.Start(si)!;
+            await p.WaitForExitAsync();
+            if(p.ExitCode!=0)throw new Exception("输出解码失败");
+        }
+        Note("PASS 100 decoded, SQLite restored");
+        File.WriteAllText(Path.Combine(root,"result.txt"),"PASS 100 queued, encoded, decoded");
+    }
+}

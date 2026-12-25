@@ -2,6 +2,7 @@ using VideoEngine;
 using System.Diagnostics;
 using System.Globalization;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+if (args.Length > 0) return await Acceptance.Run(args);
 var root = Directory.CreateDirectory(Path.GetFullPath("work/验证 素材")).FullName;
 string video = Path.Combine(root, "双音轨.mkv"), sub = Path.Combine(root, "字幕.srt"), other = Path.Combine(root, "静音.mp4"), png = Path.Combine(root, "图标.png");
 void FF(params string[] args)

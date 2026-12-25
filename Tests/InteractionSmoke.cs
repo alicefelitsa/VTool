@@ -1,0 +1,82 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using VideoEngine;
+
+namespace Studio;
+public partial class MainWindow
+{
+    async Task InteractionSmoke(string folder)
+    {
+        void Check(bool ok,string message)
+        {
+            if(!ok)throw new Exception(message);
+            File.AppendAllText(Path.Combine(folder,"interaction.txt"),"PASS "+message+"\n");
+        }
+        async Task WaitForQueue()
+        {
+            while(running)await Task.Delay(100);
+        }
+        var first=assets.First();
+        var copy=Path.Combine(folder,"second video"+Path.GetExtension(first.Path));
+        if(new FileInfo(first.Path).Length>2000000)return;
+        ClearDone(this,new());
+        Check(queue.Count==0,"clear completed");
+        Nav.SelectedIndex=0;
+        File.Copy(first.Path,copy);
+        var bad=Path.Combine(folder,"bad.mkv");File.WriteAllText(bad,"not video");
+        var data=new DataObject(DataFormats.FileDrop,new[]{copy,bad});
+        await Import((string[])data.GetData(DataFormats.FileDrop)!);
+        Check(assets.Count==2&&Status.Text.Contains("1 项无法识别"),"mixed import");
+        Files.SelectedIndex=1;
+        Manage(new Button{Tag="0"},new());
+        Check(assets[0].Path==copy,"move up");
+        Files.SelectedIndex=0;
+        Manage(new Button{Tag="1"},new());
+        Check(assets[0].Path==first.Path,"move down");
+        Files.SelectedIndex=1;
+        Manage(new Button{Tag="2"},new());
+        Check(assets.Count==1&&Files.SelectedIndex==0,"remove and select");
+        await Task.Delay(500);
+        Nav.SelectedIndex=2;
+        Seek.Value=.75;Mark(new Button{Tag="start"},new());
+        Seek.Value=2.5;Mark(new Button(),new());
+        Check(double.Parse(Start.Text)==.75&&double.Parse(End.Text)==2.5,"mark range");
+        Nav.SelectedIndex=1;
+        for(int i=0;i<7;i++){
+            SliceMode.SelectedIndex=i;
+            Check((Parameter.Visibility==Visibility.Visible)==(i!=4) &&
+                (Encrypt.Visibility==Visibility.Visible)==(i==5)&&
+                (FormatRow.Visibility==Visibility.Collapsed)==(i>=5),"slice options "+i);
+        }
+        Nav.SelectedIndex=3;
+        for(int i=0;i<9;i++){
+            LayoutMode.SelectedIndex=i;
+            Check((PlaceBox.Visibility==Visibility.Visible)==(i is 2 or 3 or 8)&&
+                (TailBox.Visibility==Visibility.Visible)==(i==1)&&
+                (ExtraBox.Visibility==Visibility.Visible)==(i is 1 or 2 or 3 or 7 or 8),"compose options "+i);
+        }
+        Position.SelectedIndex=1;
+        Nav.SelectedIndex=0;AudioRule.SelectedIndex=SubRule.SelectedIndex=5;
+        ((CheckBox)AudioTracks.Children[1]).IsChecked=true;
+        ((CheckBox)SubTracks.Children[0]).IsChecked=true;
+        Check(Rule(true)=="2"&&Rule(false)=="3","explicit audio and sub selection");
+        ResetOptions(this,new());
+        Check(SliceMode.SelectedIndex==0&&LayoutMode.SelectedIndex==0&&Position.SelectedIndex==3&&Start.Text=="0"&&End.Text==""&&SelectedHeights().SequenceEqual([0]),"reset controls");
+        Fast.IsChecked=true;RefreshOptions();
+        Check(!EncodeBox.IsVisible&&CopyBox.IsVisible,"stream copy options");
+        Enqueue(new Button(),new());
+        Check(queue.Single().Job.Fast,"enqueue snapshot");
+        Fast.IsChecked=false;RefreshOptions();
+        Nav.SelectedIndex=4;
+        StartQueue(this,new());Cancel(this,new());await WaitForQueue();
+        Check(queue[0].State=="已取消","cancel job");
+        Tasks.SelectedIndex=0;Retry(this,new());await WaitForQueue();
+        Check(queue[0].State=="已完成"&&Directory.Exists(queue[0].Result),"retry job");
+        Tasks.SelectedIndex=0;RemoveTask(this,new());
+        Check(queue.Count==0,"remove queue entry");
+        Nav.SelectedIndex=0;
+        Manage(new Button{Tag="3"},new());
+        Check(assets.Count==0&&Placeholder.IsVisible,"clear assets");
+    }
+}

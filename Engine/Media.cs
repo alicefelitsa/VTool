@@ -65,6 +65,20 @@ public partial class Processor : IProcessor
     {
         if (!ok) throw new ArgumentException(message);
     }
+    // Keep draining stderr even on very long corrupt inputs, without retaining megabytes of repeated messages.
+    static async Task<string> ReadErrors(StreamReader stream)
+    {
+        var summary = new StringBuilder();
+        var buffer = new char[2048];
+        int n;
+        while ((n = await stream.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+        {
+            summary.Append(buffer, 0, n);
+            if (summary.Length > 4096) summary.Remove(1536, summary.Length - 4096);
+        }
+        return summary.ToString();
+    }
+    sealed class EncoderFailure(string message) : IOException(message);
     static async Task<string> Execute(string tool, IEnumerable<string> args, CancellationToken token, string? dir = null, Action<string>? report = null)
     {
         token.ThrowIfCancellationRequested();
@@ -82,15 +96,31 @@ public partial class Processor : IProcessor
         foreach (var a in args) info.ArgumentList.Add(a);
         using var p = Process.Start(info) ?? throw new IOException("无法启动 " + tool);
         using var registration = token.Register(() => { try { p.Kill(true); } catch (InvalidOperationException) { } });
-        var errors = p.StandardError.ReadToEndAsync();
+        var errors = ReadErrors(p.StandardError);
         string result = "";
         if (report == null) result = await p.StandardOutput.ReadToEndAsync();
         else while (await p.StandardOutput.ReadLineAsync() is string line) report(line);
         await p.WaitForExitAsync();
         token.ThrowIfCancellationRequested();
-        string err = await errors;
-        if (p.ExitCode != 0) throw new IOException(err.Length > 2000 ? err[..2000] : err.Length == 0 ? tool + " 退出码 " + p.ExitCode : err);
+        CheckExit(tool, p.ExitCode, await errors);
         return result;
+    }
+
+    internal static void CheckExit(string tool, int exitCode, string err)
+    {
+        if (exitCode != 0)
+        {
+            if (err.Length == 0) err = tool + " 退出码 " + exitCode;
+            if (err.Split('\n').Any(s => s.TrimEnd().EndsWith("No space left on device", StringComparison.OrdinalIgnoreCase) ||
+                s.TrimEnd().EndsWith("disk full", StringComparison.OrdinalIgnoreCase)))
+                throw new IOException("输出磁盘空间不足，请更换输出目录或释放空间。");
+            if (err.Contains("corrupt input", StringComparison.OrdinalIgnoreCase) || err.Contains("Invalid data found", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("文件损坏或数据不完整。\n" + err);
+            if (tool == "ffmpeg" && (err.Contains("encoder", StringComparison.OrdinalIgnoreCase) ||
+                err.Contains("_qsv") || err.Contains("_amf") || err.Contains("_nvenc") || err.Contains("MFX")))
+                throw new EncoderFailure(err);
+            throw new IOException(err);
+        }
     }
     public Task<Source> Inspect(string file, CancellationToken ct = default) => Inspect(file, ct, false);
     static async Task<Source> Inspect(string file, CancellationToken ct, bool generatedEncrypted)
@@ -104,7 +134,11 @@ public partial class Processor : IProcessor
         {
             if (t.TryGetProperty("disposition", out var d) && Get(d, "attached_pic") == "1") continue;
             t.TryGetProperty("tags", out var tags);
-            tracks.Add(new(t.GetProperty("index").GetInt32(), Get(t, "codec_type"), Get(tags, "language", "und"), Get(tags, "title"), Get(t, "codec_name"), int.Parse(Get(t, "width", "0")), int.Parse(Get(t, "height", "0"))));
+            int width = int.Parse(Get(t, "width", "0")), height = int.Parse(Get(t, "height", "0"));
+            if (t.TryGetProperty("side_data_list", out var data) && data.EnumerateArray().Any(d =>
+                int.TryParse(Get(d, "rotation"), out var angle) && Math.Abs(angle % 180) == 90))
+                (width, height) = (height, width);
+            tracks.Add(new(t.GetProperty("index").GetInt32(), Get(t, "codec_type"), Get(tags, "language", "und"), Get(tags, "title"), Get(t, "codec_name"), width, height));
         }
         double.TryParse(Get(root.GetProperty("format"), "duration"), Inv, out double duration);
         return new(Path.GetFullPath(file), duration, tracks.ToArray(), root.GetProperty("chapters").EnumerateArray().Select(c => Parse(Get(c, "start_time"))).Where(n => n > 0).ToArray());
@@ -128,11 +162,29 @@ public partial class Processor : IProcessor
         if (rule == "all") return all;
         if (rule == "first") return all.Take(1).ToArray();
         if (rule == "") return [];
-        var selected = all.Where(t => rule.Split(',').Contains(t.Index.ToString()) ||
-            (rule.StartsWith('@') && rule[1..].Split('|').Any(s => t.Language.Equals(s, StringComparison.OrdinalIgnoreCase) || t.Name.Contains(s, StringComparison.OrdinalIgnoreCase)))).ToArray();
+        var fields = rule.Split(',');
+        var selected = all.Where(t => fields.Contains(t.Index.ToString()) ||
+            (rule.StartsWith('@') && rule[1..].Split('|', StringSplitOptions.RemoveEmptyEntries).Any(s =>
+                t.Language.Split('-', '_')[0].Equals(s, StringComparison.OrdinalIgnoreCase) ||
+                (s.All(char.IsAsciiLetter)
+                    ? t.Name.Split(' ', '-', '_', '[', ']', '(', ')', '/').Contains(s, StringComparer.OrdinalIgnoreCase)
+                    : t.Name.Contains(s, StringComparison.OrdinalIgnoreCase))))).ToArray();
         Check(selected.Length > 0 && (rule.StartsWith('@') || selected.Length == rule.Split(',').Length), "没有匹配的音轨或字幕，请检查轨道选择。");
         return selected;
     }
+
+    public static void CheckContainer(Job job, Source source)
+    {
+        if (job.Mode == Mode.Split && job.Slice is Slice.HlsMp4 or Slice.HlsTs) return;
+        string codec = job.Fast ? source.Video.Codec : job.Codec;
+        Check(codec != "av1" || job.Format is "mkv" or "mp4",
+            "AV1 视频请使用 MP4 或 MKV，MOV 与 TS 无法可靠封装此编码。");
+        if (job.Format == "ts" && job.Fast)
+            Check(codec is "h264" or "hevc" or "mpeg2video" or "mpeg1video",
+                "此视频流不支持无损封装到 TS，请改用 MKV 或重新编码。");
+    }
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> preferred = new();
 
     public async Task<string> Run(Job job, IProgress<Update>? progress = null, CancellationToken ct = default)
     {
@@ -141,8 +193,10 @@ public partial class Processor : IProcessor
         Check(job.Format is "mp4" or "mkv" or "mov" or "ts", "格式无效");
         var source = await Inspect(job.Files[0], ct);
         Check(source.Tracks.Any(t => t.Type == "video"), "未找到视频流");
+        CheckContainer(job, source);
         string device = job.Device;
         if (job.Fast) device = "cpu";
+        if (device == "auto" && preferred.TryGetValue(job.Codec, out var cached)) device = cached;
         if (device == "auto")
         {
             device = "cpu";
@@ -152,14 +206,20 @@ public partial class Processor : IProcessor
                 if (await Supports(job.Codec, candidate)) { device = candidate; break; }
             }
         }
+        Check(source.Duration > 0 && double.IsFinite(source.Duration), "视频时长无效");
         var parent = Directory.CreateDirectory(job.Output).FullName;
         string name = Path.GetFileNameWithoutExtension(source.Path) + "_" + job.Mode + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + "_" + Guid.NewGuid().ToString("N")[..6];
         string dir = Directory.CreateDirectory(Path.Combine(parent, "." + name + ".partial")).FullName;
         try
         {
-            try { await Render(job, source, device, dir, progress, ct); }
-            catch (IOException) when (device != "cpu" && job.Fallback && !ct.IsCancellationRequested)
+            try
             {
+                await Render(job, source, device, dir, progress, ct);
+                if (!job.Fast && job.Device == "auto") preferred[job.Codec] = device;
+            }
+            catch (EncoderFailure) when (device != "cpu" && job.Fallback && !ct.IsCancellationRequested)
+            {
+                preferred.TryRemove(job.Codec, out _);
                 progress?.Report(new(0, "硬件处理失败，切换 CPU"));
                 Directory.Delete(dir, true);
                 Directory.CreateDirectory(dir);

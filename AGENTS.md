@@ -101,3 +101,9 @@ git diff --cached --check
 - 已按用户明确授权发布 https://github.com/alicefelitsa/VTool/releases/tag/v0.2.0 ，标签 v0.2.0 指向 525aee54913ccbf17a14befb4883b59eb493ff82，Release ID 497604282，正式版且为 Latest。附件 VTool-0.2.0-win-x64.zip，389176740 字节，SHA-256 为 57abaf8040bd2e89ed2d9beef434539fbff9459e53608c6f0c4a18af5f668a80。对外发布的版本不重打覆盖，后续变更使用新版本号。
 - 打包后 UpdateSmoke.ps1 验证安装、重启、状态恢复与清理通过，Run.ps1 重启后仅一个 VTool 0.2.0 实例。先上传草稿附件核对本地与 GitHub 的大小和摘要，随后转正式版。刚发布时 latest 短暂返回 404，复查匿名接口 HTTP 200，附件范围下载 HTTP 206。
 - 已完成清理。按名称、原始路径和精确字节数唯一匹配 Windows 回收站中的失败测试目录，仅对该项使用系统删除操作。确认回收站目标项剩余 0，D 盘可用空间增加 3175350272 字节。此记录取代此前临时目录仍保留的状态。
+
+### 2026-12-26 · 0.2.1 预览与全面验收
+
+- 用户要求全面验收、压力测试、直接修复、通过后发布稳定版，另要求试听音量和优先硬解。Desktop/Preview.cs 与主窗口新增音量、静音、SQLite 偏好、窄窗口换行、硬解选项及日志，LibVLC 优先硬解，失败尝试软解，合并连续定位。修复重置不完整、文件移除后读取属性和封装检查。导出设备不决定预览解码器。
+- Engine/Media.cs、Render.cs 修复无声片头导致后段丢音、逐文件选轨、语言子串误判、旋转后裁剪、负终点和坐标溢出、小文件按大小切片、损坏文件误报成功、复制截取多出下一关键帧。限制不兼容的 TS 复制及 AV1 配 MOV/TS。限制错误日志长度，区分写盘和编码错误，复用成功编码器，避免批量反复探测。
+- 新增 Verify.ps1、Tests/Acceptance、InteractionSmoke、StressSmoke、PreviewSmoke，扩展 Program、Smoke.ps1、DesktopSmoke、UpdateSmoke，Engine 向 Tests 开放内部错误分类以模拟磁盘满。首次回归有七项失败，修复后四组共 104 项和桌面测试通过。最终 Verify.ps1 -Stress 百任务逐个解码并恢复数据库用时 72.7 秒。真实双片、22 GB 大文件、4K D3D11VA 和并发播放结果、环境及未测项详见 QA-0.2.1.md。后续修改需复测受影响模块和发布包升级。
