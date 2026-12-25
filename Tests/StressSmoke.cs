@@ -11,6 +11,8 @@ public partial class MainWindow
         var timer=Stopwatch.StartNew();
         var sounds=new List<string>();
         playTone=sounds.Add;
+        // Keep manual auditions in the visible test window out of the automatic batch assertion.
+        Tone.IsEnabled = Audition.IsEnabled = false;
         using var self=Process.GetCurrentProcess();
         var log=Path.Combine(root,"stress.txt");
         void Note(string message)=>File.AppendAllText(log,$"{timer.Elapsed.TotalSeconds:F1}s {message}\n");
@@ -51,6 +53,7 @@ public partial class MainWindow
             await Task.Delay(150);
         }
         Sample(100);
+        Note("automatic notifications: "+string.Join(",",sounds));
         if(!sounds.SequenceEqual(new[]{"warning"}))throw new Exception("批量任务结束应仅提醒一次失败");
         if(queue.Skip(1).Any(q=>q.State!="已完成"))throw new Exception(queue.Skip(1).First(q=>q.State!="已完成").Info);
         if(queue.Skip(1).Select(q=>q.Result).Distinct().Count()!=100)throw new Exception("重复输出");

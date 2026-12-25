@@ -25,7 +25,10 @@ public partial class MainWindow
             using var header=new BinaryReader(stream,System.Text.Encoding.ASCII,true);
             stream.Position=28;
             int bytesPerSecond=header.ReadInt32();
-            Check(bytesPerSecond>0 && stream.Length-44>=2L*bytesPerSecond,"minimum duration "+id);
+            if(LocalTones.TryGetValue(id,out var file))
+                Check(stream.Length==new FileInfo(file).Length,"original duration "+id);
+            else
+                Check(bytesPerSecond>0 && stream.Length-44==(id=="warning"?2.5:1.5)*bytesPerSecond,"duration "+id);
             stream.Position=0;
             using var sound=new System.Media.SoundPlayer(stream);
             sound.Load();

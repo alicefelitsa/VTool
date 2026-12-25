@@ -399,7 +399,7 @@
         <Button x:Name="OpenButton" Content="打开输出目录" Tag="&#xE8B7;" Style="{StaticResource BlueAction}" Click="OpenResult" Margin="8,0,0,0" DockPanel.Dock="Right" />
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,4,0">
           <TextBlock Text="完成提示音" VerticalAlignment="Center" Foreground="{DynamicResource Sub}" Margin="0,0,8,0"/>
-          <ComboBox x:Name="Tone" Width="90" AutomationProperties.Name="完成提示音" ToolTip="整批任务结束时提醒一次。选择关闭可同时关闭失败提醒。"/>
+          <ComboBox x:Name="Tone" Width="120" AutomationProperties.Name="完成提示音" ToolTip="整批任务结束时提醒一次。选择关闭可同时关闭失败提醒。"/>
           <Button x:Name="Audition" Content="试听" Click="PreviewTone" Tag="&#xE767;" Style="{StaticResource BlueAction}" Margin="8,0,0,0"/>
         </StackPanel>
         <TextBlock x:Name="QueueHint" TextWrapping="Wrap" VerticalAlignment="Center" Text="按顺序处理，暂停将在当前任务结束后生效。" />
