@@ -90,7 +90,7 @@
         <Button Style="{StaticResource Caption}" Content="&#xE8BB;" Tag="close" ToolTip="关闭" AutomationProperties.Name="关闭" Click="CloseWindow"/>
       </StackPanel>
     </Grid>
-    <Grid Grid.Column="1" Grid.Row="1" Margin="20,5,18,16" x:Name="Work">
+    <Grid Grid.Column="1" Grid.Row="1" Margin="20,0,18,16" x:Name="Work">
       <Grid.RowDefinitions>
         <RowDefinition Height="0" />
         <RowDefinition Height="1.6*" />
@@ -117,7 +117,7 @@
               <TextBlock x:Name="VolumeLabel" VerticalAlignment="Center" Width="38" TextAlignment="Right" FontSize="12" Foreground="{DynamicResource Sub}"/>
             </StackPanel>
           </Grid>
-          <Border Background="{DynamicResource Rail}" CornerRadius="11,11,0,0">
+          <Border x:Name="PreviewFrame" Background="{DynamicResource Rail}" CornerRadius="11,11,0,0">
             <Grid>
               <StackPanel x:Name="Placeholder" VerticalAlignment="Center" HorizontalAlignment="Center">
                 <Button Click="AddFiles" Style="{StaticResource Tool}" ToolTip="选择视频" HorizontalAlignment="Center" Padding="6">
@@ -133,8 +133,9 @@
                 <TextBlock Text="拖入视频或文件夹" Foreground="{DynamicResource Ink}" FontWeight="SemiBold" FontSize="16" HorizontalAlignment="Center" Margin="0,16,0,7" />
                 <TextBlock Text="MP4   ·   MKV   ·   MOV   ·   AVI   ·   WEBM" Foreground="{DynamicResource Sub}" FontSize="12" HorizontalAlignment="Center" />
               </StackPanel>
-              <Grid x:Name="PreviewSurface" Background="Black" ClipToBounds="True" SizeChanged="ResizePreview"
+              <Grid x:Name="PreviewSurface" ClipToBounds="True" SizeChanged="ResizePreview"
                     Visibility="{Binding Visibility, ElementName=View}">
+                <Border Background="Black" CornerRadius="{Binding CornerRadius, ElementName=PreviewFrame}"/>
                 <v:VideoView x:Name="View" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Grid>
             </Grid>
@@ -173,7 +174,7 @@
         <TextBlock x:Name="Status" Text="就绪" Margin="0,9,0,0" FontSize="12" Foreground="{DynamicResource Sub}" TextTrimming="CharacterEllipsis" />
       </StackPanel>
     </Grid>
-    <Border Grid.Column="2" Grid.Row="1" x:Name="Options" Style="{StaticResource Card}" Padding="15" Margin="0,5,16,16">
+    <Border Grid.Column="2" Grid.Row="1" x:Name="Options" Style="{StaticResource Card}" Padding="15" Margin="0,0,16,16">
       <DockPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
           <UniformGrid Columns="2">
@@ -312,7 +313,7 @@
         </ScrollViewer>
       </DockPanel>
     </Border>
-    <Grid x:Name="QueuePage" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Visibility="Collapsed" Margin="20,6,20,18">
+    <Grid x:Name="QueuePage" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Visibility="Collapsed" Margin="20,0,20,18">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />

@@ -4,6 +4,11 @@ using VideoEngine;
 namespace Studio;
 public partial class MainWindow
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern int GetWindowRgn(nint window, nint region);
+    [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+    static extern bool PtInRegion(nint region, int x, int y);
+
     async Task PreviewSmoke(string root)
     {
         void Note(string msg)=>File.AppendAllText(Path.Combine(root,"preview.log"),msg+"\n");
@@ -53,10 +58,26 @@ public partial class MainWindow
                 throw new Exception("视频预览未按比例居中");
             var frame=new System.Windows.Media.Imaging.RenderTargetBitmap((int)width,(int)height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
             frame.Render(PreviewSurface);
+            var corner=new int[1];
+            foreach(int x in new[]{0,frame.PixelWidth-1}){
+                frame.CopyPixels(new System.Windows.Int32Rect(x,0,1,1),corner,4,0);
+                if(corner[0]!=0)throw new Exception("预览背景未裁圆角");
+            }
+            if(offset.X<2 && offset.Y<2){
+                var region=CreateRoundRectRgn(0,0,1,1,1,1);
+                try{
+                    if(!GetWindowRect(player.Hwnd,out var rect)||GetWindowRgn(player.Hwnd,region)==0 ||
+                       PtInRegion(region,0,0)||PtInRegion(region,rect.Right-rect.Left-1,0)||
+                       !PtInRegion(region,1,rect.Bottom-rect.Top-2))
+                        throw new Exception("原生视频窗口圆角异常");
+                    Note("native corners PASS");
+                }finally{DeleteObject(region);}
+            }
             if(offset.X>4){
-                var pixels=new int[(int)height-2];
+                int startY=(int)Math.Ceiling(PreviewFrame.CornerRadius.TopLeft);
+                var pixels=new int[(int)height-startY-1];
                 foreach(int x in new[]{2,(int)width-3}){
-                    frame.CopyPixels(new System.Windows.Int32Rect(x,1,1,pixels.Length),pixels,4,0);
+                    frame.CopyPixels(new System.Windows.Int32Rect(x,startY,1,pixels.Length),pixels,4,0);
                     if(pixels.Any(p=>p!=unchecked((int)0xff000000)))throw new Exception("预览两侧留白");
                 }
             }

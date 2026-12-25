@@ -34,6 +34,12 @@ public partial class MainWindow
                     Nav.SelectedIndex=page;
                     UpdateLayout();
                     string id=$"{theme}-{(small?"min":"normal")}-{pages[page]}";
+                    foreach(var panel in new FrameworkElement[]{Work,Options,QueuePage}.Where(p=>p.IsVisible))
+                    {
+                        var button=Box(UpdateButton);
+                        Check(Math.Abs((button.Top-Box(TitleBar).Top)-(Box(panel).Top-button.Bottom))<=1,
+                            id+" title spacing "+panel.Name);
+                    }
                     capture(id);
                     if(page==0)
                     {

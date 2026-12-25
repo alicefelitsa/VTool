@@ -1,5 +1,7 @@
 using LibVLCSharp.Shared;
 using Serilog;
+using System.Runtime.InteropServices;
+using System.Windows.Media;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
@@ -15,6 +17,9 @@ public partial class MainWindow
 
     void SetupPreview()
     {
+        View.SizeChanged += (_, _) => QueuePreviewClip();
+        View.IsVisibleChanged += (_, _) => QueuePreviewClip();
+        DpiChanged += (_, _) => QueuePreviewClip();
         var saved = store.Load<Playback>("preview") ?? new Playback(80, false, true);
         Volume.Value = Math.Clamp(saved.Volume, 0, 100);
         muted = saved.Muted;
@@ -70,7 +75,48 @@ public partial class MainWindow
     }
 
     // Keep letterboxing in WPF so resizing the native video surface cannot leave stale margins.
-    void ResizePreview(object sender, SizeChangedEventArgs e) => FitPreview();
+    void ResizePreview(object sender, SizeChangedEventArgs e)
+    {
+        FitPreview();
+        QueuePreviewClip();
+    }
+
+    [DllImport("gdi32.dll")]
+    static extern nint CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
+    [DllImport("user32.dll")]
+    static extern int SetWindowRgn(nint window, nint region, bool redraw);
+    [DllImport("gdi32.dll")]
+    static extern bool DeleteObject(nint obj);
+
+    bool clipPending;
+    void QueuePreviewClip()
+    {
+        if (clipPending) return;
+        clipPending = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            clipPending = false;
+            if (!View.IsVisible || lifetime.IsCancellationRequested) return;
+            // VLC draws in a child HWND outside WPF's clip. Map the entire frame
+            // into its coordinates so letterboxing never rounds the picture itself.
+            var hwnd = player.Hwnd;
+            if (hwnd == 0 || !GetWindowRect(hwnd, out var rect)) return;
+            var origin = PreviewSurface.PointToScreen(new Point());
+            var end = PreviewSurface.PointToScreen(new Point(PreviewSurface.ActualWidth, PreviewSurface.ActualHeight));
+            int radius = (int)Math.Round(PreviewFrame.CornerRadius.TopLeft * VisualTreeHelper.GetDpi(View).DpiScaleX);
+            int left = (int)Math.Round(origin.X) - rect.Left;
+            int top = (int)Math.Round(origin.Y) - rect.Top;
+            int right = (int)Math.Round(end.X) - rect.Left;
+            if (top <= -radius || (left <= -radius && right >= rect.Right - rect.Left + radius))
+            {
+                SetWindowRgn(hwnd, 0, true);
+                return;
+            }
+            // Extend below the video to keep the bottom corners square.
+            var region = CreateRoundRectRgn(left, top, right + 1, rect.Bottom - rect.Top + radius + 1, radius * 2, radius * 2);
+            if (region != 0 && SetWindowRgn(hwnd, region, true) == 0) DeleteObject(region);
+        }, DispatcherPriority.Loaded);
+    }
 
     void FitPreview()
     {
