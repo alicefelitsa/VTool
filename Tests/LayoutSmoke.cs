@@ -92,6 +92,10 @@ public partial class MainWindow
                     else
                     {
                         var tools=new[]{RunAllButton,PauseButton,CancelButton,RetryButton,RemoveButton,ClearButton,ClearQueueButton};
+                        var list=Box(QueueCard);
+                        Check(Math.Abs(list.Left-Box(TitleBar).Left-16)<=1 && Math.Abs(Box(TitleBar).Right-list.Right-16)<=1 &&
+                            Math.Abs(Box(RunAllButton).Left-list.Left)<=1 && Math.Abs(Box(OpenButton).Right-list.Right)<=1,
+                            id+" queue horizontal alignment");
                         Check(Box(Tone).Right<Box(Audition).Left && Box(Audition).Right<Box(OpenButton).Left
                             && Box(QueueHint).Width>150,id+" tone controls");
                         Check(EmptyQueue.IsVisible&&tools.All(b=>!b.IsEnabled)&&!OpenButton.IsEnabled,id+" disabled");

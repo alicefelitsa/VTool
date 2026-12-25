@@ -268,3 +268,7 @@ git diff --cached --check
 
 - 用户标注中央工作区两侧留白偏大。Desktop/MainWindow.xaml 将 Work 左右边距从 20/18 DIP 统一为 16 DIP，与 Options 右边距一致，预览、素材、输出目录一起对齐。未改队列页或竖向间距。
 - Tests/LayoutSmoke.cs 比较三个实测间距，转码、切片、裁剪和合成在深浅主题、普通及最小窗口下共 16 项通过，Release 零警告零错误，QSV 桌面回归通过。仅更新 main 和本机实例。
+
+### 2026-12-26 · 任务队列页水平间距
+
+- 按用户要求延续工作区调整，MainWindow.xaml 中 QueuePage 左右从 20 改为 16 DIP，竖向间距保持原值。LayoutSmoke 实测任务卡片两侧、开始全部左沿及打开输出目录右沿。深浅主题与常规、最小窗口共四组通过，Release 构建和 QSV 桌面回归通过。仅更新 main 和本地实例。
