@@ -34,7 +34,17 @@ public partial class MainWindow
         Start.Text="0.4";End.Text="2.4";
         Device.SelectedIndex=0;
         AudioRule.SelectedIndex=3;
-        Enqueue(new Button(),new());
+        var remaining=assets.Skip(20).ToArray();
+        foreach(var asset in remaining)assets.Remove(asset);
+        Enqueue(AddQueueButton,new());
+        if(queue.Count!=20)throw new Exception("首批入队错误");
+        foreach(var asset in remaining)assets.Add(asset);
+        Enqueue(AddQueueButton,new());
+        if(!Status.Text.Contains("已加入 80 项，已跳过 20 项"))throw new Exception(Status.Text);
+        Note(Status.Text);
+        Enqueue(AddQueueButton,new());
+        if(!Status.Text.Contains("无需重复") || ActiveJobKeys().Count!=100)throw new Exception("整批去重失败");
+        Note(Status.Text);
         if(queue.Count!=100||QueueCount.Text!="99+"||!RunAllButton.IsEnabled)throw new Exception("队列数量错误");
         var first=queue.First().Job;
         queue.Insert(0,new Entry(first with{Files=[Path.Combine(root,"已移除.mp4")]}));

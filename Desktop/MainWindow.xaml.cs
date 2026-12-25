@@ -17,6 +17,7 @@ public partial class MainWindow : Window
 {
     record Asset(Source Source)
     {
+        public string Key { get; } = PathKey(Source.Path);
         public long Bytes { get; } = new FileInfo(Source.Path).Length;
         public string Name => System.IO.Path.GetFileName(Path);
         public string Path => Source.Path;
@@ -118,9 +119,10 @@ public partial class MainWindow : Window
             await Detect();
             var args = Environment.GetCommandLineArgs().Skip(1).Where(File.Exists).ToArray();
             if (lifetime.IsCancellationRequested) return;
-            if (args.Length == 0) args = (store.Load<string[]>("reopen") ?? []).Where(File.Exists).ToArray();
+            bool restoring = args.Length == 0;
+            if (restoring) args = (store.Load<string[]>("reopen") ?? []).Where(File.Exists).ToArray();
             store.Save("reopen", Array.Empty<string>());
-            if (args.Length > 0) await Import(args);
+            if (args.Length > 0) await Import(args, restoring);
         };
         var signals = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         bool restartPending = false;
@@ -287,10 +289,11 @@ public partial class MainWindow : Window
     {
         if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) await Import(paths);
     }
-    async Task Import(string[] paths)
+    async Task Import(string[] paths, bool restoring = false)
     {
         if (Nav.SelectedIndex == 4) Nav.SelectedIndex = 0;
-        int failed = 0;
+        bool unique = !restoring && mode != Mode.Compose;
+        int failed = 0, skipped = 0;
         importsActive++;
         try
         {
@@ -299,17 +302,23 @@ public partial class MainWindow : Window
             foreach (var file in all)
             {
                 if (lifetime.IsCancellationRequested) return;
+                string key = PathKey(file);
+                bool AlreadyListed() => unique && assets.Any(a => a.Key == key);
+                if (AlreadyListed()) { skipped++; continue; }
                 Status.Text = "分析中   " + Path.GetFileName(file);
                 try
                 {
                     var src = await processor.Inspect(file, lifetime.Token);
                     if (lifetime.IsCancellationRequested) return;
+                    if (AlreadyListed()) { skipped++; continue; }
                     if (!src.Tracks.Any(t => t.Type == "video") || src.Duration <= 0) throw new InvalidDataException("没有可用视频或时长");
                     assets.Add(new(src)); if (Files.SelectedIndex < 0) Files.SelectedIndex = 0;
                 }
                 catch (Exception ex) { failed++; Log.Warning(ex, "分析失败 {File}", file); }
             }
-            Status.Text = $"已导入 {all.Length - failed} 项" + (failed == 0 ? "" : $"，{failed} 项无法识别，详见本地日志");
+            Status.Text = $"已导入 {all.Length - failed - skipped} 项" +
+                (skipped == 0 ? "" : $"，已跳过 {skipped} 项重复素材") +
+                (failed == 0 ? "" : $"，{failed} 项无法识别，详见本地日志");
         }
         catch (Exception ex) { Error(ex); }
         finally { importsActive--; }
@@ -448,11 +457,17 @@ public partial class MainWindow : Window
                 Files = [asset.Path],
                 Bitrate = sizePercent == 0 ? rate : TargetRate(asset, sizePercent, job.Audio, job.Format)
             }).ToArray();
-            foreach (var item in pending) queue.Add(new(item));
-            SaveQueue(); SaveSettings();
-            Status.Text = $"已加入 {pending.Length} 项   ·   {queue.Count(q => q.State == "等待中")} 项等待处理";
+            var keys = ActiveJobKeys();
+            var additions = pending.Where(item => keys.Add(JobKey(item))).ToArray();
+            foreach (var item in additions) queue.Add(new(item));
+            if (additions.Length > 0) SaveQueue();
+            SaveSettings();
+            int skipped = pending.Length - additions.Length;
+            Status.Text = additions.Length == 0 ? "任务已在队列中，无需重复添加。" :
+                $"已加入 {additions.Length} 项" + (skipped > 0 ? $"，已跳过 {skipped} 项重复任务" :
+                $"   ·   {queue.Count(q => q.State == "等待中")} 项等待处理");
+            ConfirmAdded(additions.Length, skipped > 0 && sender == StartButton ? Status.Text : "");
             if (sender == StartButton) { Nav.SelectedIndex = 4; StartQueue(sender, e); }
-            else ConfirmAdded(pending.Length);
         }
         catch (Exception ex) { Error(ex); }
     }
@@ -515,7 +530,11 @@ public partial class MainWindow : Window
     static bool CanRetry(Entry entry) => entry.State is "已完成" or "已取消" or "失败";
     void Retry(object s, RoutedEventArgs e)
     {
-        var items = Tasks.SelectedItems.Cast<Entry>().Where(CanRetry).ToArray();
+        var keys = ActiveJobKeys();
+        var candidates = Tasks.SelectedItems.Cast<Entry>().Where(CanRetry).ToArray();
+        var items = candidates.Where(entry => keys.Add(JobKey(entry.Job))).ToArray();
+        if (items.Length < candidates.Length)
+            ShowQueueNotice($"已跳过 {candidates.Length - items.Length} 项重复任务");
         if (items.Length == 0) return;
         foreach (var entry in items)
         {

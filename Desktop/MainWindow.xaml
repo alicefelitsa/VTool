@@ -407,6 +407,7 @@
           <Button x:Name="Audition" Content="试听" Click="PreviewTone" Tag="&#xE767;" Style="{StaticResource BlueAction}" Margin="8,0,0,0"/>
         </StackPanel>
         <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="QueueNotice" Foreground="{DynamicResource BlueInk}" Visibility="Collapsed" TextWrapping="Wrap"/>
           <TextBlock x:Name="SelectionHint" Foreground="{DynamicResource BlueInk}" Visibility="Collapsed"/>
           <TextBlock x:Name="QueueHint" TextWrapping="Wrap" Text="按顺序处理，暂停将在当前任务结束后生效。" />
         </StackPanel>

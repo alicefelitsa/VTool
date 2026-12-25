@@ -159,19 +159,27 @@ public partial class MainWindow
         if (canceled > 0) AddCount($"已取消 {canceled} 项", "Sub");
     }
 
-    void ConfirmAdded(int count)
+    void ShowQueueNotice(string notice)
     {
         addedTimer.Stop();
-        AddQueueButton.Content = $"已加入 {count} 项";
+        QueueNotice.Text = notice;
+        ShowIt(QueueNotice, notice.Length > 0);
+        addedTimer.Start();
+    }
+
+    void ConfirmAdded(int count, string notice = "")
+    {
+        ShowQueueNotice(notice);
+        AddQueueButton.Content = count == 0 ? "已在队列中" : $"已加入 {count} 项";
         AddQueueButton.SetResourceReference(Control.BackgroundProperty, "AddedSoft");
         AddQueueButton.SetResourceReference(Control.ForegroundProperty, "AddedInk");
         AddQueueButton.Tag = "\uE73E";
-        addedTimer.Start();
     }
 
     void ClearAdded()
     {
         addedTimer.Stop();
+        ShowIt(QueueNotice, false);
         AddQueueButton.Content = "加入队列";
         AddQueueButton.ClearValue(Control.BackgroundProperty);
         AddQueueButton.ClearValue(Control.ForegroundProperty);

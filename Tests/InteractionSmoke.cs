@@ -65,6 +65,17 @@ public partial class MainWindow
         Files.SelectedIndex=1;
         Manage(new Button{Tag="2"},new());
         Check(assets.Count==1&&Files.SelectedIndex==0,"remove and select");
+        await Import([first.Path.ToUpperInvariant(),Path.Combine(Path.GetDirectoryName(first.Path)!,".",first.Name)]);
+        Check(assets.Count==1 && Status.Text.Contains("跳过 2 项重复素材"),"duplicate import normalized");
+        Nav.SelectedIndex=3;LayoutMode.SelectedIndex=0;
+        await Import([first.Path]);
+        Check(assets.Count==2,"allow repeated composition source");
+        Enqueue(AddQueueButton,new());Enqueue(AddQueueButton,new());
+        Check(queue.Single().Job.Files.Length==2,"deduplicate composition as a whole");
+        Nav.SelectedIndex=0;Enqueue(AddQueueButton,new());
+        Check(queue.Count==2 && Status.Text.Contains("跳过 1 项重复任务"),"same batch duplicates");
+        ClearQueueIfConfirmed(_=>true);
+        Files.SelectedIndex=1;Manage(RemoveAssets,new());
         await Task.Delay(500);
         Nav.SelectedIndex=2;
         Seek.Value=.75;Mark(MarkStart,new());
@@ -104,6 +115,46 @@ public partial class MainWindow
         Check(QueueBadge.IsVisible&&QueueCount.Text=="1"&&AddQueueButton.Content.ToString()=="已加入 1 项","queue feedback");
         Check(Equals(AddQueueButton.Background,FindResource("AddedSoft")) &&
             Equals(AddQueueButton.Foreground,FindResource("AddedInk")),"indigo confirmation");
+        var original=queue.Single().Job;
+        Enqueue(AddQueueButton,new());
+        Check(queue.Count==1 && Equals(AddQueueButton.Content,"已在队列中") && Status.Text.Contains("无需重复"),"duplicate waiting");
+        queue[0].State="处理中";Enqueue(AddQueueButton,new());
+        Check(queue.Count==1,"duplicate running");
+        queue[0].State="等待中";
+        Check(JobKey(original)==JobKey(original with{Output=original.Output.ToUpperInvariant()+"\\",Crop="unused",Quality=32}),
+            "ignore inactive parameters");
+        foreach(var variant in new[]{original with{Heights=[720]},original with{Bitrate=budget+1},
+            original with{Codec="hevc"},original with{Output=Path.Combine(folder,"other")},
+            original with{Mode=Mode.Split},original with{Audio="all"},original with{Subs="all"}})
+            Check(JobKey(original)!=JobKey(variant),"distinct job settings");
+        var trim=original with{Mode=Mode.Trim};
+        Check(JobKey(trim)!=JobKey(trim with{Start=1}),"distinct trim ranges");
+        var hls=original with{Mode=Mode.Split,Slice=Slice.HlsTs};
+        Check(JobKey(hls)==JobKey(hls with{Format="mkv"}) &&
+            JobKey(hls)!=JobKey(hls with{Slice=Slice.HlsMp4}),"HLS uses slice format only");
+        var join=original with{Mode=Mode.Compose,Layout=Layout.Join,Files=[first.Path,copy]};
+        Check(JobKey(join)!=JobKey(join with{Files=[copy,first.Path]}),"composition order matters");
+        var sameName=Path.Combine(Directory.CreateDirectory(Path.Combine(folder,"another")).FullName,first.Name);
+        File.Copy(first.Path,sameName);
+        await Import([sameName,sameName]);
+        Enqueue(AddQueueButton,new());
+        Check(queue.Count==2 && assets.Count==2 && Status.Text.Contains("已加入 1 项，已跳过 1 项"),"partial duplicate batch");
+        Files.SelectedIndex=1;Manage(RemoveAssets,new());
+        queue.RemoveAt(1);SaveQueue();
+        foreach(string state in new[]{"已完成","失败","已取消"})
+        {
+            queue[0].State=state;Enqueue(AddQueueButton,new());
+            Check(queue.Count==2 && queue[1].State=="等待中","allow re-add "+state);
+            queue.RemoveAt(1);
+        }
+        queue[0].State="等待中";SaveQueue();
+        var duplicateRetry=new Entry(original){State="失败"};
+        queue.Add(duplicateRetry);
+        Tasks.SelectedItem=duplicateRetry;
+        Retry(this,new());
+        Check(!running && duplicateRetry.State=="失败" && QueueNotice.Text.Contains("跳过 1 项"),
+            "retry cannot duplicate pending job");
+        queue.Remove(duplicateRetry);
         foreach(var count in new[]{"1","10","99","99+"})
         {
             QueueCount.Text=count;
@@ -125,15 +176,19 @@ public partial class MainWindow
         Check(!EncodeBox.IsVisible&&CopyBox.IsVisible,"stream copy options");
         Enqueue(new Button(),new());
         Check(queue.Single().Job.Fast,"enqueue snapshot");
+        var existing=queue.Single();
+        Enqueue(StartButton,new());
+        Check(queue.Count==1 && ReferenceEquals(existing,queue.Single()) && running && QueueNotice.IsVisible,
+            "start reuses waiting job");
+        Cancel(this,new());await WaitForQueue();
         Fast.IsChecked=false;RefreshOptions();
         Nav.SelectedIndex=4;
-        StartQueue(this,new());Cancel(this,new());await WaitForQueue();
         Check(queue[0].State=="已取消"&&sounds.Count==0,"cancel job silently");
         Tasks.SelectedIndex=0;Retry(this,new());await WaitForQueue();
         Check(queue[0].State=="已完成"&&Directory.Exists(queue[0].Result),"retry job");
         Check(sounds.SequenceEqual(new[]{"bubble"}),"single success tone");
         var exported=Directory.GetFiles(queue[0].Result,"*.mp4").Single();
-        queue.Add(new Entry(queue[0].Job){ State="失败" });
+        queue.Add(new Entry(queue[0].Job with{Output=Path.Combine(folder,"retry")}){ State="失败" });
         Tasks.SelectAll();
         Check(Tasks.SelectionMode==SelectionMode.Extended && Tasks.SelectedItems.Count==2 &&
             RetryButton.IsEnabled && !OpenButton.IsEnabled && SelectionHint.IsVisible,"multiple selection");
