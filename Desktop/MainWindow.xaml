@@ -31,6 +31,16 @@
           <TextBlock x:Name="VersionLabel" Margin="10,10,0,0" Foreground="{DynamicResource Sub}" FontSize="11"/>
         </StackPanel>
         <ListBox x:Name="Nav" FontSize="13">
+          <ListBox.Resources>
+            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+              <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource NavSelected}"/>
+                  <Setter Property="Foreground" Value="{DynamicResource BlueInk}"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </ListBox.Resources>
           <ListBoxItem Margin="0,2">
             <StackPanel Orientation="Horizontal" Margin="0,2">
               <TextBlock FontFamily="Segoe MDL2 Assets" Text="" FontSize="17" Margin="0,2,10,0" />

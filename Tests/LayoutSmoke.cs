@@ -35,6 +35,10 @@ public partial class MainWindow
                     Nav.SelectedIndex=page;
                     UpdateLayout();
                     string id=$"{theme}-{(small?"min":"normal")}-{pages[page]}";
+                    var navItem=(ListBoxItem)Nav.Items[page];
+                    var row=(Border)navItem.Template.FindName("Row",navItem);
+                    Check(row.Background==FindResource("NavSelected") && navItem.Foreground==FindResource("BlueInk")
+                        && row.Background!=FindResource("Hover"),id+" navigation highlight");
                     var icon=Box((FrameworkElement)ToggleRail.Content);
                     Check(Math.Abs(icon.Left-Box(page==4?QueueCard:Work).Left)<=1,id+" title icon alignment");
                     foreach(var panel in new FrameworkElement[]{Work,Options,QueuePage}.Where(p=>p.IsVisible))
