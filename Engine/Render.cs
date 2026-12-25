@@ -181,9 +181,8 @@ public partial class Processor
             if (j.Burn) vf.Add(subtitleFilter);
             if (trim && j.Crop != "")
             {
-                var crop = j.Crop.Replace('，', ',').Split(',').Select(int.Parse).ToArray();
-                Check(crop.Length == 4 && crop.All(c => c >= 0 && c % 2 == 0) && crop[2] > 0 && crop[3] > 0 && crop[0] <= w - crop[2] && crop[1] <= h - crop[3], "裁剪范围无效，请填写偶数 X,Y,宽,高");
-                vf.Add($"crop={crop[2]}:{crop[3]}:{crop[0]}:{crop[1]}");
+                var crop = CropArea.Parse(j.Crop, src.Video);
+                vf.Add($"crop={crop.Width}:{crop.Height}:{crop.X}:{crop.Y}");
             }
             if (!j.Fast)
             {

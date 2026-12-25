@@ -185,6 +185,8 @@
                     Visibility="{Binding Visibility, ElementName=View}">
                 <v:VideoView x:Name="View" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Grid>
+              <local:CropSurface x:Name="CropEditor" Margin="9" Visibility="Collapsed" Focusable="True"
+                                 ToolTipService.IsEnabled="False" AutomationProperties.Name="视频裁剪选区"/>
             </Grid>
           </local:PreviewBorder>
       </DockPanel>
@@ -231,7 +233,10 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="0,0,4,0">
             <StackPanel x:Name="SliceBox" Margin="0,0,0,12">
-              <TextBlock Style="{StaticResource Heading}" Text="切片设置" />
+              <DockPanel>
+                <Button x:Name="ResetSliceButton" Content="重置" Margin="0" Click="ResetPage" DockPanel.Dock="Right" Padding="9,4" ToolTip="重置本页设置"/>
+                <TextBlock Style="{StaticResource Heading}" Text="切片设置" />
+              </DockPanel>
               <TextBlock Style="{StaticResource Hint}" Text="切片类型" />
               <ComboBox x:Name="SliceType" AutomationProperties.Name="切片类型"/>
               <UniformGrid x:Name="HlsOptions" Columns="2">
@@ -257,7 +262,10 @@
               <CheckBox x:Name="Encrypt" Content="AES-128 加密视频与音频" IsChecked="false" />
             </StackPanel>
             <StackPanel x:Name="TrimBox" Margin="0,0,0,12">
-              <TextBlock Style="{StaticResource Heading}" Text="裁剪范围" />
+              <DockPanel>
+                <Button x:Name="ResetTrimButton" Content="重置" Margin="0" Click="ResetPage" DockPanel.Dock="Right" Padding="9,4" ToolTip="重置本页设置"/>
+                <TextBlock Style="{StaticResource Heading}" Text="裁剪范围" />
+              </DockPanel>
               <UniformGrid Columns="2">
                 <StackPanel Margin="0,0,5,0">
                   <TextBlock Style="{StaticResource Hint}" Text="起点（秒）" />
@@ -270,11 +278,27 @@
                   <Button x:Name="MarkEnd" Content="设为终点" Click="Mark" Style="{StaticResource BlueAction}" Tag="&#xE893;" Margin="0,8,0,0" ToolTip="以当前播放时间为终点"/>
                 </StackPanel>
               </UniformGrid>
-              <TextBlock Style="{StaticResource Hint}" Text="画面裁剪  ·  X,Y,宽,高（偶数，留空保留全画面）" />
-              <TextBox x:Name="Crop" Text="" />
+              <DockPanel Margin="0,12,0,6">
+                <Button Content="清除选区" DockPanel.Dock="Right" Padding="9,4" Margin="0" Click="ClearCrop" ToolTip="保留起止时间，恢复完整画面"/>
+                <TextBlock Text="画面裁剪" FontWeight="SemiBold" VerticalAlignment="Center"/>
+              </DockPanel>
+              <ComboBox x:Name="CropRatio" AutomationProperties.Name="裁剪比例"/>
+              <UniformGrid Columns="2" Margin="0,8,0,0">
+                <Button x:Name="EditCrop" Content="框选裁剪" Click="ToggleCrop" Style="{StaticResource BlueAction}" Tag="&#xE7A8;" Margin="0,0,5,0" Padding="4,7"/>
+                <Button x:Name="DetectCrop" Content="自动去黑边" Click="AutoCrop" Margin="5,0,0,0" Padding="4,7"/>
+              </UniformGrid>
+              <TextBlock x:Name="CropHint" Style="{StaticResource Hint}" Text="保留完整画面"/>
+              <Button x:Name="AdvancedCrop" Click="ToggleAdvanced" Style="{StaticResource Tool}" Content="高级设置  ﹀" Padding="0,4" HorizontalAlignment="Left" Foreground="{DynamicResource Sub}"/>
+              <StackPanel x:Name="CropDetails" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource Hint}" Text="X,Y,宽,高（偶数） · 留空保留完整画面"/>
+                <TextBox x:Name="Crop" AutomationProperties.Name="裁剪坐标"/>
+              </StackPanel>
             </StackPanel>
             <StackPanel x:Name="MixBox" Margin="0,0,0,12">
-              <TextBlock Style="{StaticResource Heading}" Text="合成方式" />
+              <DockPanel>
+                <Button x:Name="ResetMixButton" Content="重置" Margin="0" Click="ResetPage" DockPanel.Dock="Right" Padding="9,4" ToolTip="重置本页设置"/>
+                <TextBlock Style="{StaticResource Heading}" Text="合成方式" />
+              </DockPanel>
               <ComboBox x:Name="LayoutMode" Margin="0,8,0,0"/>
               <TextBlock x:Name="LayoutLabel" Style="{StaticResource Hint}" />
               <StackPanel x:Name="ExtraBox">
@@ -304,7 +328,7 @@
               </StackPanel>
             </StackPanel>
             <DockPanel x:Name="OutputHeader">
-              <Button Content="重置" Margin="0" Click="ResetOptions" DockPanel.Dock="Right" Padding="9,4" />
+              <Button Content="重置" Margin="0" x:Name="ResetEncodeButton" Click="ResetPage" ToolTip="重置本页设置" DockPanel.Dock="Right" Padding="9,4" />
               <TextBlock Style="{StaticResource Heading}" Text="输出设置" />
             </DockPanel>
             <CheckBox x:Name="Fast" Content="无损复制（切点靠近关键帧）" IsChecked="false" />

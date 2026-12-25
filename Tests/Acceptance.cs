@@ -174,6 +174,32 @@ static class Acceptance
             await Test("small-file", async () => { await Single(j with { Mode = Mode.Split, Fast = true, Slice = Slice.Size, Parameter = "20" }); });
             await Test("negative-end", () => Reject(j with { Mode = Mode.Trim, End = -1 }));
             await Test("crop-overflow", () => Reject(j with { Mode = Mode.Trim, Crop = "2147483646,0,64,64" }));
+            await Test("detect-portrait-and-rotated", async () =>
+            {
+                string path=PathIn("portrait.mp4"), turn=PathIn("turned.mp4");
+                FF("-f","lavfi","-i","color=white:s=180x320:r=10:d=3","-c:v","libx264",path);
+                var source=await processor.Inspect(path);
+                Require(await Processor.DetectBorders(source,0,0,default)==CropArea.Full(source.Video),"cropped unpadded portrait");
+                string bars=PathIn("bars.mp4");
+                FF("-i",path,"-vf","pad=240:400:30:40:black","-c:v","libx264",bars);
+                FF("-display_rotation","90","-i",bars,"-c","copy",turn);
+                var area=await Processor.DetectBorders(await processor.Inspect(turn),.2,2.6,default);
+                Require(area==new CropArea(40,30,320,180),"rotation "+area);
+                var output=await processor.Inspect(await Single(j with {Files=[turn],Mode=Mode.Trim,Crop=area.ToString()}));
+                Require(output.Video.Width==320 && output.Video.Height==180,"rotated output");
+            });
+            await Test("detect-black-and-varying",async () =>
+            {
+                string path=PathIn("changing.mp4");
+                FF("-f","lavfi","-i","color=black:s=320x240:r=10:d=6",
+                    "-vf","drawbox=x=0:y=30:w=320:h=180:c=white:t=fill:enable='gte(t,2)',drawbox=c=white:t=fill:enable='gte(t,4)'",
+                    "-c:v","libx264",path);
+                var src=await processor.Inspect(path);
+                try { await Processor.DetectBorders(src,0,1.9,default); throw new Exception("black should be inconclusive"); }
+                catch (ArgumentException) { }
+                Require(await Processor.DetectBorders(src,2,4,default)==new CropArea(0,30,320,180),"range");
+                Require(await Processor.DetectBorders(src,2,6,default)==CropArea.Full(src.Video),"variable borders");
+            });
             await Test("rotated-crop", async () =>
             {
                 string path = PathIn("rotate.mp4");

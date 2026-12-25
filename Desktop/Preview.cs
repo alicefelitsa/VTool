@@ -143,6 +143,7 @@ public partial class MainWindow
 
     void OpenPreview(Asset a, double start, bool paused, bool forceSoftware = false)
     {
+        EndCrop();
         seekDelay.Stop();
         player.Stop();
         // VLC creates a separate output window if playback starts without the WPF host.

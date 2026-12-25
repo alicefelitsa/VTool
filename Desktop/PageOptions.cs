@@ -1,0 +1,102 @@
+using System.Windows;
+using System.Windows.Controls;
+using VideoEngine;
+
+namespace Studio;
+
+public partial class MainWindow
+{
+    record PageOptions
+    {
+        public int Format { get; init; }
+        public int CopyFormat { get; init; }
+        public int Codec { get; init; }
+        public int Quality { get; init; } = 1;
+        public int Fps { get; init; }
+        public int[] Heights { get; init; } = [0];
+        public string Device { get; init; } = "auto";
+        public bool Fast { get; init; }
+        public bool Fallback { get; init; } = true;
+        public int Target { get; init; }
+        public string Rate { get; init; } = "";
+        public int Audio { get; init; }
+        public int Subs { get; init; }
+        public int[] AudioIds { get; init; } = [];
+        public int[] SubIds { get; init; } = [];
+        public string External { get; init; } = "";
+        public bool Burn { get; init; }
+    }
+
+    readonly Dictionary<Mode, PageOptions> pages = [];
+    bool applyingPage;
+    int detectionId;
+    string preferredDevice="auto";
+
+    static int[] CheckedIds(Panel tracks) => tracks.Children.OfType<CheckBox>()
+        .Where(c=>c.IsChecked==true).Select(c=>(int)c.Tag).ToArray();
+
+    PageOptions CapturePage() => new()
+    {
+        Format=Format.SelectedIndex, CopyFormat=CopyFormat.SelectedIndex, Codec=Codec.SelectedIndex,
+        Quality=Quality.SelectedIndex, Fps=Fps.SelectedIndex, Heights=SelectedHeights(),
+        Device=Device.IsEnabled && Device.SelectedIndex>=0 ? available[Device.SelectedIndex] : preferredDevice,
+        Fast=Fast.IsChecked==true, Fallback=Fallback.IsChecked==true,
+        Target=SizeTarget.SelectedIndex, Rate=Bitrate.Text, Audio=AudioRule.SelectedIndex, Subs=SubRule.SelectedIndex,
+        AudioIds=CheckedIds(AudioTracks), SubIds=CheckedIds(SubTracks), External=External.Text, Burn=Burn.IsChecked==true
+    };
+
+    void LoadPages()
+    {
+        preferredDevice=store.Load<string>("device") ?? "auto";
+        foreach (var page in Enum.GetValues<Mode>())
+            pages[page]=store.Load<PageOptions>("page."+page) ??
+                (page==Mode.Encode ? CapturePage() with { Device=preferredDevice } : new PageOptions());
+        ApplyPage(pages[Mode.Encode]);
+    }
+
+    void SavePages()
+    {
+        pages[mode]=CapturePage();
+        foreach (var (page,p) in pages)
+        {
+            // Do not carry stream numbers or subtitle files over to unrelated media on restart.
+            store.Save("page."+page,p with {
+                Audio=p.Audio==5 ? 0 : p.Audio, Subs=p.Subs==5 ? 0 : p.Subs,
+                AudioIds=[], SubIds=[], External="", Burn=false, Fast=false
+            });
+        }
+    }
+
+    void ApplyPage(PageOptions p)
+    {
+        applyingPage=true;
+        try
+        {
+            Format.SelectedIndex=p.Format; CopyFormat.SelectedIndex=p.CopyFormat;
+            Codec.SelectedIndex=p.Codec; Quality.SelectedIndex=p.Quality; Fps.SelectedIndex=p.Fps;
+            foreach(CheckBox c in Sizes.Children) c.IsChecked=p.Heights.Contains((int)c.Tag);
+            Fast.IsChecked=p.Fast; Fallback.IsChecked=p.Fallback;
+            SizeTarget.SelectedIndex=p.Target; Bitrate.Text=p.Rate;
+            AudioRule.SelectedIndex=p.Audio; SubRule.SelectedIndex=p.Subs;
+            foreach(CheckBox c in AudioTracks.Children) c.IsChecked=p.AudioIds.Contains((int)c.Tag);
+            foreach(CheckBox c in SubTracks.Children) c.IsChecked=p.SubIds.Contains((int)c.Tag);
+            External.Text=p.External; Burn.IsChecked=p.Burn;
+            preferredDevice=p.Device;
+        }
+        finally { applyingPage=false; }
+        if (IsLoaded) _=Detect(p.Device);
+    }
+
+    void ResetPage(object sender,RoutedEventArgs e)
+    {
+        switch(mode)
+        {
+            case Mode.Trim: ResetTrim(sender,e); break;
+            case Mode.Compose: ResetMix(sender,e); break;
+            case Mode.Split: ResetSlice(sender,e); break;
+        }
+        ApplyPage(pages[mode]=new PageOptions());
+        RefreshOptions();
+        Status.Text=titles[(int)mode]+"设置已重置";
+    }
+}

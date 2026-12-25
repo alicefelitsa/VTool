@@ -46,6 +46,11 @@ public partial class MainWindow
         File.WriteAllText(marker,"PASS default, cover, paused, playing, themes, export device\n");
     }
 
+    void ResetOptions(object sender,RoutedEventArgs e)
+    {
+        ResetPage(sender,e);
+    }
+
     partial void HookSmoke(){
         Loaded+=async(_,_)=>{
             string folder=Storage.Home;
@@ -71,6 +76,11 @@ public partial class MainWindow
                     throw new Exception("默认封面或初始播放位置异常");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
+                if(Environment.GetEnvironmentVariable("VTOOL_CROP_TEST")=="1"){
+                    await CropSmoke(folder,Capture);
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS crop");
+                    Close();return;
+                }
                 if(Environment.GetEnvironmentVariable("VTOOL_DECODER_TEST")=="1"){
                     await TestDecoderButton(folder);
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS decoder");

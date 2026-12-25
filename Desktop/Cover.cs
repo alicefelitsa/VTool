@@ -42,7 +42,7 @@ public partial class MainWindow
         }
     }
 
-    static async Task<BitmapImage> ReadCover(string file, CancellationToken token)
+    static async Task<BitmapImage> ReadCover(string file, CancellationToken token, double? position = null)
     {
         var local = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
         var info = new ProcessStartInfo(File.Exists(local) ? local : "ffmpeg")
@@ -50,9 +50,11 @@ public partial class MainWindow
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        // Sample only the opening seconds. Do not seek the actual player or write a thumbnail to disk.
-        foreach (var arg in new[] { "-nostdin", "-loglevel", "error", "-threads", "2", "-t", "6",
-            "-i", file, "-map", "0:V:0", "-vf",
+        // Editing needs the exact frame, including black frames. Only the cover skips them.
+        foreach (var arg in new[] { "-nostdin", "-loglevel", "error", "-threads", "2",
+            position.HasValue ? "-ss" : "-t", position?.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture) ?? "6",
+            "-i", file, "-map", "0:V:0", "-vf", position.HasValue ?
+            "scale=1920:1080:force_original_aspect_ratio=decrease:reset_sar=1" :
             "select='isnan(prev_selected_t)+gte(t-prev_selected_t,0.5)',scale=1280:720:force_original_aspect_ratio=decrease:reset_sar=1,blackframe=amount=0:threshold=23,metadata=mode=select:key=lavfi.blackframe.pblack:value=95:function=less",
             "-frames:v", "1", "-c:v", "png", "-f", "image2pipe", "pipe:1" })
             info.ArgumentList.Add(arg);

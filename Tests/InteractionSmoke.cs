@@ -111,6 +111,7 @@ public partial class MainWindow
         LayoutMode.SelectedIndex=(int)Layout.Audio;
         Check(Estimate(first,"").Tracks==1,"replacement reserves one track");
         Nav.SelectedIndex=2;
+        SizeTarget.SelectedIndex=2;
         Start.Text="1"; End.Text="3";
         Check(TargetBox.IsVisible && RateHint.Text.Contains("预计 2 秒") && Estimate(first,"first").Rate(70,"mp4")==expected,"trim duration and rate");
         var shorter=await ExportBudget(2,first.Bytes*2/first.Source.Duration,"trim");
@@ -255,8 +256,8 @@ public partial class MainWindow
         ((CheckBox)SubTracks.Children[0]).IsChecked=true;
         Check(Rule(true)=="2"&&Rule(false)=="3","explicit audio and sub selection");
         ResetOptions(this,new());
-        Check(SelectedSlice==Slice.HlsTs && HlsSeconds.Text=="6" && SliceMode.SelectedIndex==0 && Parameter.Text=="6" && Encrypt.IsChecked==false &&
-            LayoutMode.SelectedIndex==0&&Position.SelectedIndex==3&&Start.Text=="0"&&End.Text==""&&SelectedHeights().SequenceEqual([0]),"reset controls");
+        Check(SelectedSlice==Slice.HlsMp4 && HlsSeconds.Text=="4" && Position.SelectedIndex==1 &&
+            Start.Text!="" && SelectedHeights().SequenceEqual([0]),"encode reset preserves other pages");
         Quality.SelectedIndex=0;
         Check(RateHint.Text.Contains("高画质") && RateHint.Text.Contains("预览为原片"),"quality guidance");
         Bitrate.Text="2300";

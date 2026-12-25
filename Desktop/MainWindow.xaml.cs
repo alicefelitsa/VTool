@@ -74,6 +74,8 @@ public partial class MainWindow : Window
         Init(SliceType, "网络播放（HLS）", "普通视频分割");
         Init(HlsFormat, "TS（推荐）", "fMP4");
         Init(SliceMode, "固定时长", "平均分段", "指定切点", "按文件大小（近似）", "按章节");
+        SetupCrop();
+        RefreshCrop();
         SetupSliceInput(Parameter);
         SetupSliceInput(HlsSeconds);
         Init(LayoutMode, "视频拼接", "批量添加片头片尾", "画中画", "图片水印", "左右拼接", "上下拼接", "四宫格", "替换 / 添加音频", "文字水印");
@@ -86,12 +88,13 @@ public partial class MainWindow : Window
         Output.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "VTool");
         Restore();
         SetupOutputFeedback();
+        LoadPages();
         ApplyTheme();
         Nav.SelectedIndex = 0;
         foreach (var selector in new System.Windows.Controls.Primitives.Selector[] { Nav, SliceType, HlsFormat, SliceMode, LayoutMode, AudioRule, SubRule })
             selector.SelectionChanged += (_, _) => RefreshOptions();
         LayoutMode.SelectionChanged += (_, _) => Extra.Clear();
-        Codec.SelectionChanged += async (_, _) => await Detect();
+        Codec.SelectionChanged += async (_, _) => { if (!applyingPage) await Detect(); };
         Fast.Click += (_, _) => RefreshOptions();
         Files.SelectionChanged += (_, _) =>
         {
@@ -100,7 +103,7 @@ public partial class MainWindow : Window
             previewAsset = Files.SelectedItem as Asset;
             SelectFile();
         };
-        assets.CollectionChanged += (_, _) => UpdateAssetActions();
+        assets.CollectionChanged += (_, _) => { UpdateAssetActions(); RefreshCrop(); };
         UpdateAssetActions();
         timer.Tick += (_, _) =>
         {
@@ -120,7 +123,7 @@ public partial class MainWindow : Window
         };
         Loaded += async (_, _) =>
         {
-            await Detect();
+            await Detect(preferredDevice);
             var args = Environment.GetCommandLineArgs().Skip(1).Where(File.Exists).ToArray();
             if (lifetime.IsCancellationRequested) return;
             bool restoring = args.Length == 0;
@@ -169,17 +172,17 @@ public partial class MainWindow : Window
     }
     void SaveSettings()
     {
-        store.Save("prefs", new Job { Files = [], Output = Output.Text, Format = formats[Format.SelectedIndex], Codec = codecs[Codec.SelectedIndex], Quality = Quality.SelectedIndex, Fps = Fps.SelectedIndex, Heights = SelectedHeights(), Audio = AudioRule.SelectedIndex.ToString(), Subs = SubRule.SelectedIndex.ToString(), Bitrate = int.TryParse(Bitrate.Text, out int b) ? b : 0, Fallback = Fallback.IsChecked == true });
-        store.Save("targetPercent", targets[Math.Max(0, SizeTarget.SelectedIndex)]);
+        SavePages();
+        store.Save("outputDirectory",Output.Text);
         store.Save("dark", dark);
         store.Save("preview", new Playback((int)Volume.Value, muted, ForceSoftware.IsChecked != true));
         store.Save("sidebarHidden", Sidebar.Visibility == Visibility.Collapsed);
-        store.Save("device", available[Math.Max(0, Device.SelectedIndex)]);
     }
     int[] SelectedHeights() => Sizes.Children.Cast<CheckBox>().Where(c => c.IsChecked == true).Select(c => (int)c.Tag).ToArray();
     void Restore()
     {
         dark = store.Load<bool>("dark");
+        if (store.Load<string>("outputDirectory") is string output) { Output.Text=output; return; }
         if (store.Load<Job>("prefs") is not Job p) return;
         Output.Text = p.Output; Codec.SelectedIndex = Array.IndexOf(codecs, p.Codec); Format.SelectedIndex = Array.IndexOf(formats, p.Format);
         Quality.SelectedIndex = p.Quality; Fps.SelectedIndex = p.Fps;
@@ -188,10 +191,12 @@ public partial class MainWindow : Window
         Bitrate.Text = p.Bitrate == 0 ? "" : p.Bitrate.ToString(); Fallback.IsChecked = p.Fallback;
         foreach (CheckBox c in Sizes.Children) c.IsChecked = p.Heights.Contains((int)c.Tag);
     }
-    async Task Detect()
+    async Task Detect(string? requested=null)
     {
         string codec = codecs[Codec.SelectedIndex];
-        string previous = Device.SelectedIndex < 0 ? store.Load<string>("device") ?? "auto" : available[Device.SelectedIndex];
+        int request=++detectionId;
+        string previous = requested ?? (Device.SelectedIndex < 0 ? preferredDevice : available[Device.SelectedIndex]);
+        preferredDevice=previous;
         available = ["auto", "cpu"]; Init(Device, labels[..2]);
         if (!support.TryGetValue(codec, out var options))
         {
@@ -200,7 +205,7 @@ public partial class MainWindow : Window
             options = devices.Where((d, i) => i < 2 || checks[i - 2]).ToArray();
             support[codec] = options;
         }
-        if (lifetime.IsCancellationRequested || codec != codecs[Codec.SelectedIndex]) return;
+        if (request!=detectionId || lifetime.IsCancellationRequested || codec != codecs[Codec.SelectedIndex]) return;
         available = options;
         Init(Device, available.Select(d => labels[Array.IndexOf(devices, d)]).ToArray());
         Device.SelectedIndex = Math.Max(0, Array.IndexOf(available, previous));
@@ -215,12 +220,20 @@ public partial class MainWindow : Window
     void RefreshOptions()
     {
         int n = Nav.SelectedIndex;
-        if (n < 0) return;
+        if (n < 0 || applyingPage) return;
+        if (n != 2) EndCrop();
         TitleText.Text = titles[n];
         ShowIt(Imports, n != 4);
         ShowIt(QueuePage, n == 4); ShowIt(Work, n != 4); ShowIt(Options, n != 4);
         if (n == 4) { if (player.IsPlaying) player.Pause(); return; }
-        mode = (Mode)n;
+        if ((int)mode != n)
+        {
+            pages[mode]=CapturePage();
+            mode=(Mode)n;
+            ApplyPage(pages[mode]);
+            if (mode==Mode.Trim) RefreshCrop();
+        }
+        ShowIt(ResetEncodeButton,n==0);
         ShowIt(SliceBox, n == 1); ShowIt(TrimBox, n == 2); ShowIt(MixBox, n == 3);
         bool hls = IsHls;
         ShowIt(HlsOptions, hls);
@@ -243,19 +256,32 @@ public partial class MainWindow : Window
         ShowIt(ExtraBox, l is 1 or 2 or 3 or 7 or 8); ShowIt(TailBox, l == 1); ShowIt(PlaceBox, l is 2 or 3 or 8);
         ShowIt((UIElement)((DockPanel)Extra.Parent).Children[0], l != 8);
     }
-    void ResetOptions(object s, RoutedEventArgs e)
+    void ResetSlice(object s, RoutedEventArgs e)
     {
-        AudioRule.SelectedIndex = SubRule.SelectedIndex = Format.SelectedIndex = CopyFormat.SelectedIndex = Fps.SelectedIndex = Codec.SelectedIndex = 0;
-        Device.SelectedIndex = 0; Quality.SelectedIndex = 1; Fast.IsChecked = Burn.IsChecked = Encrypt.IsChecked = false; Fallback.IsChecked = true;
         SliceType.SelectedIndex = HlsFormat.SelectedIndex = SliceMode.SelectedIndex = 0;
-        HlsSeconds.Text = "6";
+        Encrypt.IsChecked = false;
+        HlsSeconds.Text = Parameter.Text = "6";
+        Prefix.Text = "part";
+        ShowIt(SliceError, false);
+    }
+
+    void ResetTrim(object s, RoutedEventArgs e)
+    {
+        Start.Text = "0";
+        End.Clear();
+        ClearCrop(s,e);
+        if (CropDetails.Visibility == Visibility.Visible) ToggleAdvanced(s,e);
+    }
+
+    void ResetMix(object s, RoutedEventArgs e)
+    {
         LayoutMode.SelectedIndex = 0;
         Position.SelectedIndex = 3;
-        SizeTarget.SelectedIndex = 0;
-        Bitrate.Clear(); Start.Text = "0"; End.Clear(); Crop.Clear(); External.Clear(); Extra.Clear(); EndClip.Clear(); Prefix.Text = "part"; Parameter.Text = "6"; Percent.Text = "25";
-        foreach (CheckBox c in Sizes.Children) c.IsChecked = (int)c.Tag == 0;
-        RefreshOptions();
+        Extra.Clear();
+        EndClip.Clear();
+        Percent.Text = "25";
     }
+
     void SetSidebar(bool visible)
     {
         ShowIt(Sidebar, visible);
@@ -350,6 +376,9 @@ public partial class MainWindow : Window
     }
     void SelectFile()
     {
+        EndCrop();
+        if (assets.Count == 0) ClearCrop(this,new());
+        RefreshCrop();
         ClearCover();
         pendingPausedSeek = null;
         seekDelay.Stop(); timer.Stop(); player.Stop(); ShowIt(View, false); ShowIt(Placeholder, true); Seek.Value = 0; Clock.Text = "00:00:00 / 00:00:00"; SetPlaying(false);
@@ -421,6 +450,7 @@ public partial class MainWindow : Window
         try
         {
             if (mode == Mode.Split && !ValidateSliceInput()) return;
+            if (mode == Mode.Trim && !CheckCropBatch()) return;
             if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
             if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
             bool compose = mode == Mode.Compose, fast = Fast.IsChecked == true;
