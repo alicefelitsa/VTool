@@ -15,7 +15,8 @@ public partial class MainWindow
             await Task.Delay(900);
         }
         using var media=player.Media!;
-        player.Time=105000;
+        bool compare=int.TryParse(Environment.GetEnvironmentVariable("VTOOL_COMPARE_SECONDS"),out int start);
+        player.Time=compare?start*1000L:105000;
         Play(this,new());
         await Task.Delay(1600);
         async Task Measure(string mode)
@@ -26,17 +27,54 @@ public partial class MainWindow
             using var proc=Process.GetCurrentProcess();
             var cpu=proc.TotalProcessorTime;
             long last=0,delay=0;
+            var origin=View.PointToScreen(new System.Windows.Point());
+            double drift=0;
+            var size=View.RenderSize;
             int steps=Environment.GetEnvironmentVariable("VTOOL_EXTENDED")=="1"?500:100;
             for(int i=0;i<steps;i++){
                 await Task.Delay(75);
+                drift=Math.Max(drift,(View.PointToScreen(new System.Windows.Point())-origin).Length);
                 delay=Math.Max(delay,watch.ElapsedMilliseconds-last);last=watch.ElapsedMilliseconds;
             }
             var after=media.Statistics;
             int frames=after.DisplayedPictures-before.DisplayedPictures;
             int lost=after.LostPictures-before.LostPictures;
             double secs=watch.Elapsed.TotalSeconds;
-            Note($"{mode}: elapsed={secs:F2}s timeAdvance={player.Time-pos}ms frames={frames} lost={lost} fps={frames/secs:F2} maxUiInterval={delay}ms cpuCores={(proc.TotalProcessorTime-cpu).TotalSeconds/secs:F2} hw={player.EnableHardwareDecoding} decoder={decoder}");
+            Note($"{mode}: size={size} drift={drift:F1}px elapsed={secs:F2}s timeAdvance={player.Time-pos}ms frames={frames} lost={lost} fps={frames/secs:F2} maxUiInterval={delay}ms cpuCores={(proc.TotalProcessorTime-cpu).TotalSeconds/secs:F2} hw={player.EnableHardwareDecoding} decoder={decoder}");
             if(frames<10||player.Time-pos<secs*850||lost>frames/20)throw new Exception("预览播放异常");
+        }
+        void CheckBars()
+        {
+            var offset=View.TranslatePoint(new System.Windows.Point(),PreviewSurface);
+            double width=PreviewSurface.ActualWidth,height=PreviewSurface.ActualHeight;
+            if(!View.IsVisible||Math.Abs(2*offset.X+View.ActualWidth-width)>2 ||
+               Math.Abs(2*offset.Y+View.ActualHeight-height)>2 ||
+               Math.Abs(View.ActualWidth-View.ActualHeight*assets.First().Source.Video.DisplayAspect)>2)
+                throw new Exception("视频预览未按比例居中");
+            var frame=new System.Windows.Media.Imaging.RenderTargetBitmap((int)width,(int)height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+            frame.Render(PreviewSurface);
+            if(offset.X>4){
+                var pixels=new int[(int)height-2];
+                foreach(int x in new[]{2,(int)width-3}){
+                    frame.CopyPixels(new System.Windows.Int32Rect(x,1,1,pixels.Length),pixels,4,0);
+                    if(pixels.Any(p=>p!=unchecked((int)0xff000000)))throw new Exception("预览两侧留白");
+                }
+            }
+            Note($"bars={offset} surface={width}x{height}");
+        }
+        if(compare){
+            CheckBars();
+            await Measure("normal");
+            ToggleMaximize(this,new());await Task.Delay(600);
+            player.Time=start*1000L;await Task.Delay(1600);
+            await Measure("maximized");
+            CheckBars();
+            for(int i=0;i<4;i++){
+                ToggleMaximize(this,new());await Task.Delay(500);CheckBars();
+            }
+            player.Pause();
+            File.WriteAllText(Path.Combine(root,"result.txt"),"PASS\n"+File.ReadAllText(Path.Combine(root,"preview.log")));
+            return;
         }
         await Measure("alone");
         for(int i=0;i<40;i++) Seek.Value=81+i;

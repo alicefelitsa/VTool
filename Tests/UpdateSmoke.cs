@@ -73,6 +73,46 @@ public partial class MainWindow
         var release=ReleaseUpdate.Parse($$"""
         {"tag_name":"v{{version}}","draft":false,"prerelease":false,"assets":[{"name":"VTool-{{version}}-win-x64.zip","state":"uploaded","size":{{stream.Length}},"digest":"sha256:{{digest}}"}]}
         """);
+        if(Environment.GetEnvironmentVariable("VTOOL_TEST_DELTA") is string patch)
+        {
+            using var payload=File.OpenRead(patch);
+            string sha=Convert.ToHexString(await SHA256.HashDataAsync(payload));
+            var json=$$"""
+            {"tag_name":"v{{version}}","draft":false,"prerelease":false,"assets":[
+            {"name":"VTool-{{version}}-win-x64.zip","state":"uploaded","size":{{stream.Length}},"digest":"sha256:{{digest}}"},
+            {"name":"VTool-{{version}}-win-x64-delta.zip","state":"uploaded","size":{{payload.Length}},"digest":"sha256:{{sha}}"}]}
+            """;
+            var plan=ReleaseUpdate.Parse(json);
+            if(plan.Full!=release || plan.Digest!=sha || plan.Size!=payload.Length ||
+               ReleaseUpdate.Parse(json.Replace(sha,"bad"))!=release)throw new Exception("增量包选择错误");
+            payload.Position=0;
+            using(var package=new ZipArchive(payload,ZipArchiveMode.Read,true))
+                if(package.GetEntry("Reuse/ffmpeg.exe")?.Length!=32 || package.GetEntry("Reuse/ffprobe.exe")?.Length!=32)
+                    throw new Exception("FFmpeg 未复用");
+            using var bad=new HttpClient(new LocalRelease(patch));
+            var badWork=PortableUpdate.CreateWorkspace();
+            try{
+                await (plan with { Digest=new string('0',64) }).DownloadAsync(badWork,new Progress<int>(),default,bad);
+                throw new Exception("错误增量摘要未拒绝");
+            }catch(InvalidDataException){}finally{PortableUpdate.Cleanup(badWork);}
+            foreach(bool missing in new[]{true,false}){
+                using var test=new MemoryStream();
+                using(var z=new ZipArchive(test,ZipArchiveMode.Create,true)){
+                    using var hash=z.CreateEntry("Reuse/ffmpeg.exe").Open();
+                    hash.Write(new byte[32]);
+                }
+                test.Position=0;
+                try{
+                    PortableUpdate.Extract(test,source,Version.Parse(version),default,missing?target:AppContext.BaseDirectory);
+                    throw new Exception("不匹配文件未拒绝");
+                }catch(FileNotFoundException)when(missing){}
+                catch(InvalidDataException ex)when(!missing && ex.Message.Contains("不匹配")){}
+            }
+            File.AppendAllText(Path.Combine(folder,"online.txt"),$"\nPASS delta {payload.Length} of {stream.Length}, missing/modified/corrupt checks");
+            release=plan;
+            digest=sha;
+            zip=patch;
+        }
         string work=PortableUpdate.CreateWorkspace();
         using var client=new HttpClient(new LocalRelease(zip));
         await release.DownloadAsync(work,new Progress<int>(),default,client);

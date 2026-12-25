@@ -7,6 +7,7 @@ namespace VideoEngine;
 
 public record Track(int Index, string Type, string Language, string Name, string Codec, int Width, int Height)
 {
+    public double DisplayAspect { get; init; }
     public override string ToString() => $"#{Index}   {Language}   {Name}   {Codec}";
 }
 public record Source(string Path, double Duration, Track[] Tracks, double[] Chapters)
@@ -135,10 +136,17 @@ public partial class Processor : IProcessor
             if (t.TryGetProperty("disposition", out var d) && Get(d, "attached_pic") == "1") continue;
             t.TryGetProperty("tags", out var tags);
             int width = int.Parse(Get(t, "width", "0")), height = int.Parse(Get(t, "height", "0"));
+            double aspect = height > 0 ? (double)width / height : 0;
+            if (Get(t, "display_aspect_ratio").Split(':') is [var x, var y] &&
+                int.TryParse(x, out int dx) && dx > 0 && int.TryParse(y, out int dy) && dy > 0)
+                aspect = (double)dx / dy;
             if (t.TryGetProperty("side_data_list", out var data) && data.EnumerateArray().Any(d =>
                 int.TryParse(Get(d, "rotation"), out var angle) && Math.Abs(angle % 180) == 90))
+            {
                 (width, height) = (height, width);
-            tracks.Add(new(t.GetProperty("index").GetInt32(), Get(t, "codec_type"), Get(tags, "language", "und"), Get(tags, "title"), Get(t, "codec_name"), width, height));
+                if (aspect > 0) aspect = 1 / aspect;
+            }
+            tracks.Add(new(t.GetProperty("index").GetInt32(), Get(t, "codec_type"), Get(tags, "language", "und"), Get(tags, "title"), Get(t, "codec_name"), width, height) { DisplayAspect = aspect });
         }
         double.TryParse(Get(root.GetProperty("format"), "duration"), Inv, out double duration);
         return new(Path.GetFullPath(file), duration, tracks.ToArray(), root.GetProperty("chapters").EnumerateArray().Select(c => Parse(Get(c, "start_time"))).Where(n => n > 0).ToArray());

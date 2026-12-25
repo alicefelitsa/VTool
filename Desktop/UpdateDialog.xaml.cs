@@ -75,10 +75,10 @@ public partial class UpdateDialog : Window
             var current = $"当前版本 VTool {ReleaseUpdate.Current}";
             if (latest == null) ShowInfo("暂无正式版本", current + "。GitHub 暂未提供可用的正式版。");
             else if (latest.Version <= ReleaseUpdate.Current) ShowInfo("已是最新版本", current);
-            else if (latest.Download == null || latest.Digest?.Length != 64 || latest.Size is <= 0 or > 1_500_000_000)
+            else if (!latest.Valid)
                 ShowInfo("更新包尚未就绪", $"已发现 {latest.Version}，但缺少可验证的 Windows 安装包。请稍后重试。");
             else ShowInfo($"发现新版本 {latest.Version}",
-                $"{current}，下载大小 {latest.Size / 1048576d:F1} MB。\n安装后将自动重启，任务队列和素材列表会恢复。未加入队列的临时编辑可能丢失。", latest);
+                $"{current}，{latest.Package}下载量 {latest.DisplaySize}。\n安装后将自动重启，任务队列和素材列表会恢复。未加入队列的临时编辑可能丢失。", latest);
         }
         catch (Exception ex) { if (!check.IsCancellationRequested) Failure(ex); }
         finally { active = null; }
@@ -122,7 +122,7 @@ public partial class UpdateDialog : Window
             {
                 if (active != cts || installing) return;
                 Bar.Value = value;
-                Details.Text = $"{release.Size / 1048576d:F1} MB   ·   {value}%";
+                Details.Text = $"{release.Package} {release.DisplaySize}   ·   {value}%";
             });
             await Task.Run(() => release.DownloadAsync(work, progress, cts.Token));
             cts.Token.ThrowIfCancellationRequested();
@@ -133,6 +133,12 @@ public partial class UpdateDialog : Window
             Bar.IsIndeterminate = true;
             await Task.Run(() => PortableUpdate.StartAsync(work, release.Digest!, cts.Token));
             started = true;
+        }
+        catch (Exception ex) when (release.Full is { } full && !cts.IsCancellationRequested)
+        {
+            Log.Warning(ex, "增量更新未完成");
+            ShowInfo("增量更新未完成", $"当前版本未更改。可改用完整包下载 {full.DisplaySize}，也可以稍后重试。", full);
+            ActionButton.Content = "下载完整包并重启";
         }
         catch (Exception ex) { if (!cts.IsCancellationRequested) Failure(ex); }
         finally

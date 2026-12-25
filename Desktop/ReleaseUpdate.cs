@@ -11,6 +11,12 @@ public sealed record ReleaseUpdate(Version Version, string? Download, string? Di
     static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(12) };
     public static readonly Version Current = new(typeof(MainWindow).Assembly.GetName().Version!.ToString(3));
 
+    public ReleaseUpdate? Full { get; private init; }
+    public bool Valid => Download != null && Digest is { Length: 64 } && Digest.All(char.IsAsciiHexDigit)
+        && Size is > 0 and <= 1_500_000_000;
+    public string DisplaySize => Size < 1048576 ? $"{Math.Ceiling(Size / 1024d)} KB" : $"{Size / 1048576d:F1} MB";
+    public string Package => Full == null ? "完整包" : "增量包";
+
     public static ReleaseUpdate Parse(string json)
     {
         using var doc = JsonDocument.Parse(json);
@@ -22,15 +28,19 @@ public sealed record ReleaseUpdate(Version Version, string? Download, string? Di
             throw new JsonException();
 
         var file = $"VTool-{version}-win-x64.zip";
+        var delta = $"VTool-{version}-win-x64-delta.zip";
+        ReleaseUpdate full = new(version, null), patch = new(version, null);
         foreach (var asset in root.GetProperty("assets").EnumerateArray())
         {
-            if (asset.GetProperty("name").GetString() != file || asset.GetProperty("state").GetString() != "uploaded") continue;
+            var name = asset.GetProperty("name").GetString();
+            if ((name != file && name != delta) || asset.GetProperty("state").GetString() != "uploaded") continue;
             var digest = asset.TryGetProperty("digest", out var d) ? d.GetString() : null;
             long size = asset.TryGetProperty("size", out var s) ? s.GetInt64() : 0;
-            return new(version, $"https://github.com/{Repo}/releases/download/{tag}/{file}",
+            var item = new ReleaseUpdate(version, $"https://github.com/{Repo}/releases/download/{tag}/{name}",
                 digest?.StartsWith("sha256:") == true ? digest[7..] : null, size);
+            if (name == file) full = item; else patch = item;
         }
-        return new(version, null);
+        return full.Valid && patch.Valid && patch.Size < full.Size ? patch with { Full = full } : full;
     }
 
     public static async Task<ReleaseUpdate?> LatestAsync(CancellationToken token)
@@ -46,7 +56,7 @@ public sealed record ReleaseUpdate(Version Version, string? Download, string? Di
 
     public async Task DownloadAsync(string work, IProgress<int> progress, CancellationToken token, HttpClient? transport = null)
     {
-        if (Download == null || Digest?.Length != 64 || !Digest.All(char.IsAsciiHexDigit) || Size is <= 0 or > 1_500_000_000)
+        if (!Valid)
             throw new InvalidDataException("缺少有效的安装包校验信息。");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromMinutes(45));
@@ -69,7 +79,7 @@ public sealed record ReleaseUpdate(Version Version, string? Download, string? Di
         if (output.Position != Size) throw new InvalidDataException();
         token.ThrowIfCancellationRequested();
         output.Position = 0;
-        PortableUpdate.Verify(output, Digest);
+        PortableUpdate.Verify(output, Digest!);
         File.WriteAllText(Path.Combine(work, "version"), Version.ToString());
     }
 }

@@ -130,7 +130,10 @@
                 <TextBlock Text="拖入视频或文件夹" Foreground="{DynamicResource Ink}" FontWeight="SemiBold" FontSize="16" HorizontalAlignment="Center" Margin="0,16,0,7" />
                 <TextBlock Text="MP4   ·   MKV   ·   MOV   ·   AVI   ·   WEBM" Foreground="{DynamicResource Sub}" FontSize="12" HorizontalAlignment="Center" />
               </StackPanel>
-              <v:VideoView x:Name="View" Visibility="Collapsed" />
+              <Grid x:Name="PreviewSurface" Background="Black" ClipToBounds="True" SizeChanged="ResizePreview"
+                    Visibility="{Binding Visibility, ElementName=View}">
+                <v:VideoView x:Name="View" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Grid>
             </Grid>
           </Border>
         </DockPanel>

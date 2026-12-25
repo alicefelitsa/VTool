@@ -69,10 +69,24 @@ public partial class MainWindow
         if (player.IsSeekable) player.Time = (long)(Seek.Value * 1000);
     }
 
+    // Keep letterboxing in WPF so resizing the native video surface cannot leave stale margins.
+    void ResizePreview(object sender, SizeChangedEventArgs e) => FitPreview();
+
+    void FitPreview()
+    {
+        double w = PreviewSurface.ActualWidth, h = PreviewSurface.ActualHeight;
+        if (w <= 0 || h <= 0 || Files.SelectedItem is not Asset a) return;
+        double ratio = a.Source.Video.DisplayAspect;
+        if (ratio <= 0) ratio = w / h;
+        View.Width = Math.Min(w, h * ratio);
+        View.Height = Math.Min(h, w / ratio);
+    }
+
     void OpenPreview(Asset a, double start, bool paused, bool forceSoftware = false)
     {
         seekDelay.Stop();
         player.Stop();
+        FitPreview();
         softwareRetry = forceSoftware;
         decoder = "";
         bool hw = HardwarePreview.IsChecked == true && !forceSoftware;
