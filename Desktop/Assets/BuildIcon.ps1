@@ -3,7 +3,7 @@ using namespace System.Windows.Media.Imaging
 using namespace System.IO
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationCore
-[xml]$xaml=Get-Content -LiteralPath "$PSScriptRoot\..\MainWindow.xaml" -Raw -Encoding UTF8
+[xml]$xaml=Get-Content -LiteralPath "$PSScriptRoot\..\App.xaml" -Raw -Encoding UTF8
 $mark=$xaml.SelectSingleNode("//*[@*[local-name()='Name']='BrandMark']")
 $geometry=[Geometry]::Parse($mark.Path.Data)
 $fill=[SolidColorBrush]::new([ColorConverter]::ConvertFromString($mark.Background))

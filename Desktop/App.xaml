@@ -1,5 +1,12 @@
 <Application x:Class="Studio.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Application.Resources>
+    <ControlTemplate x:Key="VToolLogo" TargetType="Control">
+      <Viewbox>
+        <Border x:Name="BrandMark" Background="#315FDF" CornerRadius="10" Width="36" Height="36">
+          <Path Fill="White" Data="M 9,8 L 15,8 20,18 25,8 30,8 20,29 Z M 8,14 L 8,28 14,24 Z"/>
+        </Border>
+      </Viewbox>
+    </ControlTemplate>
     <SolidColorBrush x:Key="Rail" Color="#F6F6F6" />
     <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
     <SolidColorBrush x:Key="Hover" Color="#EBEBEB" />

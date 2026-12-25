@@ -8,7 +8,7 @@
   <Border CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource Line}" Padding="23,18,23,20">
     <StackPanel>
       <DockPanel>
-        <Image Source="Assets/VTool.ico" Width="24" Height="24" Margin="0,0,10,0"/>
+        <Control x:Name="UpdateLogo" Template="{StaticResource VToolLogo}" Focusable="False" UseLayoutRounding="True" Width="24" Height="24" Margin="0,0,10,0"/>
         <TextBlock x:Name="Heading" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Text="正在检查更新"/>
       </DockPanel>
       <TextBlock x:Name="Details" Margin="0,15,0,16" TextWrapping="Wrap" LineHeight="22" Foreground="{DynamicResource Sub}" Text="正在连接 GitHub…"/>

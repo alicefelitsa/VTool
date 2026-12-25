@@ -38,6 +38,30 @@ public partial class MainWindow
                     Close();
                     return;
                 }
+                var dialog=new UpdateDialog();
+                var logo=dialog.UpdateLogo;
+                logo.Margin=new Thickness(0); // Render the mark without the gap before the heading.
+                logo.Measure(new Size(24,24));
+                logo.Arrange(new Rect(0,0,24,24));
+                logo.UpdateLayout();
+                if(logo.Template.FindName("BrandMark",logo) is not Border { Child: System.Windows.Shapes.Path })
+                    throw new Exception("更新图标未使用矢量路径");
+                foreach(int dpi in new[]{96,120,144,192})
+                {
+                    int pixels=dpi/4;
+                    var icon=new RenderTargetBitmap(pixels,pixels,dpi,dpi,PixelFormats.Pbgra32);
+                    icon.Render(logo);
+                    var bytes=new byte[pixels*pixels*4];
+                    icon.CopyPixels(bytes,pixels*4,0);
+                    if(bytes[(pixels/2*pixels+pixels-1)*4+3]!=255 || !Enumerable.Range(0,pixels*pixels).Any(i=>BitConverter.ToUInt32(bytes,i*4)==0xffffffff) ||
+                       !Enumerable.Range(0,pixels*pixels).Any(i=>BitConverter.ToUInt32(bytes,i*4)==0xff315fdf))
+                        throw new Exception($"更新图标颜色异常 {dpi}");
+                    var png=new PngBitmapEncoder();
+                    png.Frames.Add(BitmapFrame.Create(icon));
+                    using var file=File.Create(Path.Combine(folder,$"logo-{dpi}.png"));
+                    png.Save(file);
+                }
+                dialog.Close();
                 Volume.Value=0;
                 Play(this,new());await Task.Delay(650);player.Pause();await Task.Delay(250);
                 Volume.Value=37;

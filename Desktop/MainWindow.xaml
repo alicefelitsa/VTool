@@ -16,11 +16,7 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Top">
           <StackPanel Orientation="Horizontal" Margin="6,0,0,10" Height="50">
-            <Viewbox Width="25" Height="25">
-              <Border x:Name="BrandMark" Background="#315FDF" CornerRadius="10" Width="36" Height="36">
-              <Path Fill="White" Data="M 9,8 L 15,8 20,18 25,8 30,8 20,29 Z M 8,14 L 8,28 14,24 Z" />
-            </Border>
-            </Viewbox>
+            <Control Template="{StaticResource VToolLogo}" Width="25" Height="25" Focusable="False"/>
             <TextBlock FontFamily="Segoe UI" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Margin="9,0,0,0" Text="VTool"/>
           </StackPanel>
           <TextBlock Text="工作台" Margin="10,0,0,8" Foreground="{DynamicResource Sub}" FontSize="12"/>

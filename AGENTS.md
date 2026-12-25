@@ -107,3 +107,9 @@ git diff --cached --check
 - 用户要求全面验收、压力测试、直接修复、通过后发布稳定版，另要求试听音量和优先硬解。Desktop/Preview.cs 与主窗口新增音量、静音、SQLite 偏好、窄窗口换行、硬解选项及日志，LibVLC 优先硬解，失败尝试软解，合并连续定位。修复重置不完整、文件移除后读取属性和封装检查。导出设备不决定预览解码器。
 - Engine/Media.cs、Render.cs 修复无声片头导致后段丢音、逐文件选轨、语言子串误判、旋转后裁剪、负终点和坐标溢出、小文件按大小切片、损坏文件误报成功、复制截取多出下一关键帧。限制不兼容的 TS 复制及 AV1 配 MOV/TS。限制错误日志长度，区分写盘和编码错误，复用成功编码器，避免批量反复探测。
 - 新增 Verify.ps1、Tests/Acceptance、InteractionSmoke、StressSmoke、PreviewSmoke，扩展 Program、Smoke.ps1、DesktopSmoke、UpdateSmoke，Engine 向 Tests 开放内部错误分类以模拟磁盘满。首次回归有七项失败，修复后四组共 104 项和桌面测试通过。最终 Verify.ps1 -Stress 百任务逐个解码并恢复数据库用时 72.7 秒。真实双片、22 GB 大文件、4K D3D11VA 和并发播放结果、环境及未测项详见 QA-0.2.1.md。后续修改需复测受影响模块和发布包升级。
+
+### 2026-12-26 · 正式发布 0.2.1，后续修复更新弹窗图标
+
+- 发布 https://github.com/alicefelitsa/VTool/releases/tag/v0.2.1 ，标签指向 2fedb3f843e45bf3aaf45e042346488a41ebd59e，Release ID 497630718，附件 VTool-0.2.1-win-x64.zip 为 389183652 字节，SHA-256 为 95d1a179903324bef5efa60e9378aebcb012713928e25e58ba8158f27d07a4de。隔离 UpdateSmoke、旧客户端发现更新、公开下载完整性均通过。旧版弹窗无法由自动化单独定位，关闭本次启动的空闲旧进程后由 Run.ps1 启动，核对主程序、桌面及引擎 DLL 与正式包一致。真实升级按钮未点击。
+- 发布后用户反馈更新弹窗图标模糊。原来直接用 Image 缩放 ICO，现将侧栏 BrandMark 移到 App.xaml 的 VToolLogo 矢量模板，MainWindow 和 UpdateDialog 共用。BuildIcon.ps1 改读 App.xaml，重生成 ICO 字节一致，系统图标继续使用 ICO。DesktopSmoke 增加 96/120/144/192 DPI 离屏渲染、路径、颜色和右缘检查，已逐图复核。Smoke.ps1 和 Run.ps1 通过，单实例，打开检查更新显示已是最新版本。
+- 图标修复仅在 main 和本机开发构建，版本显示仍为 0.2.1，不覆盖公开 ZIP，下次发布须递增版本。
