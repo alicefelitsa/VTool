@@ -171,3 +171,21 @@ public partial class MainWindow
         AudioControls.Margin = compact ? new Thickness(0, 4, 0, 0) : default;
     }
 }
+
+/// <summary>Use a single continuous stroke over the fill, including on fractional DPI.</summary>
+public sealed class PreviewBorder : Border
+{
+    protected override void OnRender(DrawingContext dc)
+    {
+        if (ActualWidth <= 0 || ActualHeight <= 0) return;
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double stroke = Math.Round(BorderThickness.Top * scale) / scale;
+        double radius = CornerRadius.TopLeft;
+        // The controls below own the lower corners. Clip off the lower arc.
+        dc.PushClip(new RectangleGeometry(new Rect(RenderSize)));
+        dc.DrawRoundedRectangle(Background, new Pen(BorderBrush, stroke),
+            new Rect(stroke / 2, stroke / 2, Math.Max(0, ActualWidth - stroke), ActualHeight + radius),
+            radius, radius);
+        dc.Pop();
+    }
+}
