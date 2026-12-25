@@ -93,7 +93,7 @@
         <Button Style="{StaticResource Caption}" Content="&#xE8BB;" Tag="close" ToolTip="关闭" AutomationProperties.Name="关闭" Click="CloseWindow"/>
       </StackPanel>
     </Grid>
-    <Grid Grid.Column="1" Grid.Row="1" Margin="20,0,18,16" x:Name="Work">
+    <Grid Grid.Column="1" Grid.Row="1" Margin="16,0,16,16" x:Name="Work">
       <Grid.RowDefinitions>
         <RowDefinition Height="0" />
         <RowDefinition Height="1.6*" />

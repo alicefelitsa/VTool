@@ -77,6 +77,10 @@ public partial class MainWindow
                     {
                         var firstSection=new FrameworkElement[]{OutputHeader,SliceBox,TrimBox,MixBox}[page];
                         var card=Box(Options);
+                        var work=Box(Work);
+                        double outerGap=Box(TitleBar).Right-card.Right;
+                        Check(Math.Abs(outerGap-16)<=1 && Math.Abs(work.Left-Box(TitleBar).Left-outerGap)<=1 &&
+                            Math.Abs(card.Left-work.Right-outerGap)<=1,id+" equal workspace gaps");
                         double inset=Options.Padding.Top+Options.BorderThickness.Top;
                         Check(Math.Abs(Box(firstSection).Top-card.Top-inset)<=1 &&
                             Math.Abs(card.Bottom-Box(StartButton).Bottom-inset)<=1,id+" sidebar insets");

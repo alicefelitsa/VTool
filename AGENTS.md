@@ -263,3 +263,8 @@ git diff --cached --check
 - 21 秒 1280×720 25fps H.264/AAC 样片实测，QSV 默认强制 I 帧未形成可切分 IDR，原结果 10.24、10.24、0.52 秒。Engine/Render.cs 对 HLS 硬件编码强制 IDR，QSV 与 AMF 用 -forced_idr，NVENC 用 -forced-idr。QSV 重测 6、6、6、3 秒，四个视频 TS 可单独解码。设置 VTOOL_HLS_TEST=1 后运行 Smoke.ps1 -InputPath 指向上述规格短片，检查桌面默认入队及分段，再移除该测试环境变量。未在 AMD、NVIDIA 实机验证。
 - Android 14 Pixel 7 API 34 只读模拟器，临时 Java 原生 APP 经本机 HTTP 播放原始 master.m3u8。Media3 ExoPlayer 1.4.1 和系统 MediaPlayer 均起播并跨首片，从约 7 秒跳至 14 秒后播完。系统播放器跳转后约 4 秒才看到进度继续。Media3 全程连续播放 21 秒，视频渲染 525 帧、音频缓冲 906、丢帧 0。模拟器关闭声音，未实测扬声器或安卓真机。已卸载临时 APP 并关闭模拟器和服务。
 - 本机 Release 构建零警告零错误，基础与 matrix 引擎共 78 PASS。初次桌面交互在部分重复批次后超时，原因未确认，后续两轮完整桌面测试通过。明暗两主题×两种窗口×四页的首行及底部位置均通过。此次仅更新开发版，不替换正式附件。
+
+### 2026-12-26 · 工作区水平间距
+
+- 用户标注中央工作区两侧留白偏大。Desktop/MainWindow.xaml 将 Work 左右边距从 20/18 DIP 统一为 16 DIP，与 Options 右边距一致，预览、素材、输出目录一起对齐。未改队列页或竖向间距。
+- Tests/LayoutSmoke.cs 比较三个实测间距，转码、切片、裁剪和合成在深浅主题、普通及最小窗口下共 16 项通过，Release 零警告零错误，QSV 桌面回归通过。仅更新 main 和本机实例。
