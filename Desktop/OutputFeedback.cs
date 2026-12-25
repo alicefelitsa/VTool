@@ -108,10 +108,15 @@ public partial class MainWindow
 
     void UpdateSelection()
     {
-        var item = Tasks.SelectedItem as Entry;
-        RemoveButton.IsEnabled = item is { State: not "处理中" };
-        RetryButton.IsEnabled = item is { State: "已完成" or "已取消" or "失败" };
-        OpenButton.IsEnabled = item != null;
+        var selected = Tasks.SelectedItems.Cast<Entry>();
+        int count = Tasks.SelectedItems.Count;
+        int removable = selected.Count(item => item.State != "处理中");
+        RemoveButton.IsEnabled = removable > 0;
+        RemoveButton.ToolTip = "支持 Ctrl 多选、Shift 连选、Ctrl+A 全选。跳过处理中的任务，保留文件。";
+        RetryButton.IsEnabled = selected.Any(CanRetry);
+        OpenButton.IsEnabled = count == 1;
+        ShowIt(SelectionHint, count > 1);
+        SelectionHint.Text = $"已选 {count} 项" + (removable < count ? " · 跳过处理中的任务" : "");
     }
 
     void RefreshQueueBadge()
@@ -132,6 +137,8 @@ public partial class MainWindow
         PauseButton.SetResourceReference(StyleProperty, paused ? "BlueAction" : "PauseAction");
         int done = queue.Count(item => item.State == "已完成");
         ClearButton.IsEnabled = done > 0;
+        ClearQueueButton.IsEnabled = queue.Count > 0 && !running && !active;
+        ClearQueueButton.ToolTip = running || active ? "请先暂停队列并等待当前任务结束" : "清空所有任务记录，保留原视频和输出文件";
         UpdateSelection();
         if (queue.Count == 0) { QueueHint.Text = "队列为空"; return; }
         QueueHint.Inlines.Clear();

@@ -342,9 +342,10 @@
           <Button x:Name="CancelButton" Content="取消当前" Tag="&#xE71A;" Click="Cancel" Style="{StaticResource RemoveAction}" ToolTip="停止正在处理的任务"/>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-          <Button x:Name="RetryButton" Content="重试选中" Tag="&#xE72C;" Click="Retry" Style="{StaticResource BlueAction}"/>
+          <Button x:Name="RetryButton" Content="重试选中" Tag="&#xE72C;" Click="Retry" Style="{StaticResource BlueAction}" ToolTip="重新排入选中的已结束任务并启动队列"/>
           <Button x:Name="RemoveButton" Content="移除选中" Tag="&#xE74D;" Click="RemoveTask" Style="{StaticResource RemoveAction}" ToolTip="仅从队列移除，保留文件"/>
-          <Button x:Name="ClearButton" Content="清除已完成" Tag="&#xE75C;" Click="ClearDone" Style="{StaticResource Action}" Margin="0" ToolTip="清除已完成的任务记录，保留输出文件"/>
+          <Button x:Name="ClearButton" Content="清除已完成" Tag="&#xE75C;" Click="ClearDone" Style="{StaticResource Action}" ToolTip="清除已完成的任务记录，保留输出文件"/>
+          <Button x:Name="ClearQueueButton" Content="清空队列" Tag="&#xE74D;" Click="ClearQueue" Style="{StaticResource RemoveAction}" Margin="0"/>
         </StackPanel>
       </WrapPanel>
       <Border Grid.Row="1" Style="{StaticResource Card}">
@@ -354,7 +355,7 @@
           <TextBlock Text="暂无任务" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,6"/>
           <TextBlock Text="在工作台选好素材和参数后，点击「加入队列」" Foreground="{DynamicResource Sub}"/>
         </StackPanel>
-        <ListBox x:Name="Tasks" Background="Transparent" MouseDoubleClick="OpenResult">
+        <ListBox x:Name="Tasks" Background="Transparent" MouseDoubleClick="OpenResult" SelectionMode="Extended">
           <ListBox.ItemTemplate>
             <DataTemplate>
               <StackPanel>
@@ -405,7 +406,10 @@
           <ComboBox x:Name="Tone" Width="120" AutomationProperties.Name="完成提示音" ToolTip="整批任务结束时提醒一次。选择关闭可同时关闭失败提醒。"/>
           <Button x:Name="Audition" Content="试听" Click="PreviewTone" Tag="&#xE767;" Style="{StaticResource BlueAction}" Margin="8,0,0,0"/>
         </StackPanel>
-        <TextBlock x:Name="QueueHint" TextWrapping="Wrap" VerticalAlignment="Center" Text="按顺序处理，暂停将在当前任务结束后生效。" />
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock x:Name="SelectionHint" Foreground="{DynamicResource BlueInk}" Visibility="Collapsed"/>
+          <TextBlock x:Name="QueueHint" TextWrapping="Wrap" Text="按顺序处理，暂停将在当前任务结束后生效。" />
+        </StackPanel>
       </DockPanel>
     </Grid>
     <Border x:Name="WindowOutline" IsHitTestVisible="False" Grid.RowSpan="2" Grid.ColumnSpan="3" BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="8"/>

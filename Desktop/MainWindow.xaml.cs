@@ -442,12 +442,16 @@ public partial class MainWindow : Window
         if (running) return;
         running = true;
         bool notify = false;
+        Entry? following = null;
         try
         {
             while (!paused && queue.FirstOrDefault(x => x.State == "等待中") is Entry entry)
             {
                 entry.State = "处理中"; entry.Info = "正在准备"; entry.Refresh(); SaveQueue();
-                Tasks.SelectedItem = entry; Tasks.ScrollIntoView(entry);
+                if (Tasks.SelectedItems.Count == 0 || (Tasks.SelectedItems.Count == 1 && Tasks.SelectedItem == following))
+                    Tasks.SelectedItem = entry;
+                following = entry;
+                if (Tasks.SelectedItems.Count == 1 && Tasks.SelectedItem == entry) Tasks.ScrollIntoView(entry);
                 using var token = new CancellationTokenSource(); current = token;
                 var watch = Stopwatch.StartNew();
                 try
@@ -482,26 +486,49 @@ public partial class MainWindow : Window
         paused = true; RefreshQueueBadge();
     }
     void Cancel(object s, RoutedEventArgs e) => current?.Cancel();
+    static bool CanRetry(Entry entry) => entry.State is "已完成" or "已取消" or "失败";
     void Retry(object s, RoutedEventArgs e)
     {
-        if (Tasks.SelectedItem is Entry entry && entry.State != "处理中")
+        var items = Tasks.SelectedItems.Cast<Entry>().Where(CanRetry).ToArray();
+        if (items.Length == 0) return;
+        foreach (var entry in items)
         {
-            entry.State = "等待中"; entry.Fraction = 0; entry.Result = ""; entry.Info = entry.Job.Output; entry.Refresh(); SaveQueue(); StartQueue(s, e);
+            entry.State = "等待中"; entry.Fraction = 0; entry.Result = ""; entry.Info = entry.Job.Output; entry.Refresh();
         }
+        SaveQueue();
+        StartQueue(s, e);
     }
+    void ClearQueue(object s, RoutedEventArgs e) =>
+        ClearQueueIfConfirmed(count => MessageBox.Show(this,
+            $"确定清空队列中的全部 {count} 项任务吗？\n原视频和已生成的文件都会保留。",
+            "清空队列", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
+
+    void ClearQueueIfConfirmed(Func<int,bool> confirm)
+    {
+        if (running || queue.Count == 0 || queue.Any(item => item.State == "处理中")) return;
+        if (!confirm(queue.Count)) return;
+        queue.Clear();
+        ClearAdded();
+        SaveQueue();
+    }
+
     void ClearDone(object s, RoutedEventArgs e)
     {
         foreach (var entry in queue.Where(x => x.State == "已完成").ToArray()) queue.Remove(entry); SaveQueue();
     }
     void RemoveTask(object s, RoutedEventArgs e)
     {
-        if (Tasks.SelectedItem is Entry entry && entry.State != "处理中") { queue.Remove(entry); SaveQueue(); }
+        var items = Tasks.SelectedItems.Cast<Entry>().Where(item => item.State != "处理中").ToArray();
+        if (items.Length == 0) return;
+        foreach (var item in items) queue.Remove(item);
+        ClearAdded();
+        SaveQueue();
     }
     void OpenResult(object s, RoutedEventArgs e)
     {
         try
         {
-            if (Tasks.SelectedItem is Entry entry)
+            if (Tasks.SelectedItems.Count == 1 && Tasks.SelectedItem is Entry entry)
             {
                 string dir = entry.Result == "" ? entry.Job.Output : entry.Result;
                 if (Directory.Exists(dir)) Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });

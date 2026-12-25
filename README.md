@@ -1,10 +1,12 @@
 # VTool
 
-面向 Windows 10 / 11 x64 的本地视频处理工具，当前版本 0.2.6，已发布版本见 [GitHub Releases](https://github.com/alicefelitsa/VTool/releases/latest)。使用 WPF、.NET 10、LibVLCSharp、FFmpeg 和 FFprobe。程序不依赖云端转码。
+面向 Windows 10 / 11 x64 的本地视频处理工具，当前版本 0.2.7，已发布版本见 [GitHub Releases](https://github.com/alicefelitsa/VTool/releases/latest)。使用 WPF、.NET 10、LibVLCSharp、FFmpeg 和 FFprobe。程序不依赖云端转码。
 
 ## 任务提醒
 
 在「任务队列」底部选择完成提示音并点击「试听」。清露、气泡、风铃、木敲、薄雾和失败提醒均为 1.2 秒。若检测到本机安装的 Codex 桌面版及其音频资源，还可以选择 Codex。程序用随附 FFmpeg 在内存中延长至 1.2 秒，保持原音高并添加渐弱回声，不修改或分发原文件。默认使用清露，选择「关闭」可关闭成功和失败提示。单个任务或整批任务结束时提示一次，批次有失败时使用独立提醒，暂停和取消不响铃。选择自动保存，提示音使用系统播放音量。
+
+任务队列支持 Ctrl 点选、Shift 连选和 Ctrl+A 全选。移除选中会跳过处理中的任务。重试选中会将已完成、失败或已取消的选中项重新排队，并启动全部等待任务。队列停止后可点击「清空队列」，确认后仅移除记录，保留原视频和导出文件。
 
 加入队列后，按钮切换为蓝紫色并显示对勾和数量，3 秒后恢复原色。侧栏圆形角标显示等待数，超过 99 项显示 99+。任务状态用文字和图标区分，处理中的任务显示蓝色进度条，已完成显示蓝灰色对勾，失败显示红色提示。
 
@@ -36,7 +38,7 @@
 
 点击标题栏右侧的“检查更新”才会连接 GitHub Releases。发现较新的正式版后，选择“更新并重启”即可下载，下载期间可以取消。请等视频任务和素材导入完成再更新。重启后恢复队列和素材路径，未入队的临时编辑请先保存。安装目录需可写，建议预留 2 GB 可用空间。更新器校验包大小、SHA-256、目录结构及版本，替换失败或新版未能显示窗口时尝试恢复备份。程序保留文件夹内不属于新包的文件。若收到回滚失败提示，请保留提示中指定的备份目录。
 
-从 0.2.3 客户端起，检查更新时会优先选择体积更小的增量包，并显示下载量。未变的 FFmpeg、FFprobe、LibVLC 和 .NET 文件在本机按 SHA-256 核对后复用。增量包损坏或本机依赖不匹配时，程序会提示是否下载完整包。首次安装或手动更新请选择不带 `-delta` 的完整 ZIP。0.2.2 及更早客户端仍会下载完整包。0.2.5 升至 0.2.6 时，原版目录中未改动的依赖可复用。
+从 0.2.3 客户端起，检查更新时会优先选择体积更小的增量包，并显示下载量。未变的 FFmpeg、FFprobe、LibVLC 和 .NET 文件在本机按 SHA-256 核对后复用。增量包损坏或本机依赖不匹配时，程序会提示是否下载完整包。首次安装或手动更新请选择不带 `-delta` 的完整 ZIP。0.2.2 及更早客户端仍会下载完整包。0.2.6 升至 0.2.7 时，原版目录中未改动的依赖可复用。
 
 ## 功能与边界
 
@@ -68,6 +70,6 @@ dotnet run --project Tests
 1. 在 Desktop/Desktop.csproj 维护三段式 Version。侧栏、窗口标题、检查更新和打包脚本都使用该版本。
 2. 在 PowerShell 7.4 或更高版本运行 ./Publish.ps1，从干净目录生成 release/VTool-版本号-win-x64.zip，包内根目录为 VTool/。脚本要求 FFmpeg 的 bin 上级目录包含 LICENSE。若 release 目录有更早的完整 ZIP，脚本默认选其中版本号最高的一个作为基线，同时生成 `VTool-版本号-win-x64-delta.zip`。也可用 `-Previous` 指定基线完整包。不会自动上传。
 3. 分别运行 `./UpdateSmoke.ps1` 和 `./UpdateSmoke.ps1 -Delta` 验证完整和增量安装。它会查询实际的 GitHub 最新版本接口，检查本地正式包，并用隔离的测试应用和本地模拟下载验证升级、重启与窗口状态。测试应用不会替换用户的已安装版本。
-4. 对外发布前检查依赖许可。授权后在 alicefelitsa/VTool 创建正式 GitHub Release，例如标签 v0.2.6，上传同一轮生成的完整包 VTool-0.2.6-win-x64.zip 和可选增量包 VTool-0.2.6-win-x64-delta.zip。保持附件原名，确认 [GitHub 发布资产](https://docs.github.com/en/rest/releases/assets) 返回有效的 sha256 摘要及大小。预发布版、草稿及源码压缩包不参与更新。首个支持在线更新的版本是 0.2.0，旧版本需先手动升级。
+4. 对外发布前检查依赖许可。授权后在 alicefelitsa/VTool 创建正式 GitHub Release，例如标签 v0.2.7，上传同一轮生成的完整包 VTool-0.2.7-win-x64.zip 和可选增量包 VTool-0.2.7-win-x64-delta.zip。保持附件原名，确认 [GitHub 发布资产](https://docs.github.com/en/rest/releases/assets) 返回有效的 sha256 摘要及大小。预发布版、草稿及源码压缩包不参与更新。首个支持在线更新的版本是 0.2.0，旧版本需先手动升级。
 
 引擎调用入口为 Engine 的 IProcessor.Inspect 和 IProcessor.Run。桌面程序可接收本地文件路径启动。完整 CLI 和 HTTP API 暂未开放。维护流程见 [AGENTS.md](AGENTS.md)。

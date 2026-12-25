@@ -67,7 +67,7 @@ public partial class MainWindow
                     }
                     else
                     {
-                        var tools=new[]{RunAllButton,PauseButton,CancelButton,RetryButton,RemoveButton,ClearButton};
+                        var tools=new[]{RunAllButton,PauseButton,CancelButton,RetryButton,RemoveButton,ClearButton,ClearQueueButton};
                         Check(Box(Tone).Right<Box(Audition).Left && Box(Audition).Right<Box(OpenButton).Left
                             && Box(QueueHint).Width>150,id+" tone controls");
                         Check(EmptyQueue.IsVisible&&tools.All(b=>!b.IsEnabled)&&!OpenButton.IsEnabled,id+" disabled");

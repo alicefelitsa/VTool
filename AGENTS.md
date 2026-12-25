@@ -215,3 +215,8 @@ git diff --cached --check
 
 - 用户希望入队前后有轻微色差。默认沿用浅蓝，确认后切换至蓝紫色背景与文字，保留对勾和数量，3 秒后恢复。沿用原计时器，重复加入重新计时。没有重新引入绿色。
 - Desktop/MainWindow.xaml.cs、OutputFeedback.cs 和桌面测试已更新。深浅主题切换、确认状态色差、超时恢复及 QSV Smoke 通过。更新本机实例与 main，不改正式附件。
+
+## v0.2.7 队列批量操作与发布准备
+
+- 用户要求多选和清空全部。Tasks 使用 Extended，支持 Ctrl、Shift、Ctrl+A，显示选中数量。自动跟随当前任务时保留手动选择，单选才能打开目录。移除跳过处理中，重试重排已结束项并启动等待队列。清空队列运行时禁用，确认默认否，保留素材和输出文件。不要用用户的真实队列测试。
+- Desktop 版本、主窗口、OutputFeedback、README 和 Tests 的 InteractionSmoke、LayoutSmoke 同步修改。发布包括此前的提示音 1.2 秒、本机 Codex 音效、圆形角标和蓝紫色入队反馈。隔离验证目录 work/verify027，发布后实测原版 0.2.6 增量并清理。

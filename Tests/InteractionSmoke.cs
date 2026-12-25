@@ -130,8 +130,34 @@ public partial class MainWindow
         Tasks.SelectedIndex=0;Retry(this,new());await WaitForQueue();
         Check(queue[0].State=="已完成"&&Directory.Exists(queue[0].Result),"retry job");
         Check(sounds.SequenceEqual(new[]{"bubble"}),"single success tone");
-        Tasks.SelectedIndex=0;RemoveTask(this,new());
-        Check(queue.Count==0,"remove queue entry");
+        var exported=Directory.GetFiles(queue[0].Result,"*.mp4").Single();
+        queue.Add(new Entry(queue[0].Job){ State="失败" });
+        Tasks.SelectAll();
+        Check(Tasks.SelectionMode==SelectionMode.Extended && Tasks.SelectedItems.Count==2 &&
+            RetryButton.IsEnabled && !OpenButton.IsEnabled && SelectionHint.IsVisible,"multiple selection");
+        Retry(this,new());await WaitForQueue();
+        Check(queue.All(x=>x.State=="已完成") && Tasks.SelectedItems.Count==2 && sounds.Count==2,"retry selected batch");
+        queue.Add(new Entry(queue[0].Job){ State="处理中" });
+        queue.Add(new Entry(queue[0].Job){ State="已取消" });
+        Tasks.UnselectAll();
+        Tasks.SelectedItems.Add(queue[1]);Tasks.SelectedItems.Add(queue[2]);Tasks.SelectedItems.Add(queue[3]);
+        RemoveTask(this,new());
+        Check(queue.Count==2 && queue[1].State=="处理中" && !RemoveButton.IsEnabled &&
+            store.Load<Entry[]>("queue")!.Length==2,"remove selected protects active");
+        queue[1].State="已取消";
+        RemoveTask(this,new());
+        for(int i=0;i<11;i++)queue.Add(new Entry(queue[0].Job));
+        SaveQueue();
+        Check(ClearQueueButton.IsEnabled && QueueCount.Text=="11","clear all enabled");
+        ClearQueueIfConfirmed(count=>false);
+        Check(queue.Count==12 && store.Load<Entry[]>("queue")!.Length==12,"decline clear all");
+        queue[1].State="处理中";RefreshQueueBadge();
+        ClearQueueIfConfirmed(_=>throw new Exception("活动队列不能清空"));
+        Check(!ClearQueueButton.IsEnabled && queue.Count==12,"protect active queue");
+        queue[1].State="失败";queue[2].State="已取消";paused=true;RefreshQueueBadge();
+        ClearQueueIfConfirmed(count=>count==12);
+        Check(queue.Count==0 && !paused && !QueueBadge.IsVisible && !ClearQueueButton.IsEnabled &&
+            store.Load<Entry[]>("queue")!.Length==0 && File.Exists(exported) && File.Exists(first.Path),"clear all preserves files");
         Nav.SelectedIndex=0;
         Manage(new Button{Tag="3"},new());
         Check(assets.Count==0&&Placeholder.IsVisible,"clear assets");
