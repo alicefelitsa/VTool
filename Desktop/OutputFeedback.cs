@@ -45,6 +45,10 @@ public partial class MainWindow
     void UpdateCopyStatus()
     {
         if (applyingPage) return;
+        var inputs = JobInputs();
+        ShowIt(SliceScope, mode == Mode.Split && (assets.Count > 1 || OnlySelectedSlices));
+        SliceCount.Text = OnlySelectedSlices ? $"已选 {inputs.Count} / {assets.Count} 项" : $"全部 {assets.Count} 项";
+        UpdateSliceActions();
         bool hls = IsHls;
         ShowIt(CopyStatus, hls);
         string message = "";
@@ -53,6 +57,7 @@ public partial class MainWindow
         {
             if (importsActive > 0) message = "正在检测素材…";
             else if (assets.Count == 0) message = "添加视频后自动检测是否支持原画直切。";
+            else if (inputs.Count == 0) message = "请在素材列表中选中要切片的视频。";
             else if (Burn.IsChecked == true) message = "直切无法烧录字幕，请取消字幕烧录。";
             else
             {
@@ -61,17 +66,18 @@ public partial class MainWindow
                     string rule = Rule(true);
                     int supported = 0;
                     string? problem = null;
-                    foreach (var item in assets)
+                    foreach (var item in inputs)
                     {
                         var reason = Processor.HlsCopyIssue(item.Source, rule, false);
                         if (reason == null) supported++;
                         else if (problem == null || ReferenceEquals(item, Files.SelectedItem))
-                            problem = assets.Count == 1 ? reason : $"{item.Name} · {reason}";
+                            problem = inputs.Count == 1 ? reason : $"{item.Name} · {reason}";
                     }
-                    available = supported == assets.Count;
-                    message = assets.Count == 1 ? problem ?? "当前视频支持原画直切。"
-                        : $"共 {assets.Count} 个视频，{supported} 个支持原画直切。"
-                          + (available ? "" : $"需全部支持才能勾选。\n{problem}");
+                    available = supported == inputs.Count;
+                    message = inputs.Count == 1 ? problem ?? "当前视频支持原画直切。"
+                        : $"共 {inputs.Count} 个视频，{supported} 个支持原画直切。"
+                          + (available ? "" : supported > 0 && !OnlySelectedSlices
+                              ? $"可选中支持的视频，勾选下方「仅切选中素材」。\n{problem}" : $"\n{problem}");
                 }
                 catch (ArgumentException ex) { message = ex.Message; }
             }
@@ -80,7 +86,15 @@ public partial class MainWindow
         Fast.IsEnabled = available;
         Fast.Opacity = available ? 1 : .48;
         // Keep an explicit copy request intact until the user opts into encoding.
-        ShowIt(DisableCopy, !available && Fast.IsChecked == true && importsActive == 0 && assets.Count > 0);
+        ShowIt(DisableCopy, !available && Fast.IsChecked == true && importsActive == 0 && inputs.Count > 0);
+    }
+
+    void UpdateSliceActions()
+    {
+        bool empty = OnlySelectedSlices && Files.SelectedItems.Count == 0;
+        AddQueueButton.IsEnabled = !empty;
+        StartButton.IsEnabled = !empty && !(OnlySelectedSlices && running);
+        StartButton.ToolTip = OnlySelectedSlices && running ? "队列正在运行，可先加入队列。" : null;
     }
 
     void UpdateRateHint()
@@ -104,10 +118,11 @@ public partial class MainWindow
         bool manual = percent == 0 && !string.IsNullOrWhiteSpace(Bitrate.Text);
         Bitrate.IsEnabled = percent == 0;
         Quality.IsEnabled = percent == 0 && !manual;
-        var asset = Files.SelectedItem as Asset ?? assets.FirstOrDefault();
+        var asset = Files.SelectedItem as Asset ?? (OnlySelectedSlices ? null : assets.FirstOrDefault());
         ShowIt(RateHint, mode == Mode.Split || Fast.IsChecked != true);
         if (mode == Mode.Split)
         {
+            if (OnlySelectedSlices && asset == null) { RateHint.Text = "请在素材列表中选中要切片的视频。"; return; }
             try { RateHint.Text = SplitHint(asset, hls, percent, manual); }
             catch (ArgumentException ex) { RateHint.Text = ex.Message; }
             return;
@@ -209,6 +224,7 @@ public partial class MainWindow
 
     void RefreshQueueBadge()
     {
+        UpdateSliceActions();
         int waiting = queue.Count(item => item.State == "等待中");
         QueueCount.Text = waiting > 99 ? "99+" : waiting.ToString();
         QueueBadge.ToolTip = $"{waiting} 项等待处理";

@@ -96,10 +96,17 @@ public partial class MainWindow : Window
         LayoutMode.SelectionChanged += (_, _) => Extra.Clear();
         Codec.SelectionChanged += async (_, _) => { if (!applyingPage) await Detect(); };
         Fast.Click += (_, _) => RefreshOptions();
+        SelectedOnly.Checked += (_, _) => { ClearAdded(); UpdateRateHint(); };
+        SelectedOnly.Unchecked += (_, _) => { ClearAdded(); UpdateRateHint(); };
         Files.SelectionChanged += (_, _) =>
         {
             UpdateAssetActions();
-            if (ReferenceEquals(previewAsset, Files.SelectedItem)) return;
+            if (OnlySelectedSlices) ClearAdded();
+            if (ReferenceEquals(previewAsset, Files.SelectedItem))
+            {
+                if (OnlySelectedSlices) UpdateRateHint();
+                return;
+            }
             previewAsset = Files.SelectedItem as Asset;
             SelectFile();
         };
@@ -264,6 +271,7 @@ public partial class MainWindow : Window
     }
     void ResetSlice(object s, RoutedEventArgs e)
     {
+        SelectedOnly.IsChecked = false;
         SliceType.SelectedIndex = HlsFormat.SelectedIndex = SliceMode.SelectedIndex = 0;
         Encrypt.IsChecked = false;
         HlsSeconds.Text = Parameter.Text = "6";
@@ -453,6 +461,15 @@ public partial class MainWindow : Window
         if (ids == "") throw new ArgumentException("按流编号模式请勾选轨道，或更换选择规则。");
         return ids;
     }
+    bool OnlySelectedSlices => mode == Mode.Split && SelectedOnly.IsChecked == true;
+
+    IReadOnlyList<Asset> JobInputs()
+    {
+        if (!OnlySelectedSlices) return assets;
+        var selected = Files.SelectedItems.Cast<Asset>().ToHashSet(ReferenceEqualityComparer.Instance);
+        return assets.Where(selected.Contains).ToArray();
+    }
+
     void Enqueue(object sender, RoutedEventArgs e)
     {
         try
@@ -460,6 +477,8 @@ public partial class MainWindow : Window
             if (mode == Mode.Split && !ValidateSliceInput()) return;
             if (mode == Mode.Trim && !CheckCropBatch()) return;
             if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
+            var inputs = JobInputs();
+            if (inputs.Count == 0) { Status.Text = "请先在素材列表中选择要切片的视频。"; return; }
             if (IsHls && importsActive > 0) { Status.Text = "正在检测素材，请等待导入完成。"; return; }
             if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
             bool compose = mode == Mode.Compose, fast = Fast.IsChecked == true;
@@ -475,7 +494,7 @@ public partial class MainWindow : Window
             if (percent is < 1 or > 100) throw new ArgumentException("相对大小应为 1 到 100。");
             var job = new Job
             {
-                Files = assets.Select(a => a.Path).ToArray(),
+                Files = inputs.Select(a => a.Path).ToArray(),
                 Output = Output.Text,
                 Mode = mode,
                 Layout = (Layout)layout,
@@ -522,10 +541,10 @@ public partial class MainWindow : Window
             Job[] pending;
             try
             {
-                foreach (var asset in assets) Processor.CheckContainer(job, asset.Source);
-                pending = group ? [job with { Bitrate = RateFor(assets[0]) }] : assets.Select((asset,index) => job with
+                foreach (var asset in inputs) Processor.CheckContainer(job, asset.Source);
+                pending = group ? [job with { Bitrate = RateFor(inputs[0]) }] : inputs.Select((asset,index) => job with
                 {
-                    OutputName = name.Length > 0 && assets.Count > 1 ? $"{name}_{index+1:D3}" : name,
+                    OutputName = name.Length > 0 && inputs.Count > 1 ? $"{name}_{index+1:D3}" : name,
                     Files = [asset.Path], Bitrate = RateFor(asset)
                 }).ToArray();
             }
@@ -544,7 +563,12 @@ public partial class MainWindow : Window
                 $"已加入 {additions.Length} 项" + (skipped > 0 ? $"，已跳过 {skipped} 项重复任务" :
                 $"   ·   {queue.Count(q => q.State == "等待中")} 项等待处理");
             ConfirmAdded(additions.Length, skipped > 0 && sender == StartButton ? Status.Text : "");
-            if (sender == StartButton) { Nav.SelectedIndex = 4; StartQueue(sender, e); }
+            if (sender == StartButton)
+            {
+                var scope = OnlySelectedSlices ? pending.Select(JobKey).ToHashSet(StringComparer.Ordinal) : null;
+                Nav.SelectedIndex = 4;
+                RunQueue(scope);
+            }
         }
         catch (Exception ex) { Error(ex); }
     }
@@ -553,8 +577,10 @@ public partial class MainWindow : Window
         store.Save("queue", queue);
         RefreshQueueBadge();
     }
-    async void StartQueue(object s, RoutedEventArgs e)
+    void StartQueue(object s, RoutedEventArgs e) => RunQueue(null);
+    async void RunQueue(HashSet<string>? scope)
     {
+        if (running && scope != null) return;
         if (!running && !paused) batchFailed = false;
         paused = false; RefreshQueueBadge();
         if (running) return;
@@ -563,7 +589,8 @@ public partial class MainWindow : Window
         Entry? following = null;
         try
         {
-            while (!paused && queue.FirstOrDefault(x => x.State == "等待中") is Entry entry)
+            while (!paused && queue.FirstOrDefault(x => x.State == "等待中" &&
+                (scope == null || scope.Contains(JobKey(x.Job)))) is Entry entry)
             {
                 entry.State = "处理中"; entry.Info = "正在准备"; entry.Refresh(); SaveQueue();
                 if (Tasks.SelectedItems.Count == 0 || (Tasks.SelectedItems.Count == 1 && Tasks.SelectedItem == following))
