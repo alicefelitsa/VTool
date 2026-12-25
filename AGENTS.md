@@ -1,0 +1,61 @@
+# VTool 项目长期记忆
+
+用户指定本文件为跨 AI 工具交接入口。每次开始工作先读本文件，再检查 git status 和相关代码。每次新增、修改、移除、修 BUG、调整依赖或改变开发流程，都在本文件末尾追加记录，与对应代码一起提交。中文记录，保留旧决策和修订原因。不得把密钥、私人媒体内容、账户凭证写入仓库。
+
+## 已确认的目标
+
+- GitHub https://github.com/alicefelitsa/VTool.git ，主分支 main。软件名 VTool，用户个人使用，中文界面，Windows 10/11 x64，深浅双主题。
+- C#、.NET 10、WPF、LibVLCSharp、FFmpeg/FFprobe。引擎独立于 UI，预留命令行与 API，不启动对外服务。
+- 支持 CPU、Intel QSV、NVIDIA NVENC、AMD AMF，按编解码器实际探测。多清晰度、码率、音轨、字幕、普通及 HLS 切片、时间和画面裁剪、批量自动化。
+- 合成选 B，包含拼接、音视频合成、画中画、水印、片头片尾、多画面。不以多轨剪辑器为当前目标。
+
+## 工作流程
+
+1. 先读长期记忆，核对工作区、用户新消息、远端状态。尊重用户已有修改和测试素材，绝不覆盖源视频。新增需求记录范围，修复先记录复现条件。
+2. 小步实现，优先改拥有该行为的模块。新增和修复应增加对应测试。删除要记录替代方案、数据影响和兼容性。不要把开发机绝对路径写死。
+3. 编译并用生成的短片做真实解码测试。桌面变更还需启动验证。分别记录已测环境、未验证项和失败原因，不把编译成功当成跨平台验证。
+4. 更新本文件、README 及相关实现。提交前检查暂存清单和差异，排除 SDK、媒体、输出、数据库、日志及凭证。按用户授权推送，不强推，推送后核对远端提交。
+5. 变更记录格式为日期、类型、需求或问题、根因与方案、涉及模块、验证、遗留事项。每次交接同步下方当前状态。
+
+## 变更记录
+
+### 2026-12-26 · 初始化、新增与修复
+
+- 空目录新建 Engine、Desktop、Tests 和解决方案。系统只有 .NET 8 SDK，开发使用项目私有 .sdk 中的 .NET 10.0.405，不改变系统 PATH。根据用户命名要求将临时 VideoTool 名称改为 VTool，关联空远端 origin。
+- 新增 IProcessor、Job、Source 和 Processor，使用 ArgumentList 调用 FFmpeg/FFprobe，取消时终止子进程，临时目录成功后再改名。新增实际编码探测、音字幕选择、多版本、普通与 HLS 切片、裁剪、合成。
+- 测试修复：fMP4 的 init.mp4 被误算为成品，过滤初始化片段。FFmpeg 默认不读本地 .bin 密钥，仅在自生成 AES 测试输入上限定允许 m3u8,ts,bin。19 项实测通过，包括本机 Intel UHD 770 的 H.264 QSV。
+
+### 2026-12-26 · 桌面端、发布与回归
+
+- 新增 Desktop 的 WPF XAML 界面、深浅主题、LibVLCSharp 预览、拖入和递归导入、选择音轨字幕、位置和范围、分辨率多选、设备探测、顺序队列、异常重试及取消。SQLite 保存待办和常用设置，Serilog 按日写日志。为减少控件依赖采用原生 WPF 自定义样式，工作台交互在 MainWindow.xaml.cs，尚未全部拆成独立 ViewModel。
+- 新增切片前缀、HLS 实测分辨率、软字幕封装检查和 MKV 内 mov_text 转 SRT。避免加密 HLS 附带明文字幕。仅对自己生成的加密播放列表在 FFprobe 校验时限定允许 m3u8,ts,bin。修复参数面板切换后误用不可见选项的问题。
+- 增加 Smoke.ps1 和 Tests/DesktopSmoke.cs，在独立状态目录测试窗口、主题、导入、队列、短片输出。测试编译条件 DESKTOP_SMOKE 只用于自动验证。正常程序单实例使用 Local 命名互斥体，重复启动激活已有窗口。测试构建单独初始化同步对象字段，消除条件编译警告。
+- 用户新增长期要求：**每轮修改完成后自动启动最新 VTool，退出旧版，只留一个实例供用户试用**。使用根目录 Run.ps1，先发布至 work/publish，成功后信号通知本项目旧窗口，在运行队列完成后正常关闭，恢复素材路径并启动 release/VTool/VTool.exe。禁止按名称强杀不相关进程。不要只构建而忘记启动。检查 Get-Process VTool 的路径、数量及 Responding。用户已授权本轮推送源码和文档到 origin/main，排除所有本地素材和程序包。
+- 设备实测 Windows 10 专业版 19045、Intel UHD 770、FFmpeg 8.1.2。27 项引擎用例通过，含 HEVC 软件编码、QSV H.264 及 HLS、章节和大小分段、取消清理、模拟无效编码器回退、九种合成。桌面实测从 1080p 本地素材导出 2.002 秒带音频片段，重复启动只留一个窗口，旧版正常退出并由新版接替。
+- 目前未实测 Windows 11、NVENC、AMF。非所有容器和编码组合都兼容。暂停只作用于队列，大小切片是估算，裁剪使用数字坐标，视频合成会重新编码。CLI/API 目前为引擎调用接口。其余边界见 README。后续优先根据用户反馈增加测试，再修改对应路径。
+
+## 开发与交接索引
+
+| 模块 | 职责 |
+| --- | --- |
+| Engine/Media.cs | Job、IProcessor、FFprobe、进程与临时目录生命周期、设备探测、错误回退 |
+| Engine/Render.cs | 流选择后的 FFmpeg 参数、滤镜、拼接、分段、HLS 及主列表 |
+| Desktop/App.xaml 和 App.xaml.cs | 主题资源、单实例与重启信号 |
+| Desktop/MainWindow.xaml 和 MainWindow.xaml.cs | 工作台、导入、预览、参数、队列执行与 UI 事件 |
+| Desktop/Queue.cs | Entry 和 SQLite 状态存取，默认 %LOCALAPPDATA%\VTool |
+| Tests/Program.cs | 合成测试素材并真实转码、检查流、解码和异常清理，输出 work/ |
+| Run.ps1、Smoke.ps1 | 分别负责正常发布重启、独立桌面冒烟验证 |
+
+PowerShell 从仓库根目录执行，其他机器未安装私有 SDK 时用系统 dotnet 替换 .\.sdk\dotnet.exe。FFmpeg 与 FFprobe 需在 PATH。测试无须用户素材。
+
+```powershell
+git status --short
+.\.sdk\dotnet.exe build VTool.slnx
+.\.sdk\dotnet.exe run --project Tests
+./Smoke.ps1
+./Run.ps1
+Get-Process VTool | Select-Object Id,Path,Responding
+git diff --cached --check
+```
+
+后续开发继续在文件末尾追加，保留以上长期指令。

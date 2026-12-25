@@ -1,0 +1,295 @@
+<Window x:Class="Studio.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:v="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF" Title="VTool   ·   视频工作台" Width="1280" Height="844" MinWidth="1020" MinHeight="660" WindowStartupLocation="CenterScreen" FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="{DynamicResource Ink}" Background="{DynamicResource Bg}" AllowDrop="True" Drop="Dropped">
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="156" />
+      <ColumnDefinition />
+      <ColumnDefinition Width="344" />
+    </Grid.ColumnDefinitions>
+    <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" Padding="12,22">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+          <StackPanel Orientation="Horizontal" Margin="6,0,0,36">
+            <Border Background="#315FDF" CornerRadius="10" Width="36" Height="36">
+              <Path Fill="White" Data="M 9,8 L 15,8 20,18 25,8 30,8 20,29 Z M 8,14 L 8,28 14,24 Z" />
+            </Border>
+            <TextBlock FontSize="23" FontWeight="Bold" Margin="10,0,0,0" Text="VTool" />
+          </StackPanel>
+          <TextBlock Text="工作台" Margin="10,0,0,10" Foreground="{DynamicResource Sub}" FontSize="12" />
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+          <Button Content="切换深色主题" Click="ThemeClick" x:Name="Theme" Margin="0,0,0,12" />
+          <TextBlock Text="VTool    /    0.1.0" HorizontalAlignment="Center" Foreground="{DynamicResource Sub}" FontSize="11" />
+        </StackPanel>
+        <ListBox x:Name="Nav" FontSize="14">
+          <ListBoxItem Margin="0,2">
+            <StackPanel Orientation="Horizontal" Margin="0,4">
+              <TextBlock FontFamily="Segoe MDL2 Assets" Text="" FontSize="17" Margin="0,2,10,0" />
+              <TextBlock Text="视频转码" />
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem Margin="0,2">
+            <StackPanel Orientation="Horizontal" Margin="0,4">
+              <TextBlock FontFamily="Segoe MDL2 Assets" Text="" FontSize="17" Margin="0,2,10,0" />
+              <TextBlock Text="视频切片" />
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem Margin="0,2">
+            <StackPanel Orientation="Horizontal" Margin="0,4">
+              <TextBlock FontFamily="Segoe MDL2 Assets" Text="" FontSize="17" Margin="0,2,10,0" />
+              <TextBlock Text="视频裁剪" />
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem Margin="0,2">
+            <StackPanel Orientation="Horizontal" Margin="0,4">
+              <TextBlock FontFamily="Segoe MDL2 Assets" Text="" FontSize="17" Margin="0,2,10,0" />
+              <TextBlock Text="视频合成" />
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem Margin="0,2">
+            <StackPanel Orientation="Horizontal" Margin="0,4">
+              <TextBlock FontFamily="Segoe MDL2 Assets" Text="" FontSize="17" Margin="0,2,10,0" />
+              <TextBlock Text="任务队列" />
+            </StackPanel>
+          </ListBoxItem>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <Grid Grid.Column="1" Margin="20,18,16,16" x:Name="Work">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="1.6*" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <DockPanel Margin="0,0,0,15">
+        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+          <Button Content="＋ 添加视频" Click="AddFiles" Style="{StaticResource Primary}" />
+          <Button Content="添加目录" Click="AddFolder" Margin="0" />
+        </StackPanel>
+        <TextBlock x:Name="TitleText" FontSize="23" FontWeight="Bold" />
+      </DockPanel>
+      <Border Grid.Row="1" Style="{StaticResource Card}" Padding="0" Margin="0,0,0,13">
+        <DockPanel>
+          <Grid DockPanel.Dock="Bottom" Margin="12,9">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button Content="播放" Click="Play" x:Name="PlayButton" Padding="10,5" />
+            <Slider Grid.Column="1" x:Name="Seek" VerticalAlignment="Center" IsMoveToPointEnabled="True" Margin="5,0,12,0" />
+            <TextBlock x:Name="Clock" Grid.Column="2" FontFamily="Consolas" VerticalAlignment="Center" Text="00:00:00 / 00:00:00" />
+          </Grid>
+          <Border Background="#121B30" CornerRadius="11,11,0,0">
+            <Grid>
+              <StackPanel x:Name="Placeholder" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Border CornerRadius="18" Background="#23375F" Width="72" Height="64">
+                  <Path Fill="#90B3FF" HorizontalAlignment="Center" VerticalAlignment="Center" Data="M 0,0 L 0,32 27,16 Z" />
+                </Border>
+                <TextBlock Text="拖入视频或文件夹" Foreground="White" FontSize="18" HorizontalAlignment="Center" Margin="0,16,0,7" />
+                <TextBlock Text="MP4   ·   MKV   ·   MOV   ·   AVI   ·   WEBM" Foreground="#A1B1CE" FontSize="12" HorizontalAlignment="Center" />
+              </StackPanel>
+              <v:VideoView x:Name="View" Visibility="Collapsed" />
+            </Grid>
+          </Border>
+        </DockPanel>
+      </Border>
+      <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+              <Button Content="↑" Click="Manage" Tag="0" Padding="10,5" />
+              <Button Content="↓" Click="Manage" Tag="1" Padding="10,5" />
+              <Button Content="移除" Click="Manage" Tag="2" Padding="10,5" />
+              <Button Content="清空" Click="Manage" Tag="3" Padding="10,5" />
+            </StackPanel>
+            <TextBlock x:Name="FileCount" Style="{StaticResource Heading}" Text="素材列表   0" />
+          </DockPanel>
+          <ListBox x:Name="Files">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <DockPanel ToolTip="{Binding Path}">
+                  <TextBlock Text="{Binding Detail}" DockPanel.Dock="Right" Foreground="{DynamicResource Sub}" Margin="10,0,0,0" FontSize="12" />
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+      <StackPanel Grid.Row="3">
+        <TextBlock Style="{StaticResource Hint}" Text="输出目录" />
+        <DockPanel>
+          <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="Output" Margin="6,0,0,0" />
+          <TextBox x:Name="Output" Text="" />
+        </DockPanel>
+        <TextBlock x:Name="Status" Text="就绪" Margin="0,9,0,0" Foreground="{DynamicResource Link}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+    </Grid>
+    <Border Grid.Column="2" x:Name="Options" Style="{StaticResource Card}" Padding="15" Margin="0,18,16,16">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+          <UniformGrid Columns="2">
+            <Button Content="加入队列" Click="Enqueue" />
+            <Button Content="开始处理" Click="Enqueue" Tag="go" Style="{StaticResource Primary}" Margin="0" />
+          </UniformGrid>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,0,7,0">
+            <StackPanel x:Name="SliceBox">
+              <TextBlock Style="{StaticResource Heading}" Text="切片设置" />
+              <TextBlock Style="{StaticResource Hint}" Text="切片方式" />
+              <ComboBox x:Name="SliceMode" />
+              <TextBlock x:Name="SliceLabel" Style="{StaticResource Hint}" />
+              <TextBox x:Name="Parameter" Text="6" />
+              <TextBlock Style="{StaticResource Hint}" Text="切片文件名前缀  ·  自动追加五位序号" />
+              <TextBox x:Name="Prefix" Text="part" />
+              <CheckBox x:Name="Encrypt" Content="AES-128 加密视频与音频" IsChecked="false" />
+            </StackPanel>
+            <StackPanel x:Name="TrimBox">
+              <TextBlock Style="{StaticResource Heading}" Text="裁剪范围" />
+              <UniformGrid Columns="2">
+                <StackPanel Margin="0,0,5,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="起点（秒）" />
+                  <TextBox x:Name="Start" Text="0" />
+                  <Button Content="取当前时间" Click="Mark" Tag="start" />
+                </StackPanel>
+                <StackPanel Margin="5,0,0,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="终点（留空到末尾）" />
+                  <TextBox x:Name="End" Text="" />
+                  <Button Content="取当前时间" Click="Mark" />
+                </StackPanel>
+              </UniformGrid>
+              <TextBlock Style="{StaticResource Hint}" Text="画面裁剪  ·  X,Y,宽,高（偶数，留空保留全画面）" />
+              <TextBox x:Name="Crop" Text="" />
+            </StackPanel>
+            <StackPanel x:Name="MixBox">
+              <TextBlock Style="{StaticResource Heading}" Text="合成方式" />
+              <ComboBox x:Name="LayoutMode" />
+              <TextBlock x:Name="LayoutLabel" Style="{StaticResource Hint}" />
+              <StackPanel x:Name="ExtraBox">
+                <DockPanel>
+                  <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="Extra" Margin="6,0,0,0" />
+                  <TextBox x:Name="Extra" Text="" />
+                </DockPanel>
+              </StackPanel>
+              <StackPanel x:Name="TailBox">
+                <TextBlock Style="{StaticResource Hint}" Text="片尾视频（可选）" />
+                <DockPanel>
+                  <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="EndClip" Margin="6,0,0,0" />
+                  <TextBox x:Name="EndClip" Text="" />
+                </DockPanel>
+              </StackPanel>
+              <StackPanel x:Name="PlaceBox">
+                <UniformGrid Columns="2">
+                  <StackPanel Margin="0,0,5,0">
+                    <TextBlock Style="{StaticResource Hint}" Text="位置" />
+                    <ComboBox x:Name="Position" />
+                  </StackPanel>
+                  <StackPanel Margin="5,0,0,0">
+                    <TextBlock Style="{StaticResource Hint}" Text="相对大小 %" />
+                    <TextBox x:Name="Percent" Text="25" />
+                  </StackPanel>
+                </UniformGrid>
+              </StackPanel>
+            </StackPanel>
+            <DockPanel Margin="0,6,0,0">
+              <Button Content="重置" Click="ResetOptions" DockPanel.Dock="Right" Padding="9,4" />
+              <TextBlock Style="{StaticResource Heading}" Text="输出设置" />
+            </DockPanel>
+            <CheckBox x:Name="Fast" Content="无损复制（切点靠近关键帧）" IsChecked="false" />
+            <StackPanel x:Name="EncodeBox">
+              <TextBlock x:Name="HlsNote" Style="{StaticResource Hint}" Text="HLS 固定使用 H.264，按上方切片方式封装。" />
+              <UniformGrid x:Name="FormatRow" Columns="2">
+                <StackPanel Margin="0,0,5,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="封装格式" />
+                  <ComboBox x:Name="Format" />
+                </StackPanel>
+                <StackPanel Margin="5,0,0,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="视频编码" />
+                  <ComboBox x:Name="Codec" />
+                </StackPanel>
+              </UniformGrid>
+              <TextBlock Style="{StaticResource Hint}" Text="处理设备" />
+              <ComboBox x:Name="Device" />
+              <CheckBox x:Name="Fallback" Content="硬件失败时自动切换 CPU" IsChecked="true" />
+              <TextBlock Style="{StaticResource Hint}" Text="输出清晰度  ·  可多选，按高度等比缩放" />
+              <UniformGrid x:Name="Sizes" Columns="3" />
+              <UniformGrid Columns="2">
+                <StackPanel Margin="0,0,5,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="画质预设" />
+                  <ComboBox x:Name="Quality" />
+                </StackPanel>
+                <StackPanel Margin="5,0,0,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="帧率" />
+                  <ComboBox x:Name="Fps" />
+                </StackPanel>
+              </UniformGrid>
+              <TextBlock Style="{StaticResource Hint}" Text="视频码率 kbps  ·  留空使用预设，HLS 自动分档" />
+              <TextBox x:Name="Bitrate" Text="" />
+            </StackPanel>
+            <StackPanel x:Name="CopyBox">
+              <TextBlock Style="{StaticResource Hint}" Text="封装格式" />
+              <ComboBox x:Name="CopyFormat" />
+            </StackPanel>
+            <Border Height="1" Background="{DynamicResource Line}" Margin="0,15" />
+            <TextBlock Style="{StaticResource Heading}" Text="音轨与字幕" />
+            <TextBlock Style="{StaticResource Hint}" Text="音轨  ·  批量时应用于全部素材" />
+            <ComboBox x:Name="AudioRule" />
+            <StackPanel x:Name="AudioTracks" />
+            <StackPanel x:Name="SubBox">
+              <TextBlock Style="{StaticResource Hint}" Text="字幕" />
+              <ComboBox x:Name="SubRule" />
+              <StackPanel x:Name="SubTracks" />
+              <CheckBox x:Name="Burn" Content="将单条字幕烧录到画面" IsChecked="false" />
+              <TextBlock Style="{StaticResource Hint}" Text="外挂字幕（可选）" />
+              <DockPanel>
+                <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="External" Margin="6,0,0,0" />
+                <TextBox x:Name="External" Text="" />
+              </DockPanel>
+            </StackPanel>
+            <TextBlock Style="{StaticResource Hint}" Text="自动保存常用编码设置和输出目录。" />
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+    <Grid x:Name="QueuePage" Grid.Column="1" Grid.ColumnSpan="2" Visibility="Collapsed" Margin="24">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+      <DockPanel Margin="0,0,0,18">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+          <Button Content="开始全部" Click="StartQueue" Style="{StaticResource Primary}" />
+          <Button Content="暂停队列" Click="Pause" x:Name="PauseButton" />
+          <Button Content="取消当前" Click="Cancel" />
+          <Button Content="重试选中" Click="Retry" />
+          <Button Content="移除选中" Click="RemoveTask" />
+          <Button Content="清除已完成" Click="ClearDone" />
+        </StackPanel>
+        <TextBlock Text="任务队列" FontSize="23" FontWeight="Bold" />
+      </DockPanel>
+      <Border Grid.Row="1" Style="{StaticResource Card}">
+        <ListBox x:Name="Tasks" MouseDoubleClick="OpenResult">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <StackPanel>
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding State}" Foreground="{DynamicResource Link}" />
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                </DockPanel>
+                <ProgressBar Height="5" Margin="0,10" Foreground="#3D77EC" Background="{DynamicResource Line}" BorderThickness="0" Maximum="1" Value="{Binding Fraction}" />
+                <TextBlock Text="{Binding Info}" Foreground="{DynamicResource Sub}" TextWrapping="Wrap" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+      <DockPanel Grid.Row="2" Margin="0,14,0,0">
+        <Button Content="打开输出目录" Click="OpenResult" DockPanel.Dock="Right" />
+        <TextBlock x:Name="QueueHint" VerticalAlignment="Center" Text="按顺序处理，暂停将在当前任务结束后生效。" />
+      </DockPanel>
+    </Grid>
+  </Grid>
+</Window>

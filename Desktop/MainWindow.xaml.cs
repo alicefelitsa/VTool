@@ -1,0 +1,443 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using LibVLCSharp.Shared;
+using Microsoft.Win32;
+using Serilog;
+using VideoEngine;
+using Path = System.IO.Path;
+using Player = LibVLCSharp.Shared.MediaPlayer;
+namespace Studio;
+
+public partial class MainWindow : Window
+{
+    record Asset(Source Source)
+    {
+        public string Name => System.IO.Path.GetFileName(Path);
+        public string Path => Source.Path;
+        public string Detail => $"{Source.Video.Width}×{Source.Video.Height}    {Time(Source.Duration)}    {new FileInfo(Path).Length / 1048576d:F1} MB";
+    }
+    readonly ObservableCollection<Asset> assets = [];
+    readonly ObservableCollection<Entry> queue = [];
+    readonly Processor processor = new();
+    readonly Storage store = new();
+    readonly LibVLC vlc;
+    readonly Player player;
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    readonly CancellationTokenSource lifetime = new();
+    CancellationTokenSource? current;
+    bool running, paused, dark, closing, updating;
+    static readonly string[] devices = ["auto", "cpu", "nvenc", "qsv", "amf"];
+    static readonly string[] labels = ["自动选择", "CPU 软件编码", "NVIDIA NVENC", "Intel QSV", "AMD AMF"];
+    static readonly string[] codecs = ["h264", "hevc", "av1"];
+    static readonly string[] formats = ["mp4", "mkv", "mov", "ts"];
+    static readonly string[] titles = ["视频转码", "视频切片", "视频裁剪", "视频合成", "任务队列"];
+    readonly Dictionary<string, string[]> support = [];
+    string[] available = ["auto", "cpu"];
+    Mode mode;
+    const string Videos = "视频文件|*.mp4;*.mkv;*.mov;*.ts;*.m2ts;*.avi;*.webm;*.flv;*.m4v;*.mpg;*.mpeg;*.wmv;*.3gp;*.m3u8|所有文件|*.*";
+    static string Time(double sec) => TimeSpan.FromSeconds(Math.Max(0, sec)).ToString(@"hh\:mm\:ss");
+    static void ShowIt(UIElement e, bool visible) => e.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    static void Init(ComboBox box, params string[] items) { box.ItemsSource = items; box.SelectedIndex = 0; }
+    partial void HookSmoke();
+    public MainWindow()
+    {
+        InitializeComponent();
+        Log.Logger = new LoggerConfiguration().WriteTo.File(Path.Combine(Storage.Home, "vtool-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 7).CreateLogger();
+        Core.Initialize();
+        vlc = new LibVLC("--no-video-title-show", "--no-metadata-network-access");
+        player = new Player(vlc);
+        View.MediaPlayer = player;
+        Files.ItemsSource = assets;
+        foreach (var entry in store.Load<Entry[]>("queue") ?? [])
+        {
+            if (entry.State == "处理中") { entry.State = "等待中"; entry.Fraction = 0; entry.Info = "上次任务未完成，开始后重新处理"; }
+            queue.Add(entry);
+        }
+        Tasks.ItemsSource = queue;
+        Init(Format, "MP4", "MKV", "MOV", "TS");
+        Init(CopyFormat, "MP4", "MKV", "MOV", "TS");
+        Init(Codec, "H.264", "H.265", "AV1");
+        Init(Fps, "跟随源视频", "24", "25", "30", "50", "60");
+        Init(Quality, "高画质 · 18", "标准 · 22", "高压缩 · 28", "小体积 · 32");
+        Quality.SelectedIndex = 1;
+        Init(SliceMode, "固定时长", "平均分段", "指定切点", "目标大小（近似）", "按章节", "HLS · MPEG-TS", "HLS · fMP4");
+        Init(LayoutMode, "视频拼接", "批量添加片头片尾", "画中画", "图片水印", "左右拼接", "上下拼接", "四宫格", "替换 / 添加音频", "文字水印");
+        Init(Position, "左上", "右上", "左下", "右下");
+        Position.SelectedIndex = 3;
+        Init(AudioRule, "第一条音轨", "全部音轨", "无音轨", "中文音轨", "英文音轨", "按流编号勾选");
+        Init(SubRule, "不保留内嵌字幕", "全部字幕", "第一条字幕", "中文字幕", "英文字幕", "按流编号勾选");
+        foreach (int n in new[] { 0, 2160, 1440, 1080, 720, 480, 360, 240, 4320 })
+            Sizes.Children.Add(new CheckBox { Tag = n, Content = n == 0 ? "原始" : n + "p", IsChecked = n == 0 });
+        Output.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "VTool");
+        Restore();
+        ApplyTheme();
+        Nav.SelectedIndex = 0;
+        foreach (var selector in new System.Windows.Controls.Primitives.Selector[] { Nav, SliceMode, LayoutMode, AudioRule, SubRule })
+            selector.SelectionChanged += (_, _) => RefreshOptions();
+        LayoutMode.SelectionChanged += (_, _) => Extra.Clear();
+        Codec.SelectionChanged += async (_, _) => await Detect();
+        Fast.Click += (_, _) => RefreshOptions();
+        Files.SelectionChanged += (_, _) => SelectFile();
+        assets.CollectionChanged += (_, _) => FileCount.Text = "素材列表   " + assets.Count;
+        timer.Tick += (_, _) =>
+        {
+            if (!Seek.IsMouseCaptureWithin && player.Time >= 0)
+            {
+                updating = true; Seek.Value = player.Time / 1000d; updating = false;
+            }
+            PlayButton.Content = player.IsPlaying ? "暂停" : "播放";
+            Clock.Text = Time(Seek.Value) + " / " + Time(Seek.Maximum);
+        };
+        Seek.ValueChanged += (_, _) => { if (!updating && player.IsSeekable) player.Time = (long)(Seek.Value * 1000); };
+        RefreshOptions();
+        Loaded += async (_, _) =>
+        {
+            await Detect();
+            var args = Environment.GetCommandLineArgs().Skip(1).Where(File.Exists).ToArray();
+            if (lifetime.IsCancellationRequested) return;
+            if (args.Length == 0) args = (store.Load<string[]>("reopen") ?? []).Where(File.Exists).ToArray();
+            store.Save("reopen", Array.Empty<string>());
+            if (args.Length > 0) await Import(args);
+        };
+        var signals = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        bool restartPending = false;
+        signals.Tick += (_, _) =>
+        {
+            var app = (App)Application.Current;
+            if (app.ActivateRequested())
+            {
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+            }
+            if (app.RestartRequested())
+            {
+                restartPending = true;
+                Status.Text = QueueHint.Text = "新版本已准备好，队列处理完毕后自动重启";
+            }
+            if (restartPending && !running)
+            {
+                store.Save("reopen", assets.Select(a => a.Path).ToArray());
+                Close();
+            }
+        };
+        signals.Start();
+        HookSmoke();
+        Closing += (_, e) =>
+        {
+            if (running)
+            {
+                e.Cancel = true;
+                if (!closing && MessageBox.Show("停止当前任务并退出？未完成的任务可在下次启动后重新处理。", "VTool", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                {
+                    closing = true; paused = true; current?.Cancel();
+                }
+                return;
+            }
+            signals.Stop(); lifetime.Cancel(); timer.Stop(); SaveSettings(); SaveQueue(); store.Dispose();
+            View.MediaPlayer = null; player.Stop(); player.Dispose(); vlc.Dispose(); Log.CloseAndFlush();
+        };
+    }
+    void SaveSettings()
+    {
+        store.Save("prefs", new Job { Files = [], Output = Output.Text, Format = formats[Format.SelectedIndex], Codec = codecs[Codec.SelectedIndex], Quality = Quality.SelectedIndex, Fps = Fps.SelectedIndex, Heights = SelectedHeights(), Audio = AudioRule.SelectedIndex.ToString(), Subs = SubRule.SelectedIndex.ToString(), Bitrate = int.TryParse(Bitrate.Text, out int b) ? b : 0, Fallback = Fallback.IsChecked == true });
+        store.Save("dark", dark);
+        store.Save("device", available[Math.Max(0, Device.SelectedIndex)]);
+    }
+    int[] SelectedHeights() => Sizes.Children.Cast<CheckBox>().Where(c => c.IsChecked == true).Select(c => (int)c.Tag).ToArray();
+    void Restore()
+    {
+        dark = store.Load<bool>("dark");
+        if (store.Load<Job>("prefs") is not Job p) return;
+        Output.Text = p.Output; Codec.SelectedIndex = Array.IndexOf(codecs, p.Codec); Format.SelectedIndex = Array.IndexOf(formats, p.Format);
+        Quality.SelectedIndex = p.Quality; Fps.SelectedIndex = p.Fps;
+        AudioRule.SelectedIndex = p.Audio == "5" ? 0 : int.Parse(p.Audio);
+        SubRule.SelectedIndex = p.Subs == "5" ? 0 : int.Parse(p.Subs);
+        Bitrate.Text = p.Bitrate == 0 ? "" : p.Bitrate.ToString(); Fallback.IsChecked = p.Fallback;
+        foreach (CheckBox c in Sizes.Children) c.IsChecked = p.Heights.Contains((int)c.Tag);
+    }
+    async Task Detect()
+    {
+        string codec = codecs[Codec.SelectedIndex];
+        string previous = Device.SelectedIndex < 0 ? store.Load<string>("device") ?? "auto" : available[Device.SelectedIndex];
+        available = ["auto", "cpu"]; Init(Device, labels[..2]);
+        if (!support.TryGetValue(codec, out var options))
+        {
+            Device.IsEnabled = false;
+            var checks = await Task.WhenAll(devices[2..].Select(d => Processor.Supports(codec, d)));
+            options = devices.Where((d, i) => i < 2 || checks[i - 2]).ToArray();
+            support[codec] = options;
+        }
+        if (lifetime.IsCancellationRequested || codec != codecs[Codec.SelectedIndex]) return;
+        available = options;
+        Init(Device, available.Select(d => labels[Array.IndexOf(devices, d)]).ToArray());
+        Device.SelectedIndex = Math.Max(0, Array.IndexOf(available, previous));
+        Device.IsEnabled = true;
+        Status.Text = "可用设备  ·  " + string.Join("   /   ", available.Skip(1).Select(d => labels[Array.IndexOf(devices, d)]));
+    }
+    void RefreshOptions()
+    {
+        int n = Nav.SelectedIndex;
+        ShowIt(QueuePage, n == 4); ShowIt(Work, n != 4); ShowIt(Options, n != 4);
+        if (n == 4) { if (player.IsPlaying) player.Pause(); return; }
+        mode = (Mode)n; TitleText.Text = titles[n];
+        ShowIt(SliceBox, n == 1); ShowIt(TrimBox, n == 2); ShowIt(MixBox, n == 3);
+        bool hls = n == 1 && SliceMode.SelectedIndex >= 5;
+        if (hls || n == 3) Fast.IsChecked = false;
+        if (hls) { Codec.SelectedIndex = 0; }
+        ShowIt(FormatRow, !hls); ShowIt(HlsNote, hls);
+        Quality.IsEnabled = !hls;
+        ShowIt(Fast, !hls && n != 3);
+        ShowIt(EncodeBox, Fast.IsChecked != true);
+        ShowIt(CopyBox, Fast.IsChecked == true);
+        ShowIt(AudioTracks, AudioRule.SelectedIndex == 5); ShowIt(SubTracks, SubRule.SelectedIndex == 5);
+        ShowIt(SubBox, n != 3);
+        SliceLabel.Text = new[] { "每段秒数", "分段数量", "切点秒数，用逗号分隔，如 10,30", "每段 MB（根据源文件大小估算）", "根据源视频章节分段", "目标秒数 · 多选清晰度生成自适应播放列表", "目标秒数 · 多选清晰度生成自适应播放列表" }[SliceMode.SelectedIndex];
+        ShowIt(Parameter, SliceMode.SelectedIndex != 4); ShowIt(Encrypt, SliceMode.SelectedIndex == 5);
+        int l = LayoutMode.SelectedIndex;
+        LayoutLabel.Text = new[] { "按素材列表顺序拼接，使用 ↑ ↓ 调整顺序", "片头视频（片头或片尾至少填一项）", "叠加视频", "选择透明 PNG 或其他图片", "按列表顺序放入两个视频", "按列表顺序放入两个视频", "按列表顺序放入四个视频", "外部音轨，替换每个素材的原声", "水印文字" }[l];
+        ShowIt(ExtraBox, l is 1 or 2 or 3 or 7 or 8); ShowIt(TailBox, l == 1); ShowIt(PlaceBox, l is 2 or 3 or 8);
+        ShowIt((UIElement)((DockPanel)Extra.Parent).Children[0], l != 8);
+    }
+    void ResetOptions(object s, RoutedEventArgs e)
+    {
+        AudioRule.SelectedIndex = SubRule.SelectedIndex = Format.SelectedIndex = CopyFormat.SelectedIndex = Fps.SelectedIndex = Codec.SelectedIndex = 0;
+        Device.SelectedIndex = 0; Quality.SelectedIndex = 1; Fast.IsChecked = Burn.IsChecked = Encrypt.IsChecked = false; Fallback.IsChecked = true;
+        Bitrate.Clear(); Start.Text = "0"; End.Clear(); Crop.Clear(); External.Clear(); Extra.Clear(); EndClip.Clear(); Prefix.Text = "part"; Parameter.Text = "6"; Percent.Text = "25";
+        foreach (CheckBox c in Sizes.Children) c.IsChecked = (int)c.Tag == 0;
+        RefreshOptions();
+    }
+    void ThemeClick(object sender, RoutedEventArgs e) { dark = !dark; ApplyTheme(); }
+    void ApplyTheme()
+    {
+        var keys = new[] { "Bg", "Panel", "Ink", "Sub", "Line", "Soft", "Link", "Tint" };
+        string[] colors = dark ? ["#101522", "#1A2233", "#F2F5FC", "#A6B4CC", "#323F55", "#27344B", "#91B6FF", "#263E6E"] : ["#F3F5F9", "#FFFFFF", "#1A243A", "#58677D", "#DFE4EE", "#EDF1F8", "#315FDF", "#E9EFFF"];
+        for (int i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
+        Theme.Content = dark ? "切换浅色主题" : "切换深色主题";
+    }
+
+    async void AddFiles(object s, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = Videos, Multiselect = true };
+        if (dialog.ShowDialog() == true) await Import(dialog.FileNames);
+    }
+    async void AddFolder(object s, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog();
+        if (dialog.ShowDialog() == true) await Import([dialog.FolderName]);
+    }
+    async void Dropped(object s, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) await Import(paths);
+    }
+    async Task Import(string[] paths)
+    {
+        if (Nav.SelectedIndex == 4) Nav.SelectedIndex = 0;
+        int failed = 0;
+        try
+        {
+            var ext = Videos.Split('|')[1].Replace("*", "").Split(';');
+            var all = await Task.Run(() => paths.SelectMany(p => Directory.Exists(p) ? Directory.EnumerateFiles(p, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint }).Where(f => ext.Contains(Path.GetExtension(f).ToLowerInvariant())).Order() : new[] { p }.AsEnumerable()).ToArray());
+            foreach (var file in all)
+            {
+                if (lifetime.IsCancellationRequested) return;
+                Status.Text = "分析中   " + Path.GetFileName(file);
+                try
+                {
+                    var src = await processor.Inspect(file, lifetime.Token);
+                    if (lifetime.IsCancellationRequested) return;
+                    if (!src.Tracks.Any(t => t.Type == "video") || src.Duration <= 0) throw new InvalidDataException("没有可用视频或时长");
+                    assets.Add(new(src)); if (Files.SelectedIndex < 0) Files.SelectedIndex = 0;
+                }
+                catch (Exception ex) { failed++; Log.Warning(ex, "分析失败 {File}", file); }
+            }
+            Status.Text = $"已导入 {all.Length - failed} 项" + (failed == 0 ? "" : $"，{failed} 项无法识别，详见本地日志");
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+    void SelectFile()
+    {
+        timer.Stop(); player.Stop(); ShowIt(View, false); ShowIt(Placeholder, true); Seek.Value = 0; Clock.Text = "00:00:00 / 00:00:00"; PlayButton.Content = "播放";
+        AudioTracks.Children.Clear(); SubTracks.Children.Clear();
+        if (Files.SelectedItem is not Asset a) return;
+        Seek.Maximum = a.Source.Duration;
+        foreach (var t in a.Source.Audio.Concat(a.Source.Subs))
+        {
+            var box = new CheckBox { Content = t.ToString(), Tag = t.Index, ToolTip = t.ToString() };
+            (t.Type == "audio" ? AudioTracks : SubTracks).Children.Add(box);
+        }
+        ShowIt(Placeholder, false); ShowIt(View, true);
+        using var media = new Media(vlc, new Uri(a.Path));
+        media.AddOption(":start-paused");
+        player.Play(media); timer.Start();
+    }
+    void Play(object s, RoutedEventArgs e)
+    {
+        if (Files.SelectedIndex < 0) return;
+        if (player.IsPlaying) player.Pause();
+        else { if (player.State == VLCState.Ended) player.Stop(); player.Play(); }
+    }
+    void Mark(object s, RoutedEventArgs e) => (((Button)s).Tag != null ? Start : End).Text = Seek.Value.ToString("0.###");
+    void Manage(object s, RoutedEventArgs e)
+    {
+        int i = Files.SelectedIndex;
+        switch (((Button)s).Tag)
+        {
+            case "0" when i > 0: assets.Move(i, i - 1); break;
+            case "1" when i >= 0 && i < assets.Count - 1: assets.Move(i, i + 1); break;
+            case "2" when i >= 0: assets.RemoveAt(i); if (assets.Count > 0) Files.SelectedIndex = Math.Min(i, assets.Count - 1); break;
+            case "3": assets.Clear(); break;
+        }
+    }
+    void Browse(object s, RoutedEventArgs e)
+    {
+        var box = (TextBox)FindName((string)((Button)s).Tag);
+        if (box == Output)
+        {
+            var d = new OpenFolderDialog(); if (d.ShowDialog() == true) Output.Text = d.FolderName;
+        }
+        else
+        {
+            var d = new OpenFileDialog { Filter = box == External ? "字幕|*.srt;*.ass;*.ssa;*.vtt|所有文件|*.*" : "所有文件|*.*" };
+            if (d.ShowDialog() == true) box.Text = d.FileName;
+        }
+    }
+    string Rule(bool audio)
+    {
+        var selector = audio ? AudioRule : SubRule;
+        if (selector.SelectedIndex < 5) return new[] { audio ? "first" : "", "all", audio ? "" : "first", "@chi|zho|zh|中文|简体|繁体|国语|普通话", "@eng|en|英文|英语" }[selector.SelectedIndex];
+        var tracks = audio ? AudioTracks : SubTracks;
+        string ids = string.Join(",", tracks.Children.Cast<CheckBox>().Where(c => c.IsChecked == true).Select(c => c.Tag));
+        if (ids == "") throw new ArgumentException("按流编号模式请勾选轨道，或更换选择规则。");
+        return ids;
+    }
+    void Enqueue(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
+            if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
+            bool compose = mode == Mode.Compose, fast = Fast.IsChecked == true;
+            int layout = LayoutMode.SelectedIndex;
+            bool group = compose && layout is 0 or 4 or 5 or 6;
+            if (group && (assets.Count < 2 || layout != 0 && assets.Count != (layout == 6 ? 4 : 2))) throw new ArgumentException(LayoutLabel.Text);
+            int rate = fast || Bitrate.Text == "" ? 0 : int.Parse(Bitrate.Text);
+            int percent = compose && (layout is 2 or 3 or 8) ? int.Parse(Percent.Text) : 25;
+            if (rate < 0 || rate > 1000000 || percent is < 1 or > 100) throw new ArgumentException("请检查码率或相对大小（1–100）。");
+            var job = new Job
+            {
+                Files = assets.Select(a => a.Path).ToArray(),
+                Output = Output.Text,
+                Mode = mode,
+                Layout = (Layout)layout,
+                Slice = (Slice)SliceMode.SelectedIndex,
+                Parameter = Parameter.Text,
+                Prefix = Prefix.Text.Trim(),
+                Extra = Extra.Text,
+                EndClip = EndClip.Text,
+                Position = Position.SelectedIndex,
+                Percent = percent,
+                Codec = codecs[Codec.SelectedIndex],
+                Device = available[Device.SelectedIndex],
+                Format = formats[(fast ? CopyFormat : Format).SelectedIndex],
+                Fps = Fps.SelectedIndex == 0 ? 0 : int.Parse((string)Fps.SelectedItem),
+                Quality = new[] { 18, 22, 28, 32 }[Quality.SelectedIndex],
+                Heights = fast ? [0] : SelectedHeights(),
+                Bitrate = rate,
+                Fast = fast,
+                Fallback = Fallback.IsChecked == true,
+                Encrypt = mode == Mode.Split && SliceMode.SelectedIndex == 5 && Encrypt.IsChecked == true,
+                Start = mode == Mode.Trim && Start.Text != "" ? double.Parse(Start.Text) : 0,
+                End = mode == Mode.Trim && End.Text != "" ? double.Parse(End.Text) : 0,
+                Crop = Crop.Text,
+                Audio = compose && layout == 7 ? "" : Rule(true),
+                Subs = compose ? "" : Rule(false),
+                Burn = !compose && Burn.IsChecked == true,
+                External = compose ? "" : External.Text
+            };
+            if (job.Heights.Length == 0) throw new ArgumentException("至少选择一种输出清晰度。");
+            if (group) queue.Add(new(job));
+            else foreach (var file in job.Files) queue.Add(new(job with { Files = [file] }));
+            SaveQueue(); SaveSettings();
+            Status.Text = $"已加入队列   ·   {queue.Count(q => q.State == "等待中")} 项等待处理";
+            if (((Button)sender).Tag != null) { Nav.SelectedIndex = 4; StartQueue(sender, e); }
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+    void SaveQueue() => store.Save("queue", queue);
+    async void StartQueue(object s, RoutedEventArgs e)
+    {
+        paused = false; PauseButton.Content = "暂停队列";
+        if (running) return;
+        running = true;
+        try
+        {
+            while (!paused && queue.FirstOrDefault(x => x.State == "等待中") is Entry entry)
+            {
+                entry.State = "处理中"; entry.Info = "正在准备"; entry.Refresh(); SaveQueue();
+                Tasks.SelectedItem = entry; Tasks.ScrollIntoView(entry);
+                using var token = new CancellationTokenSource(); current = token;
+                var watch = Stopwatch.StartNew();
+                try
+                {
+                    entry.Result = await processor.Run(entry.Job, new Progress<Update>(u =>
+                    {
+                        if (entry.State != "处理中") return;
+                        entry.Fraction = u.Fraction;
+                        entry.Info = $"{u.Fraction:P1}    {u.Status}    已用 {Time(watch.Elapsed.TotalSeconds)}";
+                        entry.Refresh();
+                    }), token.Token);
+                    entry.State = "已完成"; entry.Fraction = 1; entry.Info = entry.Result;
+                }
+                catch (OperationCanceledException) { entry.State = closing ? "等待中" : "已取消"; entry.Info = "重新处理将从头开始"; entry.Fraction = 0; }
+                catch (Exception ex) { entry.State = "失败"; entry.Info = ex.Message; Log.Error(ex, "任务失败 {Name}", entry.Name); }
+                finally { current = null; entry.Refresh(); SaveQueue(); }
+            }
+        }
+        catch (Exception ex) { Error(ex); }
+        finally
+        {
+            running = false;
+            QueueHint.Text = $"完成 {queue.Count(x => x.State == "已完成")} 项   ·   失败 {queue.Count(x => x.State == "失败")} 项   ·   双击任务打开目录";
+            if (closing) Close();
+        }
+    }
+    void Pause(object s, RoutedEventArgs e)
+    {
+        if (paused) { StartQueue(s, e); return; }
+        paused = true; PauseButton.Content = "继续队列"; QueueHint.Text = "当前任务结束后暂停";
+    }
+    void Cancel(object s, RoutedEventArgs e) => current?.Cancel();
+    void Retry(object s, RoutedEventArgs e)
+    {
+        if (Tasks.SelectedItem is Entry entry && entry.State != "处理中")
+        {
+            entry.State = "等待中"; entry.Fraction = 0; entry.Result = ""; entry.Info = entry.Job.Output; entry.Refresh(); SaveQueue(); StartQueue(s, e);
+        }
+    }
+    void ClearDone(object s, RoutedEventArgs e)
+    {
+        foreach (var entry in queue.Where(x => x.State == "已完成").ToArray()) queue.Remove(entry); SaveQueue();
+    }
+    void RemoveTask(object s, RoutedEventArgs e)
+    {
+        if (Tasks.SelectedItem is Entry entry && entry.State != "处理中") { queue.Remove(entry); SaveQueue(); }
+    }
+    void OpenResult(object s, RoutedEventArgs e)
+    {
+        try
+        {
+            if (Tasks.SelectedItem is Entry entry)
+            {
+                string dir = entry.Result == "" ? entry.Job.Output : entry.Result;
+                if (Directory.Exists(dir)) Process.Start(new ProcessStartInfo(dir) { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex) { Error(ex); }
+    }
+    void Error(Exception ex) { Log.Error(ex, "操作失败"); MessageBox.Show(this, ex.Message, "VTool", MessageBoxButton.OK, MessageBoxImage.Warning); }
+}

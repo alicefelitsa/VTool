@@ -1,0 +1,238 @@
+using System.Text;
+using System.Security.Cryptography;
+namespace VideoEngine;
+
+public partial class Processor
+{
+    static double Seconds(string value)
+    {
+        var v = value.Contains(':') ? TimeSpan.Parse(value, Inv).TotalSeconds : Parse(value);
+        Check(double.IsFinite(v) && v > 0, "时间或数量必须大于零");
+        return v;
+    }
+    static double[] Points(Source src, Job job)
+    {
+        double[] values;
+        if (job.Slice == Slice.Chapter) values = src.Chapters;
+        else if (job.Slice == Slice.Times) values = job.Parameter.Replace('，', ',').Split(',').Select(Seconds).ToArray();
+        else
+        {
+            double count = job.Slice == Slice.Count ? int.Parse(job.Parameter) : Math.Ceiling(new FileInfo(src.Path).Length / (Seconds(job.Parameter) * 1048576));
+            Check(count >= 2 && count <= 10000, "分段数需在 2 到 10000 之间");
+            values = Enumerable.Range(1, (int)count - 1).Select(i => src.Duration * i / count).ToArray();
+        }
+        Check(values.Length > 0 && values.SequenceEqual(values.Distinct().Order()) && values.Last() < src.Duration, "没有有效切点，切点必须递增且小于总时长");
+        return values;
+    }
+
+    async Task Render(Job j, Source src, string dev, string dir, IProgress<Update>? progress, CancellationToken ct)
+    {
+        bool split = j.Mode == Mode.Split, trim = j.Mode == Mode.Trim, compose = j.Mode == Mode.Compose;
+        bool hls = split && j.Slice is Slice.HlsTs or Slice.HlsMp4;
+        bool join = compose && j.Layout is Layout.Join or Layout.Intro;
+        bool mix = compose && j.Layout is Layout.Horizontal or Layout.Vertical or Layout.Grid;
+        bool overlay = compose && j.Layout is Layout.Pip or Layout.Watermark;
+        bool audioOnly = compose && j.Layout == Layout.Audio;
+        bool text = compose && j.Layout == Layout.Text;
+        bool mp4 = j.Slice == Slice.HlsMp4;
+        Check(!split || j.Prefix.Length is > 0 and <= 64 && j.Prefix.All(c => char.IsLetterOrDigit(c) || c is '-' or '_'), "切片前缀仅可使用字母、数字、中文、短横线和下划线，最多 64 字");
+        string pattern = j.Prefix + "_%05d.";
+        Check(!j.Fast || j.External == "" || j.Start == 0, "带外挂字幕从中间裁剪时请关闭无损复制");
+        Check(hls || j.Format != "ts" || j.Burn || j.Subs == "" && j.External == "", "TS 直出请烧录字幕，保留可选字幕请改用 MKV");
+        Check(!hls || !j.Encrypt || j.Burn || j.Subs == "" && j.External == "", "加密 HLS 请烧录字幕或关闭字幕，避免生成明文字幕。");
+        Check(!hls || j.Codec == "h264", "HLS 请使用 H.264");
+        Check(!j.Fast || (!compose && !hls && !j.Burn && (!trim || j.Crop == "")), "此操作需要重新编码，请关闭无损复制");
+        var audio = SelectTracks(src.Audio, j.Audio);
+        var subs = SelectTracks(src.Subs, j.Subs);
+        Check(!compose || subs.Length == 0 && j.External == "", "合成请先关闭字幕，完成后可重新封装");
+        Check(!join || audio.Length <= 1, "拼接仅支持一条主音轨");
+        Check(!j.Burn || subs.Length + (j.External != "" ? 1 : 0) == 1, "烧录需要且只能选择一条字幕");
+        Check(j.Burn || !split || hls || subs.Length == 0 && j.External == "", "普通分段请使用烧录字幕或关闭字幕");
+        Check(!j.Burn || subs.All(t => t.Codec is not ("hdmv_pgs_subtitle" or "dvd_subtitle")), "图形字幕请封装到 MKV");
+        double start = trim ? j.Start : 0, end = trim && j.End > 0 ? j.End : src.Duration;
+        Check(start >= 0 && end > start && end <= src.Duration + .1, "请检查起止时间及视频时长");
+        double length = end - start;
+        var sources = new List<Source> { src };
+        if (join || mix)
+        {
+            var paths = j.Layout == Layout.Intro ? new[] { j.Extra, src.Path, j.EndClip }.Where(x => x != "").ToArray() : j.Files;
+            Check(paths.Length >= 2 && (!mix || paths.Length == (j.Layout == Layout.Grid ? 4 : 2)), "请按合成模式添加正确数量的视频");
+            sources.Clear();
+            foreach (var file in paths) sources.Add(file == src.Path ? src : await Inspect(file, ct));
+            length = join ? sources.Sum(s => s.Duration) : sources.Min(s => s.Duration);
+        }
+        if (overlay || audioOnly) Check(File.Exists(j.Extra), "请选择叠加素材或音频");
+        if (text)
+        {
+            Check(!string.IsNullOrWhiteSpace(j.Extra), "请输入水印文字");
+            await File.WriteAllTextAsync(Path.Combine(dir, "label.txt"), j.Extra, ct);
+        }
+        string Esc(string path) => path.Replace('\\', '/').Replace(":", "\\:").Replace("'", "'\\\\\\''");
+        string burn = j.External != "" ? j.External : src.Path;
+        string subtitleFilter = $"subtitles=filename='{Esc(burn)}'" + (j.External != "" ? "" : ":si=" + Array.IndexOf(src.Subs.ToArray(), subs.FirstOrDefault()));
+        var heights = j.Fast ? [0] : j.Heights.Distinct().ToArray();
+        double period = split && (hls || j.Slice == Slice.Duration) ? Seconds(j.Parameter) : 0;
+        string points = split && period == 0 ? string.Join(",", Points(src, j).Select(Num)) : "";
+        var master = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:" + (mp4 ? 7 : 3) + "\n");
+        string groups = "";
+        List<string> Base() => ["-nostdin", "-hide_banner", "-v", "error", "-progress", "pipe:1", "-nostats", "-n"];
+        void AddHls(List<string> a)
+        {
+            a.AddRange(["-f", "hls", "-hls_time", Num(period), "-hls_playlist_type", "vod", "-hls_flags", "independent_segments"]);
+            if (mp4) a.AddRange(["-hls_segment_type", "fmp4"]);
+            if (j.Encrypt) a.AddRange(["-hls_key_info_file", "../keyinfo"]);
+            a.AddRange(["-hls_segment_filename", pattern + (mp4 ? "m4s" : "ts"), "index.m3u8"]);
+        }
+        if (hls)
+        {
+            if (j.Encrypt)
+            {
+                Check(!mp4, "AES-128 请使用 TS 切片");
+                await File.WriteAllBytesAsync(Path.Combine(dir, "key.bin"), RandomNumberGenerator.GetBytes(16), ct);
+                await File.WriteAllTextAsync(Path.Combine(dir, "keyinfo"), "../key.bin\n../key.bin\n", ct);
+            }
+            async Task Rendition(string type, int id, string language, string path, int index)
+            {
+                bool sound = type == "AUDIO";
+                string folder = type.ToLowerInvariant() + id;
+                string subdir = Directory.CreateDirectory(Path.Combine(dir, folder)).FullName;
+                var a = Base();
+                a.AddRange(["-i", path, "-map", "0:" + index]);
+                if (sound) { a.AddRange(["-c:a", "aac", "-b:a", "160k"]); AddHls(a); }
+                else a.AddRange(["-c:s", "webvtt", "captions.vtt"]);
+                progress?.Report(new(0, "生成 " + folder));
+                await Execute("ffmpeg", a, ct, subdir);
+                if (!sound) await File.WriteAllTextAsync(Path.Combine(subdir, "index.m3u8"), $"#EXTM3U\n#EXT-X-TARGETDURATION:{Math.Ceiling(length)}\n#EXTINF:{Num(length)},\ncaptions.vtt\n#EXT-X-ENDLIST\n", ct);
+                string lang = new(language.Where(char.IsAsciiLetterOrDigit).ToArray());
+                master.AppendLine($"#EXT-X-MEDIA:TYPE={type},GROUP-ID=\"{type}\",NAME=\"{lang}-{id}\",LANGUAGE=\"{lang}\",DEFAULT={(id == 0 && sound ? "YES" : "NO")},AUTOSELECT=YES,URI=\"{folder}/index.m3u8\"");
+                if (id == 0) groups += $",{type}=\"{type}\"";
+            }
+            for (int k = 0; k < audio.Length; k++) await Rendition("AUDIO", k, audio[k].Language, src.Path, audio[k].Index);
+            if (!j.Burn)
+            {
+                for (int k = 0; k < subs.Length; k++) await Rendition("SUBTITLES", k, subs[k].Language, src.Path, subs[k].Index);
+                if (j.External != "") await Rendition("SUBTITLES", subs.Length, "und", j.External, 0);
+            }
+        }
+        for (int i = 0; i < heights.Length; i++)
+        {
+            int height = heights[i], w = src.Video.Width / 2 * 2, h = src.Video.Height / 2 * 2;
+            string variant = height == 0 ? "original" : height + "p";
+            string wd = hls || split && heights.Length > 1 ? Directory.CreateDirectory(Path.Combine(dir, variant)).FullName : dir;
+            var args = Base();
+            if (j.Fast && start > 0) args.AddRange(["-ss", Num(start)]);
+            foreach (var s in sources) args.AddRange(["-i", s.Path]);
+            if (overlay || audioOnly) args.AddRange(["-i", j.Extra]);
+            if (j.External != "" && !j.Burn && !hls) args.AddRange(["-i", j.External]);
+            if (!j.Fast && start > 0) args.AddRange(["-ss", Num(start)]);
+            if (trim || mix || audioOnly || overlay) args.AddRange(["-t", Num(length)]);
+            string video = "0:" + src.Video.Index;
+            var filters = new List<string>();
+            var maps = new List<string>();
+            if (join || mix)
+            {
+                var graph = new StringBuilder();
+                string pins = "";
+                for (int k = 0; k < sources.Count; k++)
+                {
+                    var s = sources[k];
+                    graph.Append($"[{k}:{s.Video.Index}]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={(j.Fps > 0 ? j.Fps : 30)},format=yuv420p,setpts=PTS-STARTPTS[v{k}];");
+                    pins += $"[v{k}]";
+                    if (join && audio.Length > 0)
+                    {
+                        var track = s.Path == src.Path ? audio[0] : s.Audio.FirstOrDefault();
+                        graph.Append(track == null ? $"anullsrc=r=48000:cl=stereo,atrim=duration={Num(s.Duration)}" : $"[{k}:{track.Index}]aresample=48000,aformat=channel_layouts=stereo");
+                        graph.Append($",asetpts=PTS-STARTPTS[a{k}];");
+                        pins += $"[a{k}]";
+                    }
+                }
+                string op = join ? $"concat=n={sources.Count}:v=1:a={audio.Length}" : j.Layout switch { Layout.Grid => "xstack=inputs=4:layout=0_0|w0_0|0_h0|w0_h0", Layout.Vertical => "vstack", _ => "hstack" };
+                filters.Add(graph + pins + op + "[assembled]" + (join && audio.Length > 0 ? "[sound]" : ""));
+                video = "[assembled]";
+                if (join && audio.Length > 0) maps.Add("[sound]");
+            }
+            string x = j.Position % 2 == 0 ? "12" : "W-w-12", y = j.Position < 2 ? "12" : "H-h-12";
+            if (overlay)
+            {
+                filters.Add($"[1:v:0]scale={Math.Max(2, w * j.Percent / 200 * 2)}:-2[logo];[{video}][logo]overlay={x}:{y}:eof_action={(j.Layout == Layout.Pip ? "pass" : "repeat")}[combined]");
+                video = "[combined]";
+            }
+            var vf = new List<string>();
+            if (text) vf.Add($"drawtext=fontfile='C\\:/Windows/Fonts/msyh.ttc':textfile=label.txt:expansion=none:fontcolor=white:borderw=2:fontsize={Math.Max(12, h * j.Percent / 500)}:x={x.Replace("W-w", "w-text_w")}:y={y.Replace("H-h", "h-text_h")}");
+            if (j.Burn) vf.Add(subtitleFilter);
+            if (trim && j.Crop != "")
+            {
+                var crop = j.Crop.Replace('，', ',').Split(',').Select(int.Parse).ToArray();
+                Check(crop.Length == 4 && crop.All(c => c >= 0 && c % 2 == 0) && crop[2] > 0 && crop[3] > 0 && crop[0] + crop[2] <= w && crop[1] + crop[3] <= h, "裁剪范围无效，请填写偶数 X,Y,宽,高");
+                vf.Add($"crop={crop[2]}:{crop[3]}:{crop[0]}:{crop[1]}");
+            }
+            if (!j.Fast)
+            {
+                vf.Add(height > 0 ? $"scale=-2:{height}" : "scale=trunc(iw/2)*2:trunc(ih/2)*2");
+                vf.Add("format=yuv420p");
+                filters.Add((video.StartsWith('[') ? video : "[" + video + "]") + string.Join(',', vf) + "[out]");
+                video = "[out]";
+                args.AddRange(["-filter_complex", string.Join(';', filters)]);
+            }
+            args.AddRange(["-map", video]);
+            if (!hls && !join)
+            {
+                if (audioOnly) maps.Add("1:a:0");
+                else maps.AddRange(audio.Select(t => "0:" + t.Index));
+            }
+            foreach (var m in maps) args.AddRange(["-map", m]);
+            if (!hls && !j.Burn)
+            {
+                foreach (var s in subs) args.AddRange(["-map", "0:" + s.Index]);
+                if (j.External != "") args.AddRange(["-map", "1:s:0"]);
+                if (subs.Length > 0 || j.External != "")
+                {
+                    args.AddRange(["-c:s", j.Format == "mkv" ? "copy" : "mov_text"]);
+                    for (int k = 0; k < subs.Length; k++)
+                        if (j.Format == "mkv" && subs[k].Codec == "mov_text") args.AddRange(["-c:s:" + k, "srt"]);
+                }
+            }
+            int rate = j.Bitrate > 0 ? j.Bitrate : (height == 0 ? h : height) switch { <= 480 => 1200, <= 720 => 2800, <= 1080 => 5200, <= 1440 => 9500, _ => 19000 };
+            string enc = j.Fast ? "copy" : Encoder(j.Codec, dev);
+            args.AddRange(["-c:v", enc, "-c:a", j.Fast ? "copy" : "aac", "-map_chapters", "-1"]);
+            if (!j.Fast)
+            {
+                if (j.Fps > 0) args.AddRange(["-r", j.Fps.ToString()]);
+                if (maps.Count > 0) args.AddRange(["-b:a", "192k"]);
+                if (j.Bitrate > 0 || hls) args.AddRange(["-b:v", rate + "k", "-maxrate", rate * 12 / 10 + "k", "-bufsize", rate * 2 + "k"]);
+                else if (dev == "amf") args.AddRange(["-rc", "cqp", "-qp_i", j.Quality.ToString(), "-qp_p", j.Quality.ToString()]);
+                else args.AddRange([dev switch { "qsv" => "-global_quality", "nvenc" => "-cq", _ => "-crf" }, j.Quality.ToString()]);
+                if (split) args.AddRange(["-force_key_frames", period > 0 ? $"expr:gte(t,n_forced*{Num(period)})" : points]);
+            }
+            if (hls)
+            {
+                AddHls(args);
+
+            }
+            else if (split)
+            {
+                args.AddRange(["-f", "segment", "-reset_timestamps", "1", period > 0 ? "-segment_time" : "-segment_times", period > 0 ? Num(period) : points, pattern + j.Format]);
+            }
+            else
+            {
+                if (j.Format is "mp4" or "mov") args.AddRange(["-movflags", "+faststart"]);
+                args.Add(variant + "." + j.Format);
+            }
+            double fraction = 0;
+            progress?.Report(new((double)i / heights.Length, enc + " · " + variant));
+            await Execute("ffmpeg", args, ct, wd, line =>
+            {
+                if (line.StartsWith("out_time_us=") && double.TryParse(line[12..], Inv, out double us)) fraction = Math.Clamp(us / 1e6 / length, 0, 1);
+                if (line.StartsWith("speed=")) progress?.Report(new((i + fraction) / heights.Length, $"{enc} · {variant} · {line[6..].Trim()}"));
+            });
+            if (hls)
+            {
+                var info = await Inspect(Path.Combine(wd, "index.m3u8"), ct, j.Encrypt);
+                master.AppendLine($"#EXT-X-STREAM-INF:BANDWIDTH={rate * 1350 + 220000},RESOLUTION={info.Video.Width}x{info.Video.Height}{groups}\n{variant}/index.m3u8");
+            }
+        }
+        if (hls) await File.WriteAllTextAsync(Path.Combine(dir, "master.m3u8"), master.ToString(), ct);
+        File.Delete(Path.Combine(dir, "label.txt"));
+        File.Delete(Path.Combine(dir, "keyinfo"));
+    }
+}
