@@ -127,7 +127,7 @@ public partial class MainWindow
                 Capture("light");
                 await LayoutCases(Capture);
                 Nav.SelectedIndex=0;
-                ThemeClick(this,new());Nav.SelectedIndex=1;SliceMode.SelectedIndex=5;
+                ThemeClick(this,new());Nav.SelectedIndex=1;
                 Capture("dark");
                 Width=MinWidth;Height=MinHeight;await Task.Delay(300);
                 Nav.SelectedIndex=0;

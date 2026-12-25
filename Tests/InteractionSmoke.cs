@@ -82,12 +82,30 @@ public partial class MainWindow
         Seek.Value=2.5;Mark(MarkEnd,new());
         Check(double.Parse(Start.Text)==.75&&double.Parse(End.Text)==2.5,"mark range");
         Nav.SelectedIndex=1;
-        for(int i=0;i<7;i++){
-            SliceMode.SelectedIndex=i;
-            Check((Parameter.Visibility==Visibility.Visible)==(i!=4) &&
-                (Encrypt.Visibility==Visibility.Visible)==(i==5)&&
-                (FormatRow.Visibility==Visibility.Collapsed)==(i>=5),"slice options "+i);
+        Check(SliceType.Items.Count==2 && HlsFormat.Items.Count==2 && SliceMode.Items.Count==5,"two-level slice options");
+        Encrypt.IsChecked=true;
+        HlsSeconds.Text="4";
+        foreach(var format in new[]{Slice.HlsTs,Slice.HlsMp4}){
+            HlsFormat.SelectedIndex=format==Slice.HlsTs?0:1;
+            Check(HlsOptions.IsVisible && !SliceMode.IsVisible && Encrypt.IsVisible==(format==Slice.HlsTs) &&
+                !FormatRow.IsVisible && !Quality.IsEnabled && !Fast.IsVisible,"stream options "+format);
+            Enqueue(AddQueueButton,new());
+            var job=queue.Last().Job;
+            Check(job.Slice==format && job.Parameter=="4" && job.Encrypt==(format==Slice.HlsTs),"stream snapshot "+format);
         }
+        SliceType.SelectedIndex=1;
+        Parameter.Text="2";
+        for(int i=0;i<5;i++){
+            SliceMode.SelectedIndex=i;
+            Check(SliceMode.IsVisible && !HlsOptions.IsVisible && Parameter.IsVisible==(i!=4) &&
+                !Encrypt.IsVisible && FormatRow.IsVisible && Fast.IsVisible,"slice options "+i);
+            Enqueue(AddQueueButton,new());
+            var job=queue.Last().Job;
+            Check(job.Slice==(Slice)i && job.Parameter=="2" && !job.Encrypt,"file snapshot "+i);
+        }
+        SliceType.SelectedIndex=0;
+        Check(queue.Count==7 && HlsSeconds.Text=="4" && SelectedSlice==Slice.HlsMp4,"separate slice parameters");
+        ClearQueueIfConfirmed(_=>true);
         Nav.SelectedIndex=3;
         for(int i=0;i<9;i++){
             LayoutMode.SelectedIndex=i;
@@ -101,7 +119,7 @@ public partial class MainWindow
         ((CheckBox)SubTracks.Children[0]).IsChecked=true;
         Check(Rule(true)=="2"&&Rule(false)=="3","explicit audio and sub selection");
         ResetOptions(this,new());
-        Check(SliceMode.SelectedIndex==(int)Slice.HlsTs && Parameter.Text=="6" && Encrypt.IsChecked==false &&
+        Check(SelectedSlice==Slice.HlsTs && HlsSeconds.Text=="6" && SliceMode.SelectedIndex==0 && Parameter.Text=="6" && Encrypt.IsChecked==false &&
             LayoutMode.SelectedIndex==0&&Position.SelectedIndex==3&&Start.Text=="0"&&End.Text==""&&SelectedHeights().SequenceEqual([0]),"reset controls");
         Quality.SelectedIndex=0;
         Check(RateHint.Text.Contains("高画质") && RateHint.Text.Contains("预览为原片"),"quality guidance");

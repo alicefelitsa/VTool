@@ -86,7 +86,9 @@ public partial class MainWindow
                         double inset=Options.Padding.Top+Options.BorderThickness.Top;
                         Check(Math.Abs(Box(firstSection).Top-card.Top-inset)<=1 &&
                             Math.Abs(card.Bottom-Box(StartButton).Bottom-inset)<=1,id+" sidebar insets");
-                        if(page==1)Check(Equals(SliceMode.SelectedItem,"HLS · MPEG-TS") && Parameter.Text=="6" &&
+                        if(page==1)Check(Equals(SliceType.SelectedItem,"网络播放（HLS）") && Equals(HlsFormat.SelectedItem,"TS（推荐）") &&
+                            HlsSeconds.Text=="6" && HlsOptions.IsVisible && !FileSplitOptions.IsVisible &&
+                            Box(HlsSeconds).Left-Box(HlsFormat).Right>=9 &&
                             HlsNote.IsVisible && !Fast.IsVisible && !FormatRow.IsVisible,id+" HLS TS default");
                         Check(Box(StartButton).Left-Box(AddQueueButton).Right>=9 &&
                             Math.Abs(StartButton.ActualWidth-AddQueueButton.ActualWidth)<1.1,id+" footer");

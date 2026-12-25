@@ -203,10 +203,24 @@
           <StackPanel Margin="0,0,4,0">
             <StackPanel x:Name="SliceBox" Margin="0,0,0,12">
               <TextBlock Style="{StaticResource Heading}" Text="切片设置" />
-              <TextBlock Style="{StaticResource Hint}" Text="切片方式" />
-              <ComboBox x:Name="SliceMode" />
-              <TextBlock x:Name="SliceLabel" Style="{StaticResource Hint}" />
-              <TextBox x:Name="Parameter" Text="6" />
+              <TextBlock Style="{StaticResource Hint}" Text="切片类型" />
+              <ComboBox x:Name="SliceType" AutomationProperties.Name="切片类型"/>
+              <UniformGrid x:Name="HlsOptions" Columns="2">
+                <StackPanel Margin="0,0,5,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="切片格式"/>
+                  <ComboBox x:Name="HlsFormat" AutomationProperties.Name="切片格式"/>
+                </StackPanel>
+                <StackPanel Margin="5,0,0,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="每片时长（秒）"/>
+                  <TextBox x:Name="HlsSeconds" Text="6" AutomationProperties.Name="每片时长（秒）"/>
+                </StackPanel>
+              </UniformGrid>
+              <StackPanel x:Name="FileSplitOptions">
+                <TextBlock Style="{StaticResource Hint}" Text="分割方式"/>
+                <ComboBox x:Name="SliceMode" AutomationProperties.Name="分割方式"/>
+                <TextBlock x:Name="SliceLabel" Style="{StaticResource Hint}" />
+                <TextBox x:Name="Parameter" Text="6" AutomationProperties.LabeledBy="{Binding ElementName=SliceLabel}"/>
+              </StackPanel>
               <TextBlock Style="{StaticResource Hint}" Text="切片文件名前缀  ·  自动追加五位序号" />
               <TextBox x:Name="Prefix" Text="part" />
               <CheckBox x:Name="Encrypt" Content="AES-128 加密视频与音频" IsChecked="false" />
@@ -264,7 +278,7 @@
             </DockPanel>
             <CheckBox x:Name="Fast" Content="无损复制（切点靠近关键帧）" IsChecked="false" />
             <StackPanel x:Name="EncodeBox">
-              <TextBlock x:Name="HlsNote" Style="{StaticResource Hint}" Text="HLS 固定使用 H.264，按上方切片方式封装。" />
+              <TextBlock x:Name="HlsNote" Style="{StaticResource Hint}" Text="H.264 编码，多档清晰度支持自适应播放。" />
               <UniformGrid x:Name="FormatRow" Columns="2">
                 <StackPanel Margin="0,0,5,0">
                   <TextBlock Style="{StaticResource Hint}" Text="封装格式" />

@@ -71,8 +71,9 @@ public partial class MainWindow : Window
         Init(Fps, "跟随源视频", "24", "25", "30", "50", "60");
         Init(Quality, "高画质 · 18", "标准 · 22", "高压缩 · 28", "小体积 · 32");
         Quality.SelectedIndex = 1;
-        Init(SliceMode, "固定时长", "平均分段", "指定切点", "目标大小（近似）", "按章节", "HLS · MPEG-TS", "HLS · fMP4");
-        SliceMode.SelectedIndex = (int)Slice.HlsTs;
+        Init(SliceType, "网络播放（HLS）", "普通视频分割");
+        Init(HlsFormat, "TS（推荐）", "fMP4");
+        Init(SliceMode, "固定时长", "平均分段", "指定切点", "按文件大小（近似）", "按章节");
         Init(LayoutMode, "视频拼接", "批量添加片头片尾", "画中画", "图片水印", "左右拼接", "上下拼接", "四宫格", "替换 / 添加音频", "文字水印");
         Init(Position, "左上", "右上", "左下", "右下");
         Position.SelectedIndex = 3;
@@ -85,7 +86,7 @@ public partial class MainWindow : Window
         SetupOutputFeedback();
         ApplyTheme();
         Nav.SelectedIndex = 0;
-        foreach (var selector in new System.Windows.Controls.Primitives.Selector[] { Nav, SliceMode, LayoutMode, AudioRule, SubRule })
+        foreach (var selector in new System.Windows.Controls.Primitives.Selector[] { Nav, SliceType, HlsFormat, SliceMode, LayoutMode, AudioRule, SubRule })
             selector.SelectionChanged += (_, _) => RefreshOptions();
         LayoutMode.SelectionChanged += (_, _) => Extra.Clear();
         Codec.SelectionChanged += async (_, _) => await Detect();
@@ -204,6 +205,11 @@ public partial class MainWindow : Window
         Device.IsEnabled = true;
         Status.Text = "可用设备  ·  " + string.Join("   /   ", available.Skip(1).Select(d => labels[Array.IndexOf(devices, d)]));
     }
+    bool IsHls => mode == Mode.Split && SliceType.SelectedIndex == 0;
+    Slice SelectedSlice => SliceType.SelectedIndex == 0
+        ? (HlsFormat.SelectedIndex == 0 ? Slice.HlsTs : Slice.HlsMp4)
+        : (Slice)SliceMode.SelectedIndex;
+
     void RefreshOptions()
     {
         int n = Nav.SelectedIndex;
@@ -214,7 +220,9 @@ public partial class MainWindow : Window
         if (n == 4) { if (player.IsPlaying) player.Pause(); return; }
         mode = (Mode)n;
         ShowIt(SliceBox, n == 1); ShowIt(TrimBox, n == 2); ShowIt(MixBox, n == 3);
-        bool hls = n == 1 && SliceMode.SelectedIndex >= 5;
+        bool hls = IsHls;
+        ShowIt(HlsOptions, hls);
+        ShowIt(FileSplitOptions, !hls);
         if (hls || n == 3) Fast.IsChecked = false;
         if (hls) { Codec.SelectedIndex = 0; }
         ShowIt(FormatRow, !hls); ShowIt(HlsNote, hls);
@@ -224,8 +232,9 @@ public partial class MainWindow : Window
         ShowIt(CopyBox, Fast.IsChecked == true);
         ShowIt(AudioTracks, AudioRule.SelectedIndex == 5); ShowIt(SubTracks, SubRule.SelectedIndex == 5);
         ShowIt(SubBox, n != 3);
-        SliceLabel.Text = new[] { "每段秒数", "分段数量", "切点秒数，用逗号分隔，如 10,30", "每段 MB（根据源文件大小估算）", "根据源视频章节分段", "目标秒数 · 多选清晰度生成自适应播放列表", "目标秒数 · 多选清晰度生成自适应播放列表" }[SliceMode.SelectedIndex];
-        ShowIt(Parameter, SliceMode.SelectedIndex != 4); ShowIt(Encrypt, SliceMode.SelectedIndex == 5);
+        SliceLabel.Text = new[] { "每段时长（秒）", "分段数量", "切点秒数，用逗号分隔，如 10,30", "每段 MB（根据源文件大小估算）", "根据源视频章节分段" }[SliceMode.SelectedIndex];
+        ShowIt(Parameter, SelectedSlice != Slice.Chapter);
+        ShowIt(Encrypt, hls && SelectedSlice == Slice.HlsTs);
         int l = LayoutMode.SelectedIndex;
         LayoutLabel.Text = new[] { "按素材列表顺序拼接，使用 ↑ ↓ 调整顺序", "片头视频（片头或片尾至少填一项）", "叠加视频", "选择透明 PNG 或其他图片", "按列表顺序放入两个视频", "按列表顺序放入两个视频", "按列表顺序放入四个视频", "外部音轨，替换每个素材的原声", "水印文字" }[l];
         ShowIt(ExtraBox, l is 1 or 2 or 3 or 7 or 8); ShowIt(TailBox, l == 1); ShowIt(PlaceBox, l is 2 or 3 or 8);
@@ -235,7 +244,8 @@ public partial class MainWindow : Window
     {
         AudioRule.SelectedIndex = SubRule.SelectedIndex = Format.SelectedIndex = CopyFormat.SelectedIndex = Fps.SelectedIndex = Codec.SelectedIndex = 0;
         Device.SelectedIndex = 0; Quality.SelectedIndex = 1; Fast.IsChecked = Burn.IsChecked = Encrypt.IsChecked = false; Fallback.IsChecked = true;
-        SliceMode.SelectedIndex = (int)Slice.HlsTs;
+        SliceType.SelectedIndex = HlsFormat.SelectedIndex = SliceMode.SelectedIndex = 0;
+        HlsSeconds.Text = "6";
         LayoutMode.SelectedIndex = 0;
         Position.SelectedIndex = 3;
         SizeTarget.SelectedIndex = 0;
@@ -426,8 +436,8 @@ public partial class MainWindow : Window
                 Output = Output.Text,
                 Mode = mode,
                 Layout = (Layout)layout,
-                Slice = (Slice)SliceMode.SelectedIndex,
-                Parameter = Parameter.Text,
+                Slice = SelectedSlice,
+                Parameter = IsHls ? HlsSeconds.Text : Parameter.Text,
                 Prefix = Prefix.Text.Trim(),
                 Extra = Extra.Text,
                 EndClip = EndClip.Text,
@@ -442,7 +452,7 @@ public partial class MainWindow : Window
                 Bitrate = rate,
                 Fast = fast,
                 Fallback = Fallback.IsChecked == true,
-                Encrypt = mode == Mode.Split && SliceMode.SelectedIndex == 5 && Encrypt.IsChecked == true,
+                Encrypt = IsHls && SelectedSlice == Slice.HlsTs && Encrypt.IsChecked == true,
                 Start = mode == Mode.Trim && Start.Text != "" ? double.Parse(Start.Text) : 0,
                 End = mode == Mode.Trim && End.Text != "" ? double.Parse(End.Text) : 0,
                 Crop = Crop.Text,

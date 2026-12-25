@@ -43,7 +43,7 @@ public partial class MainWindow
     void UpdateRateHint()
     {
         bool encode = mode == Mode.Encode;
-        bool hls = mode == Mode.Split && SliceMode.SelectedIndex >= 5;
+        bool hls = IsHls;
         int percent = TargetPercent;
         bool manual = percent == 0 && !string.IsNullOrWhiteSpace(Bitrate.Text);
         ShowIt(TargetBox, encode);
