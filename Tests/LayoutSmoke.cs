@@ -35,6 +35,8 @@ public partial class MainWindow
                     Nav.SelectedIndex=page;
                     UpdateLayout();
                     string id=$"{theme}-{(small?"min":"normal")}-{pages[page]}";
+                    var icon=Box((FrameworkElement)ToggleRail.Content);
+                    Check(Math.Abs(icon.Left-Box(page==4?QueueCard:Work).Left)<=1,id+" title icon alignment");
                     foreach(var panel in new FrameworkElement[]{Work,Options,QueuePage}.Where(p=>p.IsVisible))
                     {
                         var button=Box(UpdateButton);
