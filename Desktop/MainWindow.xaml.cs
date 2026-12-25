@@ -343,6 +343,7 @@ public partial class MainWindow : Window
         bool unique = !restoring && mode != Mode.Compose;
         int failed = 0, skipped = 0;
         importsActive++;
+        UpdateCopyStatus();
         try
         {
             var ext = Videos.Split('|')[1].Replace("*", "").Split(';');
@@ -369,7 +370,7 @@ public partial class MainWindow : Window
                 (failed == 0 ? "" : $"，{failed} 项无法识别，详见本地日志");
         }
         catch (Exception ex) { Error(ex); }
-        finally { importsActive--; }
+        finally { importsActive--; UpdateCopyStatus(); }
     }
     Asset? previewAsset;
     void UpdateAssetActions()
@@ -459,6 +460,7 @@ public partial class MainWindow : Window
             if (mode == Mode.Split && !ValidateSliceInput()) return;
             if (mode == Mode.Trim && !CheckCropBatch()) return;
             if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
+            if (IsHls && importsActive > 0) { Status.Text = "正在检测素材，请等待导入完成。"; return; }
             if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
             bool compose = mode == Mode.Compose, fast = Fast.IsChecked == true;
             int layout = LayoutMode.SelectedIndex;

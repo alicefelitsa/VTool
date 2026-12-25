@@ -194,9 +194,11 @@ public partial class MainWindow
             if(type==0)
             {
                 Burn.IsChecked=true;
+                Check(!Fast.IsEnabled && DisableCopy.IsVisible && CopyStatus.Text.Contains("烧录"),"copy disabled for burn");
                 Enqueue(AddQueueButton,new());
                 Check(queue.Count==4 && RateHint.Text.Contains("直切无法烧录"),"reject burn in copy mode");
                 Burn.IsChecked=false;
+                Check(Fast.IsEnabled && Fast.IsChecked==true,"copy restored after burn");
             }
             Fast.IsChecked=false;RefreshOptions();
             Bitrate.Clear();SizeTarget.SelectedIndex=0;
@@ -444,5 +446,46 @@ public partial class MainWindow
         Nav.SelectedIndex=0;
         Manage(new Button{Tag="3"},new());
         Check(assets.Count==0&&Placeholder.IsVisible,"clear assets");
+        Nav.SelectedIndex=1;
+        ResetPage(this,new());
+        Check(!Fast.IsEnabled && CopyStatus.Text.Contains("添加视频"),"copy needs input");
+        var pcm=Path.Combine(folder,"pcm.mkv");
+        var mpeg=Path.Combine(folder,"mpeg.mkv");
+        using(var proc=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ffmpeg")
+        {
+            UseShellExecute=false, CreateNoWindow=true,
+            ArgumentList={"-nostdin","-v","error","-i",first.Path,"-map","0:v:0","-map","0:a:0","-t","1","-c:v","copy","-c:a","pcm_s16le",pcm,
+                "-map","0:v:0","-t","1","-c:v","mpeg4",mpeg}
+        })!)
+        {
+            await proc.WaitForExitAsync();
+            Check(proc.ExitCode==0,"generate incompatible samples");
+        }
+        await Import([first.Path,copy]);
+        Check(Fast.IsEnabled && CopyStatus.Text.Contains("2 个支持") && Fast.IsChecked==false,"compatible batch");
+        Fast.IsChecked=true;RefreshOptions();
+        await Import([pcm,mpeg]);
+        Check(!Fast.IsEnabled && CopyStatus.Text.Contains("共 4 个视频，2 个支持") && CopyStatus.Text.Contains("AAC-LC"),"mixed batch");
+        Files.SelectedIndex=3;
+        Check(CopyStatus.Text.Contains("MPEG4") && DisableCopy.IsVisible,"selected video reason");
+        Enqueue(AddQueueButton,new());
+        Check(queue.Count==0 && Fast.IsChecked==true,"no silent fallback");
+        DisableCopyClick(this,new());
+        Check(!Fast.IsEnabled && Fast.IsChecked==false && EncodeBox.IsVisible,"explicit encode");
+        Manage(RemoveAssets,new());
+        AudioRule.SelectedIndex=2;
+        HlsFormat.SelectedIndex=1;
+        Check(Fast.IsEnabled && CopyStatus.Text.Contains("3 个支持"),"fmp4 omit incompatible audio");
+        AudioRule.SelectedIndex=0;
+        Check(!Fast.IsEnabled && CopyStatus.Text.Contains("pcm.mkv"),"audio recheck");
+        SliceType.SelectedIndex=1;
+        Check(Fast.IsEnabled && !CopyStatus.IsVisible,"ordinary split unaffected");
+        SliceType.SelectedIndex=0;
+        Files.SelectedIndex=2;
+        Manage(RemoveAssets,new());
+        Check(Fast.IsEnabled,"remove incompatible");
+        Manage(new Button{Tag="3"},new());
+        ResetPage(this,new());
+        Nav.SelectedIndex=0;
     }
 }

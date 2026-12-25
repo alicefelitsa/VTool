@@ -347,6 +347,8 @@
               <TextBlock x:Name="NameHint" Style="{StaticResource Hint}" />
             </StackPanel>
             <CheckBox x:Name="Fast" Content="无损复制（切点靠近关键帧）" IsChecked="false" />
+            <TextBlock x:Name="CopyStatus" Style="{StaticResource Hint}" Margin="0,4,0,0" Visibility="Collapsed"/>
+            <Button x:Name="DisableCopy" Click="DisableCopyClick" Content="关闭直切，改用转码" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="Collapsed"/>
             <StackPanel x:Name="EncodeBox">
               <TextBlock x:Name="HlsNote" Style="{StaticResource Hint}" Text="H.264 编码，多档清晰度支持自适应播放。" />
               <UniformGrid x:Name="FormatRow" Columns="2">

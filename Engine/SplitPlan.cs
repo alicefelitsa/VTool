@@ -11,13 +11,24 @@ public partial class Processor
 
     public static void CheckHlsCopy(Source source, string audio, bool burn)
     {
-        string file = Path.GetFileName(source.Path);
-        Check(!burn, "直切无法烧录字幕，请取消烧录或关闭直切。");
-        Check(source.Video is { Codec: "h264", PixelFormat: "yuv420p" or "yuvj420p", Rotated: false },
-            $"{file} 不支持直切，请使用无旋转的 H.264 8 位 4:2:0 视频或关闭直切。");
-        foreach (var track in SelectTracks(source.Audio, audio))
-            Check(track is { Codec: "aac", Profile: "LC" },
-                $"{file} 音轨 #{track.Index} 不是 AAC-LC，请更换音轨、选择无音轨或关闭直切。");
+        if (HlsCopyIssue(source, audio, burn) is string reason)
+            throw new ArgumentException($"{Path.GetFileName(source.Path)} · {reason}");
+    }
+
+    public static string? HlsCopyIssue(Source source, string audio, bool burn)
+    {
+        if (burn) return "直切无法烧录字幕，请取消字幕烧录。";
+        var video = source.Video;
+        if (video.Codec != "h264") return $"视频编码为 {video.Codec.ToUpperInvariant()}，直切需要 H.264。";
+        if (video.Rotated) return "视频带有旋转标记，无法直接切片。";
+        if (video.PixelFormat is not ("yuv420p" or "yuvj420p")) return "直切需要 8 位 4:2:0 视频。";
+        Track[] selected;
+        try { selected = SelectTracks(source.Audio, audio); }
+        catch (ArgumentException) { return "未找到匹配的音轨，请更换音轨选择规则。"; }
+        foreach (var track in selected)
+            if (track is not { Codec: "aac", Profile: "LC" })
+                return $"音轨 #{track.Index} 不是 AAC-LC，请更换音轨或选择无音轨。";
+        return null;
     }
 
     // A percentage covers the whole set, including one shared audio group for HLS.

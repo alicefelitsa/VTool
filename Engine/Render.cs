@@ -91,13 +91,16 @@ public partial class Processor
         double period = split && (hls || j.Slice == Slice.Duration) ? Seconds(j.Parameter) : 0;
         string points = split && period == 0 ? string.Join(",", Points(src, j).Select(Num)) : "";
         var master = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:" + (mp4 ? 7 : 3) + "\n");
+        bool flatTs = hls && !mp4 && heights.Length == 1 && audio.Length <= 1
+            && (j.Burn || subs.Length == 0 && j.External == "");
+        bool separate = hls && !flatTs;
         string groups = "";
         List<string> Base() => ["-nostdin", "-hide_banner", "-v", "error", "-xerror", "-abort_on", "empty_output", "-progress", "pipe:1", "-nostats", "-n"];
         void AddHls(List<string> a)
         {
             a.AddRange(["-f", "hls", "-hls_time", Num(period), "-hls_playlist_type", "vod", "-hls_flags", "independent_segments"]);
             if (mp4) a.AddRange(["-hls_segment_type", "fmp4"]);
-            if (j.Encrypt) a.AddRange(["-hls_key_info_file", "../keyinfo"]);
+            if (j.Encrypt) a.AddRange(["-hls_key_info_file", flatTs ? "keyinfo" : "../keyinfo"]);
             a.AddRange(["-hls_segment_filename", pattern + (mp4 ? "m4s" : "ts"), "index.m3u8"]);
         }
         if (hls)
@@ -106,7 +109,8 @@ public partial class Processor
             {
                 Check(!mp4, "AES-128 请使用 TS 切片");
                 await File.WriteAllBytesAsync(Path.Combine(dir, "key.bin"), RandomNumberGenerator.GetBytes(16), ct);
-                await File.WriteAllTextAsync(Path.Combine(dir, "keyinfo"), "../key.bin\n../key.bin\n", ct);
+                string keyPath = flatTs ? "key.bin" : "../key.bin";
+                await File.WriteAllTextAsync(Path.Combine(dir, "keyinfo"), $"{keyPath}\n{keyPath}\n", ct);
             }
             async Task Rendition(string type, int id, string language, string path, int index)
             {
@@ -129,7 +133,8 @@ public partial class Processor
                 master.AppendLine($"#EXT-X-MEDIA:TYPE={type},GROUP-ID=\"{type}\",NAME=\"{lang}-{id}\",LANGUAGE=\"{lang}\",DEFAULT={(id == 0 && sound ? "YES" : "NO")},AUTOSELECT=YES,URI=\"{folder}/index.m3u8\"");
                 if (id == 0) groups += $",{type}=\"{type}\"";
             }
-            for (int k = 0; k < audio.Length; k++) await Rendition("AUDIO", k, audio[k].Language, src.Path, audio[k].Index);
+            if (separate)
+                for (int k = 0; k < audio.Length; k++) await Rendition("AUDIO", k, audio[k].Language, src.Path, audio[k].Index);
             if (!j.Burn)
             {
                 for (int k = 0; k < subs.Length; k++) await Rendition("SUBTITLES", k, subs[k].Language, src.Path, subs[k].Index);
@@ -140,7 +145,7 @@ public partial class Processor
         {
             int height = heights[i], w = src.Video.Width / 2 * 2, h = src.Video.Height / 2 * 2;
             string variant = height == 0 ? "original" : height + "p";
-            string wd = hls || split && heights.Length > 1 ? Directory.CreateDirectory(Path.Combine(dir, variant)).FullName : dir;
+            string wd = separate || split && heights.Length > 1 ? Directory.CreateDirectory(Path.Combine(dir, variant)).FullName : dir;
             var args = Base();
             if (j.Fast && start > 0) args.AddRange(["-ss", Num(start)]);
             foreach (var s in sources) args.AddRange(["-i", s.Path]);
@@ -200,7 +205,7 @@ public partial class Processor
                 args.AddRange(["-filter_complex", string.Join(';', filters)]);
             }
             args.AddRange(["-map", video]);
-            if (!hls && !join)
+            if (!separate && !join)
             {
                 if (audioOnly) maps.Add("1:a:0");
                 else maps.AddRange(audio.Select(t => "0:" + t.Index));
@@ -223,7 +228,7 @@ public partial class Processor
             if (!j.Fast)
             {
                 if (j.Fps > 0) args.AddRange(["-r", j.Fps.ToString()]);
-                if (maps.Count > 0) args.AddRange(["-b:a", AudioKbps + "k"]);
+                if (maps.Count > 0) args.AddRange(["-b:a", (flatTs ? HlsAudioKbps : AudioKbps) + "k"]);
                 if (j.Bitrate > 0 || hls || split && j.SplitSizePercent > 0) args.AddRange(["-b:v", rate + "k", "-maxrate", rate * 12 / 10 + "k", "-bufsize", rate * 2 + "k"]);
                 else if (dev == "amf") args.AddRange(["-rc", "cqp", "-qp_i", j.Quality.ToString(), "-qp_p", j.Quality.ToString()]);
                 else args.AddRange([dev switch { "qsv" => "-global_quality", "nvenc" => "-cq", _ => "-crf" }, j.Quality.ToString()]);
@@ -254,13 +259,13 @@ public partial class Processor
                 if (line.StartsWith("out_time_us=") && double.TryParse(line[12..], Inv, out double us)) fraction = Math.Clamp(us / 1e6 / length, 0, 1);
                 if (line.StartsWith("speed=")) progress?.Report(new((i + fraction) / heights.Length, $"{enc} · {variant} · {line[6..].Trim()}"));
             });
-            if (hls)
+            if (separate)
             {
                 var info = await Inspect(Path.Combine(wd, "index.m3u8"), ct, j.Encrypt);
                 master.AppendLine($"#EXT-X-STREAM-INF:BANDWIDTH={rate * 1350L + (audio.Length == 0 ? 0 : (long)Math.Ceiling(plan!.PeakAudioKbps * 1375))},RESOLUTION={info.Video.Width}x{info.Video.Height}{groups}\n{variant}/index.m3u8");
             }
         }
-        if (hls) await File.WriteAllTextAsync(Path.Combine(dir, "index.m3u8"), master.ToString(), ct);
+        if (separate) await File.WriteAllTextAsync(Path.Combine(dir, "index.m3u8"), master.ToString(), ct);
         File.Delete(Path.Combine(dir, "label.txt"));
         File.Delete(Path.Combine(dir, "keyinfo"));
     }

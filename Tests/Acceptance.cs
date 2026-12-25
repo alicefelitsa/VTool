@@ -162,6 +162,18 @@ static class Acceptance
                     Require(HashStream(video,"0:v:0",false)==HashStream(Path.Combine(result,"original","index.m3u8"),"0:v:0",false),"video payload changed");
                     for(int i=0;i<2;i++)
                         Require(HashStream(video,$"0:a:{i}",true)==HashStream(Path.Combine(result,$"audio{i}","index.m3u8"),"0:a:0",true),"audio payload changed");
+                    if (slice==Slice.HlsTs)
+                    {
+                        string flat=(await processor.RunTask(task with { Audio="first" })).Single();
+                        string entry=Path.Combine(flat,"index.m3u8");
+                        Require(!Directory.EnumerateDirectories(flat).Any() && Directory.EnumerateFiles(flat).All(p=>p==entry || p.EndsWith(".ts")), "unexpected TS output");
+                        Decode(entry);
+                        foreach (bool sound in new[]{false,true})
+                        {
+                            string map=sound?"0:a:0":"0:v:0";
+                            Require(HashStream(video,map,sound)==HashStream(entry,map,sound),"flat copy payload changed");
+                        }
+                    }
                     await Reject(task with { Burn=true, Subs="first" });
                 });
             }
@@ -175,7 +187,7 @@ static class Acceptance
                 await Reject(copy with {Files=[incompatible],Audio=""});
                 string result=(await processor.RunTask(copy with {Audio=""})).Single();
                 Decode(Path.Combine(result,"index.m3u8"));
-                Require(!Directory.Exists(Path.Combine(result,"audio0")),"unselected audio converted");
+                Require(!Directory.EnumerateDirectories(result).Any() && !(await processor.Inspect(Path.Combine(result,"index.m3u8"))).Audio.Any(),"unselected audio converted");
             });
             await Test("hls-presets",async () =>
             {
@@ -468,7 +480,7 @@ static class Acceptance
                 });
                 var entry = Path.Combine(folder, "index.m3u8");
                 var master = File.ReadAllText(entry);
-                Require(Regex.Matches(master, "TYPE=AUDIO").Count == 1 && !master.Contains("TYPE=SUBTITLES"), "unexpected tracks");
+                Require(Regex.Matches(master, "TYPE=AUDIO").Count == (slice==Slice.HlsTs ? 0 : 1) && !master.Contains("TYPE=SUBTITLES"), "unexpected tracks");
                 // Measure the steady tone away from AAC priming and end padding.
                 var stats = Tool("ffmpeg", "-hide_banner", "-xerror", "-i", entry,
                     "-map", "0:v:0", "-map", "0:a:0", "-af", "atrim=start=1:end=3,aresample=44100,astats",

@@ -114,8 +114,9 @@ public partial class MainWindow
                     if(hls.State!="已完成" || hls.Job.Slice!=VideoEngine.Slice.HlsTs || hls.Job.Parameter!="6")
                         throw new Exception("HLS 默认切片失败 "+hls.Info);
                     var master=Path.Combine(hls.Result,"index.m3u8");
-                    if(!File.ReadAllText(master).Contains("audio0/index.m3u8"))throw new Exception("HLS 缺少音轨");
-                    var segments=File.ReadLines(Path.Combine(hls.Result,"original","index.m3u8"))
+                    if(Directory.GetDirectories(hls.Result).Length!=0 || !(await processor.Inspect(master,lifetime.Token)).Audio.Any())
+                        throw new Exception("TS 应在根目录且含音轨");
+                    var segments=File.ReadLines(master)
                         .Where(line=>line.StartsWith("#EXTINF:"))
                         .Select(line=>double.Parse(line[8..].Split(',')[0],System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                     if(segments.Length!=4 || segments.Where((t,i)=>Math.Abs(t-(i==3?3:6))>.05).Any())

@@ -36,8 +36,56 @@ public partial class MainWindow
         RefreshQueueBadge();
     }
 
+    void DisableCopyClick(object sender, RoutedEventArgs e)
+    {
+        Fast.IsChecked = false;
+        RefreshOptions();
+    }
+
+    void UpdateCopyStatus()
+    {
+        if (applyingPage) return;
+        bool hls = IsHls;
+        ShowIt(CopyStatus, hls);
+        string message = "";
+        bool available = !hls;
+        if (hls)
+        {
+            if (importsActive > 0) message = "正在检测素材…";
+            else if (assets.Count == 0) message = "添加视频后自动检测是否支持原画直切。";
+            else if (Burn.IsChecked == true) message = "直切无法烧录字幕，请取消字幕烧录。";
+            else
+            {
+                try
+                {
+                    string rule = Rule(true);
+                    int supported = 0;
+                    string? problem = null;
+                    foreach (var item in assets)
+                    {
+                        var reason = Processor.HlsCopyIssue(item.Source, rule, false);
+                        if (reason == null) supported++;
+                        else if (problem == null || ReferenceEquals(item, Files.SelectedItem))
+                            problem = assets.Count == 1 ? reason : $"{item.Name} · {reason}";
+                    }
+                    available = supported == assets.Count;
+                    message = assets.Count == 1 ? problem ?? "当前视频支持原画直切。"
+                        : $"共 {assets.Count} 个视频，{supported} 个支持原画直切。"
+                          + (available ? "" : $"需全部支持才能勾选。\n{problem}");
+                }
+                catch (ArgumentException ex) { message = ex.Message; }
+            }
+        }
+        CopyStatus.Text = message;
+        Fast.IsEnabled = available;
+        Fast.Opacity = available ? 1 : .48;
+        // Keep an explicit copy request intact until the user opts into encoding.
+        ShowIt(DisableCopy, !available && Fast.IsChecked == true && importsActive == 0 && assets.Count > 0);
+    }
+
     void UpdateRateHint()
     {
+        UpdateCopyStatus();
         if (mode != Mode.Compose || LayoutMode.SelectedIndex != (int)Layout.Intro || clipPaths != (Extra.Text, EndClip.Text))
         {
             clipProbe?.Cancel();
