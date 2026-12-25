@@ -162,14 +162,14 @@
         <DockPanel>
           <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-              <Button Content="↑" Click="Manage" Tag="0" Padding="10,5" />
-              <Button Content="↓" Click="Manage" Tag="1" Padding="10,5" />
-              <Button Content="移除" Click="Manage" Tag="2" Background="{DynamicResource RedSoft}" Foreground="{DynamicResource RedInk}" Padding="10,5" />
+              <Button x:Name="AssetUp" Content="↑" Click="Manage" Tag="0" Padding="10,5" ToolTip="上移单个素材"/>
+              <Button x:Name="AssetDown" Content="↓" Click="Manage" Tag="1" Padding="10,5" ToolTip="下移单个素材"/>
+              <Button x:Name="RemoveAssets" Content="移除" Click="Manage" Tag="2" Background="{DynamicResource RedSoft}" Foreground="{DynamicResource RedInk}" Padding="10,5" ToolTip="Ctrl 多选、Shift 连选、Ctrl+A 全选。只移除列表中的素材，保留原文件和队列任务。"/>
               <Button Content="清空" Click="Manage" Tag="3" Margin="0" Foreground="{DynamicResource RedInk}" Padding="10,5" />
             </StackPanel>
             <TextBlock x:Name="FileCount" Style="{StaticResource Heading}" Text="素材列表   0" />
           </DockPanel>
-          <ListBox x:Name="Files">
+          <ListBox x:Name="Files" SelectionMode="Extended">
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <DockPanel ToolTip="{Binding Path}">

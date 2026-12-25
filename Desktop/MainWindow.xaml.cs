@@ -88,8 +88,15 @@ public partial class MainWindow : Window
         LayoutMode.SelectionChanged += (_, _) => Extra.Clear();
         Codec.SelectionChanged += async (_, _) => await Detect();
         Fast.Click += (_, _) => RefreshOptions();
-        Files.SelectionChanged += (_, _) => SelectFile();
-        assets.CollectionChanged += (_, _) => FileCount.Text = "素材列表   " + assets.Count;
+        Files.SelectionChanged += (_, _) =>
+        {
+            UpdateAssetActions();
+            if (ReferenceEquals(previewAsset, Files.SelectedItem)) return;
+            previewAsset = Files.SelectedItem as Asset;
+            SelectFile();
+        };
+        assets.CollectionChanged += (_, _) => UpdateAssetActions();
+        UpdateAssetActions();
         timer.Tick += (_, _) =>
         {
             if (Cover.Visibility != Visibility.Visible && !Seek.IsMouseCaptureWithin && !seekDelay.IsEnabled && player.Time >= 0)
@@ -307,6 +314,16 @@ public partial class MainWindow : Window
         catch (Exception ex) { Error(ex); }
         finally { importsActive--; }
     }
+    Asset? previewAsset;
+    void UpdateAssetActions()
+    {
+        int count = Files.SelectedItems.Count;
+        FileCount.Text = $"素材列表   {assets.Count}";
+        RemoveAssets.Content = count > 1 ? $"移除选中 ({count})" : "移除";
+        RemoveAssets.IsEnabled = count > 0;
+        AssetUp.IsEnabled = count == 1 && Files.SelectedIndex > 0;
+        AssetDown.IsEnabled = count == 1 && Files.SelectedIndex < assets.Count - 1;
+    }
     void SelectFile()
     {
         ClearCover();
@@ -338,9 +355,18 @@ public partial class MainWindow : Window
         int i = Files.SelectedIndex;
         switch (((Button)s).Tag)
         {
-            case "0" when i > 0: assets.Move(i, i - 1); break;
-            case "1" when i >= 0 && i < assets.Count - 1: assets.Move(i, i + 1); break;
-            case "2" when i >= 0: assets.RemoveAt(i); if (assets.Count > 0) Files.SelectedIndex = Math.Min(i, assets.Count - 1); break;
+            case "0" when AssetUp.IsEnabled: assets.Move(i, i - 1); break;
+            case "1" when AssetDown.IsEnabled: assets.Move(i, i + 1); break;
+            case "2" when i >= 0:
+                var selected = Files.SelectedItems.Cast<Asset>().ToHashSet(ReferenceEqualityComparer.Instance);
+                Files.UnselectAll();
+                if (selected.Count == assets.Count) { assets.Clear(); break; }
+                int next = i;
+                for (int index = assets.Count - 1; index >= 0; index--)
+                    if (selected.Contains(assets[index])) { assets.RemoveAt(index); next = index; }
+                Files.SelectedIndex = Math.Min(next, assets.Count - 1);
+                Files.ScrollIntoView(Files.SelectedItem);
+                break;
             case "3": assets.Clear(); break;
         }
     }
@@ -499,9 +525,7 @@ public partial class MainWindow : Window
         StartQueue(s, e);
     }
     void ClearQueue(object s, RoutedEventArgs e) =>
-        ClearQueueIfConfirmed(count => MessageBox.Show(this,
-            $"确定清空队列中的全部 {count} 项任务吗？\n原视频和已生成的文件都会保留。",
-            "清空队列", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes);
+        ClearQueueIfConfirmed(count => new ClearQueueDialog(count) { Owner = this }.ShowDialog() == true);
 
     void ClearQueueIfConfirmed(Func<int,bool> confirm)
     {

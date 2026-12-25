@@ -11,13 +11,13 @@ namespace Studio;
 public partial class MainWindow
 {
     static readonly Dictionary<string,string> LocalTones = FindCodexTones();
-    static readonly string[] ToneIds = ["dew", "bubble", "glass", "wood", "mist", .. LocalTones.Keys, "off"];
+    static readonly string[] ToneIds = ["bubble", .. LocalTones.Keys, "off"];
     bool batchFailed;
     Action<string> playTone = PlayTone;
 
     void SetupTones()
     {
-        Init(Tone, ["清露", "气泡", "风铃", "木敲", "薄雾", .. LocalTones.Keys, "关闭"]);
+        Init(Tone, ["气泡", .. LocalTones.Keys, "关闭"]);
         var saved = store.Load<string>("completionTone");
         Tone.SelectedIndex = Math.Max(0, Array.IndexOf(ToneIds, saved == "Codex 经典" ? "Codex" : saved));
         Audition.IsEnabled = ToneIds[Tone.SelectedIndex] != "off";
@@ -101,7 +101,7 @@ public partial class MainWindow
         if (id == "Codex" && LocalTones.ContainsKey(id))
         {
             try { return new MemoryStream(ExtendedCodex.Value, writable:false); }
-            catch (Exception ex) { Log.Warning(ex, "延长提示音失败，改用清露"); id = "dew"; }
+            catch (Exception ex) { Log.Warning(ex, "延长提示音失败，改用气泡"); id = "bubble"; }
         }
         return typeof(MainWindow).Assembly.GetManifestResourceStream($"Tones.{id}.wav")
             ?? throw new InvalidDataException("提示音资源缺失");

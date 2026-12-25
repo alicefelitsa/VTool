@@ -19,7 +19,9 @@ public partial class MainWindow
         }
         var sounds=new List<string>();
         playTone=sounds.Add;
-        Check(!ToneIds.Contains("Codex 经典"), "classic removed");
+        Check(ToneIds.SequenceEqual(LocalTones.ContainsKey("Codex")
+            ? new[]{"bubble","Codex","off"} : new[]{"bubble","off"}) && Tone.Items.Count==ToneIds.Length,
+            "only bubble, optional Codex and mute");
         foreach(var id in ToneIds.Where(x=>x!="off").Append("warning"))
         {
             using var stream=ToneStream(id);
@@ -40,7 +42,7 @@ public partial class MainWindow
         Tone.SelectedIndex=ToneIds.Length-1;
         NotifyBatch();
         Check(!Audition.IsEnabled&&sounds.Count==0,"disable notifications");
-        Tone.SelectedIndex=1;PreviewTone(this,new());
+        Tone.SelectedIndex=0;PreviewTone(this,new());
         Check(sounds.SequenceEqual(new[]{"bubble"})&&store.Load<string>("completionTone")=="bubble","audition and persist");
         sounds.Clear();
         var first=assets.First();
@@ -149,11 +151,45 @@ public partial class MainWindow
         for(int i=0;i<11;i++)queue.Add(new Entry(queue[0].Job));
         SaveQueue();
         Check(ClearQueueButton.IsEnabled && QueueCount.Text=="11","clear all enabled");
+        foreach(bool accept in new[]{false,true})
+        {
+            ThemeClick(this,new());
+            var dialog=new ClearQueueDialog(queue.Count){Owner=this};
+            bool ready=false;
+            dialog.ContentRendered+=(_,_)=>{
+                ready=dialog.CancelButton.IsKeyboardFocused && dialog.Heading.Text.Contains("12")
+                    && dialog.ConfirmButton.IsVisible && dialog.WindowStyle==WindowStyle.None;
+                var button=accept?dialog.ConfirmButton:dialog.CancelButton;
+                var peer=new System.Windows.Automation.Peers.ButtonAutomationPeer(button);
+                ((System.Windows.Automation.Provider.IInvokeProvider)peer).Invoke();
+            };
+            var confirmed=dialog.ShowDialog()==true;
+            Check(ready && confirmed==accept,"themed clear dialog "+dark+" confirm="+accept);
+        }
         ClearQueueIfConfirmed(count=>false);
         Check(queue.Count==12 && store.Load<Entry[]>("queue")!.Length==12,"decline clear all");
         queue[1].State="处理中";RefreshQueueBadge();
         ClearQueueIfConfirmed(_=>throw new Exception("活动队列不能清空"));
         Check(!ClearQueueButton.IsEnabled && queue.Count==12,"protect active queue");
+        Nav.SelectedIndex=0;
+        var third=Path.Combine(folder,"third.mkv");
+        var fourth=Path.Combine(folder,"fourth.mkv");
+        File.Copy(first.Path,third);File.Copy(first.Path,fourth);
+        await Import([copy,third,fourth]);
+        Files.SelectedIndex=0;
+        Seek.Value=1;
+        Files.SelectedItems.Add(assets[2]);
+        Check(Files.SelectionMode==SelectionMode.Extended && Seek.Value==1 && !AssetUp.IsEnabled &&
+            !AssetDown.IsEnabled && RemoveAssets.Content.ToString()!.Contains("2"),"asset multi selection keeps preview");
+        Manage(RemoveAssets,new());
+        Check(assets.Select(a=>a.Path).SequenceEqual(new[]{copy,fourth}) && Files.SelectedIndex==0 &&
+            previewAsset?.Path==copy && AssetDown.IsEnabled,"remove disjoint assets in order");
+        Files.SelectAll();
+        Manage(RemoveAssets,new());
+        Check(assets.Count==0 && Placeholder.IsVisible && !RemoveAssets.IsEnabled && queue.Count==12 &&
+            queue[0].Job.Files.Contains(first.Path) && new[]{first.Path,copy,third,fourth}.All(File.Exists),"remove all keeps files and queue");
+        await Import([first.Path]);
+        Nav.SelectedIndex=4;
         queue[1].State="失败";queue[2].State="已取消";paused=true;RefreshQueueBadge();
         ClearQueueIfConfirmed(count=>count==12);
         Check(queue.Count==0 && !paused && !QueueBadge.IsVisible && !ClearQueueButton.IsEnabled &&
