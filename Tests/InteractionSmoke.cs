@@ -26,11 +26,11 @@ public partial class MainWindow
             using var header=new BinaryReader(stream,System.Text.Encoding.ASCII,true);
             stream.Position=28;
             int bytesPerSecond=header.ReadInt32();
-            Check(bytesPerSecond>0 && stream.Length-44==(id=="warning"?2.5:1.5)*bytesPerSecond,"duration "+id);
+            Check(bytesPerSecond>0 && (stream.Length-44)*5==6L*bytesPerSecond,"duration "+id);
             if(id=="Codex")
             {
-                stream.Position=44+bytesPerSecond;
-                Check(bytesPerSecond==192000 && Enumerable.Range(0,bytesPerSecond/4).Any(_=>Math.Abs((int)header.ReadInt16())>256),"extended Codex tail");
+                stream.Position=44+bytesPerSecond*9/10;
+                Check(bytesPerSecond==192000 && Enumerable.Range(0,bytesPerSecond*3/20).Any(_=>Math.Abs((int)header.ReadInt16())>256),"extended Codex tail");
             }
             stream.Position=0;
             using var sound=new System.Media.SoundPlayer(stream);
@@ -100,6 +100,19 @@ public partial class MainWindow
         Enqueue(AddQueueButton,new());
         Check(queue.Count==1&&queue[0].Job.Bitrate==budget&&queue[0].Settings.Contains($"{budget} kbps"),"rate snapshot");
         Check(QueueBadge.IsVisible&&QueueCount.Text=="1"&&AddQueueButton.Content.ToString()=="已加入 1 项","queue feedback");
+        Check(Equals(AddQueueButton.Background,FindResource("BlueSoft")) &&
+            Equals(AddQueueButton.Foreground,FindResource("BlueInk")),"blue confirmation");
+        foreach(var count in new[]{"1","10","99","99+"})
+        {
+            QueueCount.Text=count;
+            UpdateLayout();
+            var bounds=QueueCount.TransformToAncestor(QueueBadge).TransformBounds(new Rect(QueueCount.RenderSize));
+            Check(QueueBadge.ActualWidth==QueueBadge.ActualHeight && QueueBadge.ActualHeight>0 &&
+                bounds.Left>=0 && bounds.Right<=QueueBadge.ActualWidth &&
+                Math.Abs(bounds.Left+bounds.Right-QueueBadge.ActualWidth)<=1 &&
+                Math.Abs(bounds.Top+bounds.Bottom-QueueBadge.ActualHeight)<=1, "round badge "+count);
+        }
+        RefreshQueueBadge();
         Nav.SelectedIndex=4;Tasks.SelectedIndex=0;
         Check(RunAllButton.IsEnabled&&!RetryButton.IsEnabled&&RemoveButton.IsEnabled&&!EmptyQueue.IsVisible,"waiting actions");
         RemoveTask(this,new());

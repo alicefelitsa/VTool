@@ -74,8 +74,8 @@ public partial class MainWindow
         {
             CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true,
             ArgumentList = { "-nostdin", "-v", "error", "-f", "wav", "-i", file,
-                "-af", "atempo=0.5,aecho=0.85:0.8:280|620|960:0.42|0.29|0.24,apad,afade=t=out:st=1.30:d=0.20",
-                "-t", "1.5", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", "-bitexact", "-f", "wav", "pipe:1" }
+                "-af", "atempo=0.61,aecho=0.85:0.8:235|510|810:0.42|0.29|0.24,apad,afade=t=out:st=1.04:d=0.16",
+                "-t", "1.2", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", "-bitexact", "-f", "wav", "pipe:1" }
         };
         using var p = Process.Start(info)!;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -88,7 +88,7 @@ public partial class MainWindow
         p.StandardOutput.BaseStream.CopyTo(buffer);
         p.WaitForExit();
         var wav = buffer.ToArray();
-        if (p.ExitCode != 0 || wav.Length != 44 + 72000 * 4 || !wav.AsSpan(36,4).SequenceEqual("data"u8))
+        if (p.ExitCode != 0 || wav.Length != 44 + 57600 * 4 || !wav.AsSpan(36,4).SequenceEqual("data"u8))
             throw new InvalidDataException("无法生成 Codex 提示音");
         // A pipe is not seekable. Finalize the RIFF sizes for SoundPlayer.
         BinaryPrimitives.WriteInt32LittleEndian(wav.AsSpan(4), wav.Length - 8);

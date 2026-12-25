@@ -157,7 +157,6 @@ public partial class MainWindow
         addedTimer.Stop();
         AddQueueButton.Content = $"已加入 {count} 项";
         AddQueueButton.Tag = "\uE73E";
-        AddQueueButton.SetResourceReference(StyleProperty, "GreenAction");
         addedTimer.Start();
     }
 
@@ -166,6 +165,5 @@ public partial class MainWindow
         addedTimer.Stop();
         AddQueueButton.Content = "加入队列";
         AddQueueButton.Tag = "\uE710";
-        AddQueueButton.SetResourceReference(StyleProperty, "BlueAction");
     }
 }

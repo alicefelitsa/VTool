@@ -59,9 +59,12 @@
             <StackPanel Orientation="Horizontal" Margin="0,2">
               <TextBlock FontFamily="Segoe MDL2 Assets" Text="" FontSize="17" Margin="0,2,10,0" />
               <TextBlock Text="任务队列" VerticalAlignment="Center"/>
-              <Border x:Name="QueueBadge" Background="{DynamicResource Brand}" CornerRadius="8" Padding="5,0" Margin="6,0,0,0" Visibility="Collapsed">
-                <TextBlock x:Name="QueueCount" Foreground="White" FontSize="11" VerticalAlignment="Center"/>
-              </Border>
+              <Grid x:Name="QueueBadge" Width="20" Height="20" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed">
+                <Ellipse Fill="{DynamicResource Brand}" />
+                <Viewbox Margin="2" Stretch="Uniform" StretchDirection="DownOnly">
+                  <TextBlock x:Name="QueueCount" Foreground="White" FontFamily="Segoe UI" FontSize="12" FontWeight="SemiBold" TextAlignment="Center"/>
+                </Viewbox>
+              </Grid>
             </StackPanel>
           </ListBoxItem>
         </ListBox>

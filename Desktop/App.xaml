@@ -84,10 +84,6 @@
       <Setter Property="Background" Value="{DynamicResource BlueSoft}"/>
       <Setter Property="Foreground" Value="{DynamicResource BlueInk}"/>
     </Style>
-    <Style x:Key="GreenAction" TargetType="Button" BasedOn="{StaticResource Action}">
-      <Setter Property="Background" Value="{DynamicResource GreenSoft}"/>
-      <Setter Property="Foreground" Value="{DynamicResource GreenInk}"/>
-    </Style>
     <Style x:Key="PauseAction" TargetType="Button" BasedOn="{StaticResource Action}">
       <Setter Property="Background" Value="{DynamicResource AmberSoft}"/>
       <Setter Property="Foreground" Value="{DynamicResource AmberInk}"/>
