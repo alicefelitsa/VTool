@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <DefineConstants Condition="'$(Smoke)'=='true'">$(DefineConstants);DESKTOP_SMOKE</DefineConstants>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <TargetFramework>net10.0-windows</TargetFramework>
     <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
     <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
@@ -23,6 +24,6 @@
     <PackageReference Include="Serilog.Sinks.File" Version="7.0.0" />
   </ItemGroup>
   <ItemGroup Condition="'$(Smoke)'=='true'">
-    <Compile Include="../Tests/DesktopSmoke.cs" />
+    <Compile Include="../Tests/*Smoke.cs" />
   </ItemGroup>
 </Project>

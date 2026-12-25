@@ -10,6 +10,13 @@ public partial class App : Application
     internal bool ActivateRequested() => activate?.WaitOne(0) == true;
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (e.Args is ["--install-update", var pid, var digest] && int.TryParse(pid, out int parentId))
+        {
+            Shutdown(PortableUpdate.Run(parentId, digest));
+            return;
+        }
+        PortableUpdate.ReadRestartInfo();
+        StartupUri = new Uri("MainWindow.xaml", UriKind.Relative);
 #if !DESKTOP_SMOKE
         single = new Mutex(true, @"Local\VTool.Desktop", out bool owner);
         activate = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\VTool.Activate");

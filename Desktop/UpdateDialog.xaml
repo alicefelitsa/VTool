@@ -1,0 +1,22 @@
+<Window x:Class="Studio.UpdateDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="VTool 更新" Icon="Assets/VTool.ico"
+ WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False" Width="430" SizeToContent="Height"
+ FontFamily="Microsoft YaHei UI" FontSize="13" Background="{DynamicResource Panel}" Foreground="{DynamicResource Ink}">
+  <WindowChrome.WindowChrome>
+    <WindowChrome CaptionHeight="36" ResizeBorderThickness="0" GlassFrameThickness="0" CornerRadius="16" UseAeroCaptionButtons="False"/>
+  </WindowChrome.WindowChrome>
+  <Border CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource Line}" Padding="23,18,23,20">
+    <StackPanel>
+      <DockPanel>
+        <Image Source="Assets/VTool.ico" Width="24" Height="24" Margin="0,0,10,0"/>
+        <TextBlock x:Name="Heading" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" Text="正在检查更新"/>
+      </DockPanel>
+      <TextBlock x:Name="Details" Margin="0,15,0,16" TextWrapping="Wrap" LineHeight="22" Foreground="{DynamicResource Sub}" Text="正在连接 GitHub…"/>
+      <ProgressBar x:Name="Bar" Height="4" Maximum="100" IsIndeterminate="True" Background="{DynamicResource Line}" Foreground="{DynamicResource Accent}" BorderThickness="0" Margin="0,0,0,18"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button x:Name="Back" Content="稍后" Click="Dismiss" Visibility="Collapsed"/>
+        <Button x:Name="ActionButton" Style="{StaticResource Primary}" Margin="0" MinWidth="79" Content="取消" Click="Accept"/>
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

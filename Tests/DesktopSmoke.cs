@@ -17,6 +17,12 @@ public partial class MainWindow
                 using var f=File.Create(Path.Combine(folder,name+".png"));png.Save(f);
             }
             try{
+                if(Environment.GetEnvironmentVariable("VTOOL_TEST_ARCHIVE") is string zip)
+                {
+                    await UpdateSmoke(zip,folder);
+                    Close();
+                    return;
+                }
                 for(int i=0;i<200&&(!Device.IsEnabled||assets.Count==0);i++)await Task.Delay(100);
                 await Task.Delay(900);
                 if(assets.Count==0)throw new Exception("导入失败");
@@ -38,6 +44,11 @@ public partial class MainWindow
                 Capture("light");
                 ThemeClick(this,new());Nav.SelectedIndex=1;SliceMode.SelectedIndex=5;
                 Capture("dark");
+                Width=MinWidth;Height=MinHeight;await Task.Delay(300);
+                Nav.SelectedIndex=0;
+                Capture("compact");
+                if(TitleBar.ActualWidth<650||Work.ActualWidth<310)throw new Exception("最小窗口布局异常");
+                Width=Math.Min(1160,workArea.Width);Height=Math.Min(780,workArea.Height);
                 ShowIt(View,true);ShowIt(Placeholder,false);
                 Nav.SelectedIndex=3;LayoutMode.SelectedIndex=3;
                 Nav.SelectedIndex=2;Start.Text="0.4";End.Text="2.4";Output.Text=folder;

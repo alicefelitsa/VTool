@@ -80,3 +80,12 @@ git diff --cached --check
 
 - 用户指定图片工具 ITool 作为窗口尺寸参考。实际启动 ITool 1.5.4 测得 125% 缩放下窗口为 1450 × 975 像素。Desktop/MainWindow.xaml 将 VTool 默认逻辑尺寸从 1280 × 844 改为 1160 × 780，保持居中。MainWindow.xaml.cs 将初始宽高限制在主显示器工作区内。
 - Tests/DesktopSmoke.cs 增加启动尺寸校验，窗口最大化、还原及 QSV 导出通过。检查截图确认底部按钮完整、右栏可滚动。新版单实例已启动，系统实测两款工具可见区域均为 1450 × 975，左上角均为 (555,208)。实测环境 Windows 10，未在 Windows 11 上复测。
+
+### 2026-12-26 · 0.2.0 窗口统一与在线更新
+
+- 姊妹项目 https://github.com/alicefelitsa/ITool.git，参考 main 的 aea76e4（1.5.4）中 Chrome.cs、WindowSize.cs、ReleaseUpdate.cs、PortableUpdate.cs 和发布流程，按用户要求适配 VTool。保留浅色和深色主题。初始 1160 × 780，最小 890 × 590，标题栏 36，圆角轮廓 8。Desktop/WindowFrame.cs 根据显示器工作区、窗口边界和 DPI 修正最大化边缘，app.manifest 启用 PerMonitorV2。窗口尺寸和最大化状态与主题、侧栏一起存入 SQLite，最小化退出不影响上次最大化状态。
+- Desktop/Desktop.csproj 的 Version 是版本号来源。标题栏右侧“检查更新”仅由用户触发，Desktop/UpdateDialog.xaml 及其后台代码处理确认、进度、取消和异常。ReleaseUpdate.cs 从 alicefelitsa/VTool 读取 GitHub 最新正式 Release，按 VTool-X.Y.Z-win-x64.zip 选取附件，核对大小和 SHA-256。导入或队列运行时不安装。更新重启前保存素材路径，未入队编辑不保证保留。
+- PortableUpdate.cs 用当前版本运行时的私有副本启动更新进程。核对同目录父进程、版本及包内容，旧版退出后逐文件备份替换，等待新版渲染确认，替换或启动失败尝试回滚。普通用户权限操作，不从任意 URL 启动更新。适配自包含多文件结构，保留 FFmpeg、FFprobe、LibVLC 依赖，不能直接套用 ITool 单文件包。
+- 发布步骤见 README。先改项目版本、构建、运行 Smoke.ps1，然后用 Publish.ps1 创建干净 ZIP，再用 UpdateSmoke.ps1（PowerShell 7.4+）独立测试。执行 Run.ps1 供用户验收。源码和开发文档推送 main，ZIP 不进 Git，未经明确授权不创建公开 Release。本次本机包 release/VTool-0.2.0-win-x64.zip，未发布到 GitHub。目前线上接口返回无正式版本，不代表检查失败。
+- 复现与修正：第一次测试包包含 .pdb，更新器拒绝了它。测试脚本同步正式构建的 DebugType=None，未放宽校验。自动审批阻止递归清理首次失败的 work/upgrade-dfa7c539361b4820a1d7a40cae5b2f4a 目录，仍在已忽略的 work 内。后续成功用例会回收测试程序和解压目录。
+- 本机 Windows 10，125% 下实际 1450 × 975，最小布局、深浅主题、最大化与还原、QSV 冒烟通过。两轮隔离测试验证正式 ZIP 解压、真实 GitHub 无发行版响应、模拟下载、本地测试程序从 0.0.1 更新到 0.2.0、自动重启、940 × 625 还原尺寸及最大化和深色主题恢复、清理、错误摘要和越界路径拒绝、模拟替换失败回滚。未实测 GitHub 正式附件下载、Windows 11 和跨物理多屏 DPI 切换。

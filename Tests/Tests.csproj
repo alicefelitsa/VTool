@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="DesktopSmoke.cs" />
+    <Compile Remove="*Smoke.cs" />
     <ProjectReference Include="../Engine/Engine.csproj" />
   </ItemGroup>
 </Project>

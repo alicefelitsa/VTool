@@ -47,18 +47,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        // Match ITool's 1160 × 780 logical size while keeping the taskbar accessible.
-        var area = SystemParameters.WorkArea;
-        MinWidth = Math.Min(MinWidth, area.Width);
-        MinHeight = Math.Min(MinHeight, area.Height);
-        Width = Math.Min(Width, area.Width);
-        Height = Math.Min(Height, area.Height);
-        StateChanged += (_, _) =>
-        {
-            bool maximized = WindowState == WindowState.Maximized;
-            MaximizeButton.Content = maximized ? "\uE923" : "\uE922";
-            MaximizeButton.ToolTip = maximized ? "还原" : "最大化";
-        };
+        ConfigureWindow();
         SetSidebar(!store.Load<bool>("sidebarHidden"));
         Log.Logger = new LoggerConfiguration().WriteTo.File(Path.Combine(Storage.Home, "vtool-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 7).CreateLogger();
         Core.Initialize();
@@ -108,6 +97,11 @@ public partial class MainWindow : Window
         };
         Seek.ValueChanged += (_, _) => { if (!updating && player.IsSeekable) player.Time = (long)(Seek.Value * 1000); };
         RefreshOptions();
+        ContentRendered += (_, _) =>
+        {
+            PortableUpdate.CleanRunner();
+            if (PortableUpdate.RolledBack) MessageBox.Show(this, "新版未能启动，已恢复原版本。", "VTool");
+        };
         Loaded += async (_, _) =>
         {
             await Detect();
@@ -132,7 +126,7 @@ public partial class MainWindow : Window
                 restartPending = true;
                 Status.Text = QueueHint.Text = "新版本已准备好，队列处理完毕后自动重启";
             }
-            if (restartPending && !running)
+            if (restartPending && !running && !updateOpen)
             {
                 store.Save("reopen", assets.Select(a => a.Path).ToArray());
                 Close();
@@ -142,6 +136,7 @@ public partial class MainWindow : Window
         HookSmoke();
         Closing += (_, e) =>
         {
+            if (updateOpen) { e.Cancel = true; return; }
             if (running)
             {
                 e.Cancel = true;
@@ -151,7 +146,7 @@ public partial class MainWindow : Window
                 }
                 return;
             }
-            signals.Stop(); lifetime.Cancel(); timer.Stop(); SaveSettings(); SaveQueue(); store.Dispose();
+            RememberWindow(); signals.Stop(); lifetime.Cancel(); timer.Stop(); SaveSettings(); SaveQueue(); store.Dispose();
             View.MediaPlayer = null; player.Stop(); player.Dispose(); vlc.Dispose(); Log.CloseAndFlush();
         };
     }
@@ -272,6 +267,7 @@ public partial class MainWindow : Window
     {
         if (Nav.SelectedIndex == 4) Nav.SelectedIndex = 0;
         int failed = 0;
+        importsActive++;
         try
         {
             var ext = Videos.Split('|')[1].Replace("*", "").Split(';');
@@ -292,6 +288,7 @@ public partial class MainWindow : Window
             Status.Text = $"已导入 {all.Length - failed} 项" + (failed == 0 ? "" : $"，{failed} 项无法识别，详见本地日志");
         }
         catch (Exception ex) { Error(ex); }
+        finally { importsActive--; }
     }
     void SelectFile()
     {
