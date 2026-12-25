@@ -113,3 +113,8 @@ git diff --cached --check
 - 发布 https://github.com/alicefelitsa/VTool/releases/tag/v0.2.1 ，标签指向 2fedb3f843e45bf3aaf45e042346488a41ebd59e，Release ID 497630718，附件 VTool-0.2.1-win-x64.zip 为 389183652 字节，SHA-256 为 95d1a179903324bef5efa60e9378aebcb012713928e25e58ba8158f27d07a4de。隔离 UpdateSmoke、旧客户端发现更新、公开下载完整性均通过。旧版弹窗无法由自动化单独定位，关闭本次启动的空闲旧进程后由 Run.ps1 启动，核对主程序、桌面及引擎 DLL 与正式包一致。真实升级按钮未点击。
 - 发布后用户反馈更新弹窗图标模糊。原来直接用 Image 缩放 ICO，现将侧栏 BrandMark 移到 App.xaml 的 VToolLogo 矢量模板，MainWindow 和 UpdateDialog 共用。BuildIcon.ps1 改读 App.xaml，重生成 ICO 字节一致，系统图标继续使用 ICO。DesktopSmoke 增加 96/120/144/192 DPI 离屏渲染、路径、颜色和右缘检查，已逐图复核。Smoke.ps1 和 Run.ps1 通过，单实例，打开检查更新显示已是最新版本。
 - 图标修复仅在 main 和本机开发构建，版本显示仍为 0.2.1，不覆盖公开 ZIP，下次发布须递增版本。
+
+### 2026-12-26 · 0.2.2 稳定版准备
+
+- 用户要求把矢量图标修复正式发布并实际进行 0.2.1 → 0.2.2 在线升级。Desktop.csproj 与 README 更新版本，包含 6da3b1b 的共用图标和四档 DPI 测试。保持旧版本附件不变。
+- 用 Verify.ps1 回归，Publish.ps1 打包，UpdateSmoke.ps1 验证隔离安装及回滚。线上复测使用 SHA-256 与公开附件一致的 0.2.1 ZIP 和单独的 VTOOL_STATE_DIR，避免污染个人队列。旧版弹窗不便由桌面工具单独定位，因此使用仅限旧版测试进程的本地 .NET 集成测试调用 CheckUpdates 和 Accept 原始处理方法。下载、校验、替换、启动和清理均使用正式程序自身逻辑，不模拟 GitHub，不修改旧包或新版二进制。
