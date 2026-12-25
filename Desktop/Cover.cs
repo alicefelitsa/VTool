@@ -17,14 +17,6 @@ public partial class MainWindow
         ShowIt(Cover, false);
     }
 
-    void RevealVideo()
-    {
-        if (Files.SelectedItem is not Asset) return;
-        ClearCover();
-        ShowIt(View, true);
-        FitPreview();
-    }
-
     async void LoadCover(Asset asset)
     {
         using var request = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);

@@ -91,7 +91,7 @@ public partial class MainWindow : Window
         assets.CollectionChanged += (_, _) => FileCount.Text = "素材列表   " + assets.Count;
         timer.Tick += (_, _) =>
         {
-            if (!Seek.IsMouseCaptureWithin && !seekDelay.IsEnabled && player.Time >= 0)
+            if (Cover.Visibility != Visibility.Visible && !Seek.IsMouseCaptureWithin && !seekDelay.IsEnabled && player.Time >= 0)
             {
                 updating = true; Seek.Value = player.Time / 1000d; updating = false;
             }
@@ -308,6 +308,7 @@ public partial class MainWindow : Window
     void SelectFile()
     {
         ClearCover();
+        pendingPausedSeek = null;
         seekDelay.Stop(); timer.Stop(); player.Stop(); ShowIt(View, false); ShowIt(Placeholder, true); Seek.Value = 0; Clock.Text = "00:00:00 / 00:00:00"; SetPlaying(false);
         AudioTracks.Children.Clear(); SubTracks.Children.Clear();
         if (Files.SelectedItem is not Asset a) { UpdateRateHint(); return; }
@@ -319,15 +320,13 @@ public partial class MainWindow : Window
         }
         UpdateRateHint();
         ShowIt(Placeholder, false);
-        View.Visibility = Visibility.Hidden;
         LoadCover(a);
-        OpenPreview(a, 0, true);
         timer.Start();
     }
     void Play(object s, RoutedEventArgs e)
     {
-        if (Files.SelectedIndex < 0) return;
-        RevealVideo();
+        if (Files.SelectedItem is not Asset a) return;
+        if (Cover.Visibility == Visibility.Visible) { OpenPreview(a, Seek.Value, false); return; }
         if (player.IsPlaying) player.Pause();
         else { if (player.State == VLCState.Ended) player.Stop(); player.Play(); }
     }

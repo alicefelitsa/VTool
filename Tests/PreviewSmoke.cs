@@ -14,16 +14,12 @@ public partial class MainWindow
         void Note(string msg)=>File.AppendAllText(Path.Combine(root,"preview.log"),msg+"\n");
 
         Volume.Value=0;
-        if(Environment.GetEnvironmentVariable("VTOOL_SOFT")=="1"){
-            HardwarePreview.IsChecked=false;
-            OpenPreview(assets.First(),0,true);
-            await Task.Delay(900);
-        }
-        using var media=player.Media!;
+        if(Environment.GetEnvironmentVariable("VTOOL_SOFT")=="1") HardwarePreview.IsChecked=false;
         bool compare=int.TryParse(Environment.GetEnvironmentVariable("VTOOL_COMPARE_SECONDS"),out int start);
-        player.Time=compare?start*1000L:105000;
+        Seek.Value=compare?start:105;
         Play(this,new());
         await Task.Delay(1600);
+        using var media=player.Media ?? throw new Exception("播放未启动");
         async Task Measure(string mode)
         {
             var before=media.Statistics;

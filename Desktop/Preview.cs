@@ -12,6 +12,7 @@ public partial class MainWindow
 {
     record Playback(int Volume, bool Muted, bool Hardware);
     bool muted, softwareRetry;
+    long? pendingPausedSeek;
     string decoder = "";
     readonly DispatcherTimer seekDelay = new() { Interval = TimeSpan.FromMilliseconds(100) };
 
@@ -26,6 +27,14 @@ public partial class MainWindow
         HardwarePreview.IsChecked = saved.Hardware;
         Volume.ValueChanged += (_, _) => { muted = false; ApplyVolume(); };
         ApplyVolume();
+        // Some decoders ignore start-time until their first paused frame is ready.
+        player.Paused += (_, _) => Dispatcher.InvokeAsync(() =>
+        {
+            if (lifetime.IsCancellationRequested || pendingPausedSeek is not long target ||
+                player.State != VLCState.Paused || !player.IsSeekable) return;
+            pendingPausedSeek = null;
+            player.Time = target;
+        });
         // VLC calls these events from its own threads. Never reenter the player from a callback.
         player.Playing += (_, _) => Dispatcher.InvokeAsync(() =>
         {
@@ -43,12 +52,12 @@ public partial class MainWindow
         };
         HardwarePreview.Click += (_, _) =>
         {
-            if (Files.SelectedItem is Asset a)
+            if (Cover.Visibility != Visibility.Visible && Files.SelectedItem is Asset a)
                 OpenPreview(a, Seek.Value, !player.IsPlaying);
         };
         player.EncounteredError += (_, _) => Dispatcher.InvokeAsync(() =>
         {
-            if (lifetime.IsCancellationRequested || player.State != VLCState.Error || Files.SelectedItem is not Asset a) return;
+            if (lifetime.IsCancellationRequested || Cover.Visibility == Visibility.Visible || player.State != VLCState.Error || Files.SelectedItem is not Asset a) return;
             if (!softwareRetry && HardwarePreview.IsChecked == true)
             {
                 Status.Text = "预览失败，正在尝试软件解码";
@@ -58,8 +67,7 @@ public partial class MainWindow
         });
         Seek.ValueChanged += (_, _) =>
         {
-            if (updating || !player.IsSeekable) return;
-            RevealVideo();
+            if (updating || (Cover.Visibility != Visibility.Visible && !player.IsSeekable)) return;
             seekDelay.Stop();
             seekDelay.Start();
             Clock.Text = Time(Seek.Value) + " / " + Time(Seek.Maximum);
@@ -72,7 +80,10 @@ public partial class MainWindow
     {
         if (!seekDelay.IsEnabled) return;
         seekDelay.Stop();
-        if (player.IsSeekable) player.Time = (long)(Seek.Value * 1000);
+        pendingPausedSeek = null;
+        if (Cover.Visibility == Visibility.Visible && Files.SelectedItem is Asset a)
+            OpenPreview(a, Seek.Value, true);
+        else if (player.IsSeekable) player.Time = (long)(Seek.Value * 1000);
     }
 
     // Keep letterboxing in WPF so resizing the native video surface cannot leave stale margins.
@@ -133,7 +144,18 @@ public partial class MainWindow
     {
         seekDelay.Stop();
         player.Stop();
+        // VLC creates a separate output window if playback starts without the WPF host.
+        ShowIt(View, true);
+        UpdateLayout();
         FitPreview();
+        UpdateLayout();
+        if (!View.IsVisible || player.Hwnd == 0)
+        {
+            ShowIt(View, false);
+            Status.Text = "预览窗口尚未就绪，请重新播放";
+            return;
+        }
+        ClearCover();
         softwareRetry = forceSoftware;
         decoder = "";
         bool hw = HardwarePreview.IsChecked == true && !forceSoftware;
@@ -142,7 +164,8 @@ public partial class MainWindow
         using var media = new Media(vlc, new Uri(a.Path));
         media.AddOption(hw ? ":avcodec-hw=any" : ":avcodec-hw=none");
         if (paused) media.AddOption(":start-paused");
-        if (start > 0) media.AddOption(FormattableString.Invariant($":start-time={start:F3}"));
+        pendingPausedSeek = paused && start > 0 ? (long)(start * 1000) : null;
+        if (!paused && start > 0) media.AddOption(FormattableString.Invariant($":start-time={start:F3}"));
         player.Play(media);
         ApplyVolume();
     }

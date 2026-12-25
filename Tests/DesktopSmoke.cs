@@ -6,6 +6,9 @@ using System.Windows.Media.Imaging;
 namespace Studio;
 public partial class MainWindow
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool IsChild(nint parent, nint child);
+
     partial void HookSmoke(){
         Loaded+=async(_,_)=>{
             string folder=Storage.Home;
@@ -27,7 +30,7 @@ public partial class MainWindow
                 await Task.Delay(900);
                 if(assets.Count==0)throw new Exception("导入失败");
                 for(int i=0;i<100 && CoverImage.Source==null;i++)await Task.Delay(100);
-                if(CoverImage.Source==null || !Cover.IsVisible || View.IsVisible || player.IsPlaying || Seek.Value!=0)
+                if(CoverImage.Source==null || !Cover.IsVisible || View.IsVisible || player.Media!=null || Seek.Value!=0)
                     throw new Exception("默认封面或初始播放位置异常");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
@@ -66,6 +69,12 @@ public partial class MainWindow
                 }
                 dialog.Close();
                 Volume.Value=0;
+                Seek.Value=1;
+                CommitSeek();
+                await Task.Delay(1000);
+                if(!View.IsVisible || Cover.IsVisible || !IsChild(new System.Windows.Interop.WindowInteropHelper(this).Handle,player.Hwnd)
+                    || player.IsPlaying || Math.Abs(player.Time-1000)>250)
+                    throw new Exception($"封面定位未进入内嵌暂停预览 {player.State} {player.Time}");
                 Play(this,new());await Task.Delay(650);player.Pause();await Task.Delay(250);
                 Volume.Value=37;
                 await Task.Delay(200);
