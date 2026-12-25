@@ -307,6 +307,7 @@ public partial class MainWindow : Window
     }
     void SelectFile()
     {
+        ClearCover();
         seekDelay.Stop(); timer.Stop(); player.Stop(); ShowIt(View, false); ShowIt(Placeholder, true); Seek.Value = 0; Clock.Text = "00:00:00 / 00:00:00"; SetPlaying(false);
         AudioTracks.Children.Clear(); SubTracks.Children.Clear();
         if (Files.SelectedItem is not Asset a) { UpdateRateHint(); return; }
@@ -317,13 +318,16 @@ public partial class MainWindow : Window
             (t.Type == "audio" ? AudioTracks : SubTracks).Children.Add(box);
         }
         UpdateRateHint();
-        ShowIt(Placeholder, false); ShowIt(View, true);
+        ShowIt(Placeholder, false);
+        View.Visibility = Visibility.Hidden;
+        LoadCover(a);
         OpenPreview(a, 0, true);
         timer.Start();
     }
     void Play(object s, RoutedEventArgs e)
     {
         if (Files.SelectedIndex < 0) return;
+        RevealVideo();
         if (player.IsPlaying) player.Pause();
         else { if (player.State == VLCState.Ended) player.Stop(); player.Play(); }
     }

@@ -144,6 +144,10 @@
                 <TextBlock Text="拖入视频或文件夹" Foreground="{DynamicResource Ink}" FontWeight="SemiBold" FontSize="16" HorizontalAlignment="Center" Margin="0,16,0,7" />
                 <TextBlock Text="MP4   ·   MKV   ·   MOV   ·   AVI   ·   WEBM" Foreground="{DynamicResource Sub}" FontSize="12" HorizontalAlignment="Center" />
               </StackPanel>
+              <Grid x:Name="Cover" Visibility="Collapsed" Margin="4" IsHitTestVisible="False">
+                <TextBlock x:Name="CoverHint" Text="正在生成预览…" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource Sub}"/>
+                <Image x:Name="CoverImage" Stretch="Uniform"/>
+              </Grid>
               <Grid x:Name="PreviewSurface" ClipToBounds="True" SizeChanged="ResizePreview"
                     Visibility="{Binding Visibility, ElementName=View}">
                 <v:VideoView x:Name="View" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>

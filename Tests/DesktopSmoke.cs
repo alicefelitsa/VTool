@@ -26,6 +26,9 @@ public partial class MainWindow
                 for(int i=0;i<200&&(!Device.IsEnabled||assets.Count==0);i++)await Task.Delay(100);
                 await Task.Delay(900);
                 if(assets.Count==0)throw new Exception("导入失败");
+                for(int i=0;i<100 && CoverImage.Source==null;i++)await Task.Delay(100);
+                if(CoverImage.Source==null || !Cover.IsVisible || View.IsVisible || player.IsPlaying || Seek.Value!=0)
+                    throw new Exception("默认封面或初始播放位置异常");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
                 if(Environment.GetEnvironmentVariable("VTOOL_PREVIEW_TEST")=="1"){
@@ -91,7 +94,7 @@ public partial class MainWindow
                 if(WindowState!=WindowState.Maximized)throw new Exception("最大化失败");
                 ToggleMaximize(this,new());await Task.Delay(350);
                 if(WindowState!=WindowState.Normal)throw new Exception("窗口还原失败");
-                ShowIt(View,false);ShowIt(Placeholder,true);
+                ClearCover();ShowIt(View,false);ShowIt(Placeholder,true);
                 Capture("light");
                 await LayoutCases(Capture);
                 Nav.SelectedIndex=0;

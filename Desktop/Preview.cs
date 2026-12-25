@@ -59,6 +59,7 @@ public partial class MainWindow
         Seek.ValueChanged += (_, _) =>
         {
             if (updating || !player.IsSeekable) return;
+            RevealVideo();
             seekDelay.Stop();
             seekDelay.Start();
             Clock.Text = Time(Seek.Value) + " / " + Time(Seek.Maximum);
