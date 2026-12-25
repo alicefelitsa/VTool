@@ -100,8 +100,8 @@ public partial class MainWindow
         Enqueue(AddQueueButton,new());
         Check(queue.Count==1&&queue[0].Job.Bitrate==budget&&queue[0].Settings.Contains($"{budget} kbps"),"rate snapshot");
         Check(QueueBadge.IsVisible&&QueueCount.Text=="1"&&AddQueueButton.Content.ToString()=="已加入 1 项","queue feedback");
-        Check(Equals(AddQueueButton.Background,FindResource("BlueSoft")) &&
-            Equals(AddQueueButton.Foreground,FindResource("BlueInk")),"blue confirmation");
+        Check(Equals(AddQueueButton.Background,FindResource("AddedSoft")) &&
+            Equals(AddQueueButton.Foreground,FindResource("AddedInk")),"indigo confirmation");
         foreach(var count in new[]{"1","10","99","99+"})
         {
             QueueCount.Text=count;

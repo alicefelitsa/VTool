@@ -259,6 +259,7 @@ public partial class MainWindow : Window
         Brush("DoneInk", "#405D87", "#AEC4E6");
         Brush("Brand", "#305BDD", "#4168DF");
         Brush("BlueSoft", "#EAF0FF", "#243758"); Brush("BlueInk", "#254FC3", "#A5C3FF");
+        Brush("AddedSoft", "#DBDFFF", "#393862"); Brush("AddedInk", "#423DA7", "#D3CFFF");
         Brush("AmberSoft", "#FFF0D5", "#48351D"); Brush("AmberInk", "#854600", "#FFD18B");
         Brush("RedSoft", "#FFECEC", "#4C272F"); Brush("RedInk", "#B32437", "#FFADB4");
         Theme.Text = dark ? "切换浅色主题" : "切换深色主题";

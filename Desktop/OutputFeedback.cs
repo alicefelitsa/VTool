@@ -156,6 +156,8 @@ public partial class MainWindow
     {
         addedTimer.Stop();
         AddQueueButton.Content = $"已加入 {count} 项";
+        AddQueueButton.SetResourceReference(Control.BackgroundProperty, "AddedSoft");
+        AddQueueButton.SetResourceReference(Control.ForegroundProperty, "AddedInk");
         AddQueueButton.Tag = "\uE73E";
         addedTimer.Start();
     }
@@ -164,6 +166,8 @@ public partial class MainWindow
     {
         addedTimer.Stop();
         AddQueueButton.Content = "加入队列";
+        AddQueueButton.ClearValue(Control.BackgroundProperty);
+        AddQueueButton.ClearValue(Control.ForegroundProperty);
         AddQueueButton.Tag = "\uE710";
     }
 }

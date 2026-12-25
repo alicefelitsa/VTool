@@ -82,8 +82,19 @@ public partial class MainWindow
         Output.Text=Storage.Home;
         SizeTarget.SelectedIndex=2;Enqueue(AddQueueButton,new());
         capture("added");
+        for(int i=0;i<2;i++)
+        {
+            ThemeClick(this,new());
+            UpdateLayout();
+            Check(Equals(AddQueueButton.Background,FindResource("AddedSoft")) &&
+                Equals(AddQueueButton.Foreground,FindResource("AddedInk")) &&
+                ((SolidColorBrush)AddQueueButton.Background).Color!=((SolidColorBrush)FindResource("BlueSoft")).Color,
+                $"distinct confirmation dark={dark}");
+        }
         await Task.Delay(3200);
         Check(Equals(AddQueueButton.Content,"加入队列")&&QueueBadge.IsVisible,"feedback timeout");
+        Check(Equals(AddQueueButton.Background,FindResource("BlueSoft")) &&
+            Equals(AddQueueButton.Foreground,FindResource("BlueInk")),"restore queue colors");
         Nav.SelectedIndex=4;Tasks.SelectedIndex=0;capture("waiting");
         IEnumerable<DependencyObject> Children(DependencyObject parent)
         {
