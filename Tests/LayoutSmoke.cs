@@ -41,6 +41,19 @@ public partial class MainWindow
                         Check(Math.Abs((button.Top-Box(TitleBar).Top)-(Box(panel).Top-button.Bottom))<=1,
                             id+" title spacing "+panel.Name);
                     }
+                    if(page==0)
+                    {
+                        int selected=SizeTarget.SelectedIndex;
+                        Check(SizeTarget.Items.Cast<string>().SequenceEqual(new[]{"不限制","压缩至原片的 90%","压缩至原片的 70%","压缩至原片的 50%","压缩至原片的 30%"}),id+" size options");
+                        SizeTarget.SelectedIndex=2;
+                        UpdateLayout();
+                        var sizeLabel=new TextBlock{Text=SizeTarget.Text,FontFamily=SizeTarget.FontFamily,FontSize=SizeTarget.FontSize};
+                        sizeLabel.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
+                        Check(sizeLabel.Text=="压缩至原片的 70%" && sizeLabel.DesiredSize.Width+32<=SizeTarget.ActualWidth,id+" size fits");
+                        capture(id+"-size");
+                        SizeTarget.SelectedIndex=selected;
+                        UpdateLayout();
+                    }
                     capture(id);
                     if(page==0)
                     {

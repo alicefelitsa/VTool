@@ -16,7 +16,7 @@ public partial class MainWindow
 
     void SetupOutputFeedback()
     {
-        Init(SizeTarget, targets.Select(n => n == 0 ? "不限制" : $"原片的 {n}%").ToArray());
+        Init(SizeTarget, targets.Select(n => n == 0 ? "不限制" : $"压缩至原片的 {n}%").ToArray());
         SizeTarget.SelectedIndex = Math.Max(0, Array.IndexOf(targets, store.Load<int>("targetPercent")));
         foreach (var selector in new Selector[] { SizeTarget, Quality, Format, Codec })
             selector.SelectionChanged += (_, _) => UpdateRateHint();
@@ -32,11 +32,11 @@ public partial class MainWindow
     {
         // Reserve room for container overhead. The encoder targets an average, not a hard limit.
         double seconds = asset.Source.Duration;
-        if (!double.IsFinite(seconds) || seconds <= 0) throw new ArgumentException("无法获取时长，请取消目标体积。");
+        if (!double.IsFinite(seconds) || seconds <= 0) throw new ArgumentException("无法获取时长，请将“输出文件大小”设为“不限制”。");
         double kbps = asset.Bytes * 8d / 1000 / seconds * percent / 100 * (format == "ts" ? .90 : .97)
             - Processor.AudioKbps * Processor.AudioCount(asset.Source, audio);
         if (kbps < 50 || kbps > 1000000)
-            throw new ArgumentException($"{asset.Name} 的目标码率超出范围，请调整体积比例或音轨。");
+            throw new ArgumentException($"{asset.Name} 的目标码率超出范围，请调整输出文件大小或音轨。");
         return (int)kbps;
     }
 
@@ -47,7 +47,7 @@ public partial class MainWindow
         int percent = TargetPercent;
         bool manual = percent == 0 && !string.IsNullOrWhiteSpace(Bitrate.Text);
         ShowIt(TargetBox, encode);
-        TargetColumn.Width = encode ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        TargetColumn.Width = encode ? new GridLength(1.3, GridUnitType.Star) : new GridLength(0);
         RateBox.Margin = encode ? new Thickness(0,0,5,0) : default;
         Bitrate.IsEnabled = percent == 0;
         Quality.IsEnabled = !hls && percent == 0 && !manual;
@@ -66,7 +66,7 @@ public partial class MainWindow
             try
             {
                 int rate = TargetRate(asset, percent, Rule(true), formats[Format.SelectedIndex]);
-                RateHint.Text = $"{prefix} → 每档目标约 {asset.Bytes / 1048576d * percent / 100:F1} MB\n视频 {rate} kbps · 实际体积会有偏差";
+                RateHint.Text = $"{prefix} → 每档约 {asset.Bytes / 1048576d * percent / 100:F1} MB\n视频 {rate} kbps · 实际大小可能有偏差";
             }
             catch (ArgumentException ex) { RateHint.Text = ex.Message; }
             return;

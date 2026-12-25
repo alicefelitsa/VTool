@@ -296,8 +296,8 @@
                   <TextBox x:Name="Bitrate" ToolTip="留空使用画质预设，填写后按指定码率编码"/>
                 </StackPanel>
                 <StackPanel x:Name="TargetBox" Grid.Column="1" Margin="5,0,0,0">
-                  <TextBlock Style="{StaticResource Hint}" Text="目标体积"/>
-                  <ComboBox x:Name="SizeTarget" ToolTip="按每个原文件的大小估算目标码率，实际体积会有偏差"/>
+                  <TextBlock Style="{StaticResource Hint}" Text="输出文件大小"/>
+                  <ComboBox x:Name="SizeTarget" AutomationProperties.Name="输出文件大小" ToolTip="按每个原文件的大小估算码率，实际输出文件大小可能有偏差"/>
                 </StackPanel>
               </Grid>
               <TextBlock x:Name="RateHint" Foreground="{DynamicResource Sub}" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0" LineHeight="18"/>
