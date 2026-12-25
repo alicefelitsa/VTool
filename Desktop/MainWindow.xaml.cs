@@ -47,6 +47,12 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        // Match ITool's 1160 × 780 logical size while keeping the taskbar accessible.
+        var area = SystemParameters.WorkArea;
+        MinWidth = Math.Min(MinWidth, area.Width);
+        MinHeight = Math.Min(MinHeight, area.Height);
+        Width = Math.Min(Width, area.Width);
+        Height = Math.Min(Height, area.Height);
         StateChanged += (_, _) =>
         {
             bool maximized = WindowState == WindowState.Maximized;

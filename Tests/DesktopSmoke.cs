@@ -22,6 +22,10 @@ public partial class MainWindow
                 if(assets.Count==0)throw new Exception("导入失败");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
+                var workArea=SystemParameters.WorkArea;
+                if(Math.Abs(ActualWidth-Math.Min(1160,workArea.Width))>1 ||
+                   Math.Abs(ActualHeight-Math.Min(780,workArea.Height))>1)
+                    throw new Exception("启动尺寸与 ITool 规格不符");
                 var initialWidth=Work.ActualWidth;
                 ToggleSidebar(this,new());UpdateLayout();
                 if(Work.ActualWidth<=initialWidth)throw new Exception("侧栏收起失败");

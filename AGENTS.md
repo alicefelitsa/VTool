@@ -75,3 +75,8 @@ git diff --cached --check
 - 用户希望参考 Codex 工具解决系统标题栏与主题割裂。Desktop/MainWindow.xaml 改用 WindowChrome，将功能名称、侧栏开关、素材导入和窗口按钮合并到同一顶栏。保留蓝色 V 标识，使用灰白、炭黑双主题。折叠侧栏释放预览空间，状态随主题一起保存在本机。
 - Desktop/App.xaml 与 MainWindow.xaml.cs 统一按钮、输入框、复选框、滚动条、时间轴、列表、空预览和队列的配色及交互。后续增加控件沿用 DynamicResource 主题色。标题栏可点击的控件须开启 WindowChrome.IsHitTestVisibleInChrome。
 - Tests/DesktopSmoke.cs 增加侧栏宽度、最大化与还原检查。Windows 10 上编译零警告，深浅主题截图已检查，QSV 两秒导出通过，Run.ps1 切换新版并确认单实例。未验证 Windows 11 最大化按钮悬停贴靠菜单及多屏不同 DPI 切换。
+
+### 2026-12-26 · 对齐姊妹软件 ITool 启动尺寸
+
+- 用户指定图片工具 ITool 作为窗口尺寸参考。实际启动 ITool 1.5.4 测得 125% 缩放下窗口为 1450 × 975 像素。Desktop/MainWindow.xaml 将 VTool 默认逻辑尺寸从 1280 × 844 改为 1160 × 780，保持居中。MainWindow.xaml.cs 将初始宽高限制在主显示器工作区内。
+- Tests/DesktopSmoke.cs 增加启动尺寸校验，窗口最大化、还原及 QSV 导出通过。检查截图确认底部按钮完整、右栏可滚动。新版单实例已启动，系统实测两款工具可见区域均为 1450 × 975，左上角均为 (555,208)。实测环境 Windows 10，未在 Windows 11 上复测。
