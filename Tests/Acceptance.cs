@@ -336,6 +336,32 @@ static class Acceptance
             });
             await Test("audio-none", async () => Require(!(await processor.Inspect(await Single(j with { Audio = "" }))).Audio.Any(), "unexpected audio"));
             await Test("stream-index", async () => Require((await processor.Inspect(await Single(j with { Audio = "2", Subs = "3" }))).Audio.Single().Language == "chi", "selection"));
+            foreach (var slice in new[] { Slice.HlsTs, Slice.HlsMp4 })
+            foreach (bool external in new[] { false, true })
+            await Test($"{slice}-second-audio-burn-{(external ? "external" : "embedded")}", async () =>
+            {
+                var black = PathIn($"{slice}-{external}.mkv");
+                FF("-f", "lavfi", "-i", "color=black:s=640x360:r=25:d=4", "-i", video,
+                    "-map", "0:v", "-map", "1:a", "-map", "1:s", "-c", "copy", "-c:v", "libx264", black);
+                var folder = await processor.Run(j with
+                {
+                    Files = [black], Mode = Mode.Split, Slice = slice, Parameter = "1", Audio = "2",
+                    Burn = true, Subs = external ? "" : "first",
+                    External = external ? Path.Combine(Path.GetDirectoryName(video)!, "字幕.srt") : ""
+                });
+                var entry = Path.Combine(folder, "index.m3u8");
+                var master = File.ReadAllText(entry);
+                Require(Regex.Matches(master, "TYPE=AUDIO").Count == 1 && !master.Contains("TYPE=SUBTITLES"), "unexpected tracks");
+                // Measure the steady tone away from AAC priming and end padding.
+                var stats = Tool("ffmpeg", "-hide_banner", "-xerror", "-i", entry,
+                    "-map", "0:v:0", "-map", "0:a:0", "-af", "atrim=start=1:end=3,aresample=44100,astats",
+                    "-vf", "fps=1,signalstats,metadata=print:key=lavfi.signalstats.YMAX", "-f", "null", "-");
+                var rate = double.Parse(Regex.Match(stats, @"Zero crossings rate: ([0-9.]+)").Groups[1].Value);
+                Require(Math.Abs(rate * 44100 / 2 - 880) < 25, "expected second tone at 880 Hz");
+                var peaks = Regex.Matches(stats, @"YMAX=(\d+)").Select(m => int.Parse(m.Groups[1].Value)).ToArray();
+                Require(peaks.Length >= 4 && peaks[0] > 150 && peaks[1] > 150 && peaks[3] < 40,
+                    "expected white subtitles across segment boundary then black, got " + string.Join(",", peaks));
+            });
             await Test("external-burn", async () =>
             {
                 var path = PathIn("Tom's [字幕],你好.srt");
@@ -371,12 +397,14 @@ static class Acceptance
                 await Test("vod-" + type, async () =>
                 {
                     var path = await processor.Run(j with { Mode = Mode.Split, Slice = type, Heights = [180, 360], Prefix = "测试片段", Audio = "all", Subs = "all", Parameter = "1" });
-                    var master = Path.Combine(path, "master.m3u8");
+                    var master = Path.Combine(path, "index.m3u8");
+                    Require(Directory.GetFiles(path, "*.m3u8").Single() == master, "unexpected HLS entry point");
                     Decode(master);
                     var text = File.ReadAllText(master);
                     Require(text.Contains("RESOLUTION=640x360") && text.Contains("RESOLUTION=320x180") && text.Contains("SUBTITLES="), "bad master");
                     foreach (var f in Directory.GetFiles(path, "index.m3u8", SearchOption.AllDirectories))
                     {
+                        if (f == master) continue;
                         Require(File.ReadAllText(f).Contains("#EXT-X-ENDLIST"), "VOD");
                         if (f.Contains("subtitles")) continue;
                         Require(File.ReadAllText(f).Contains("测试片段_00000"), "prefix");

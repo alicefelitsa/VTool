@@ -54,7 +54,7 @@ public partial class MainWindow
                     var hls=queue.Single();
                     if(hls.State!="已完成" || hls.Job.Slice!=VideoEngine.Slice.HlsTs || hls.Job.Parameter!="6")
                         throw new Exception("HLS 默认切片失败 "+hls.Info);
-                    var master=Path.Combine(hls.Result,"master.m3u8");
+                    var master=Path.Combine(hls.Result,"index.m3u8");
                     if(!File.ReadAllText(master).Contains("audio0/index.m3u8"))throw new Exception("HLS 缺少音轨");
                     var segments=File.ReadLines(Path.Combine(hls.Result,"original","index.m3u8"))
                         .Where(line=>line.StartsWith("#EXTINF:"))

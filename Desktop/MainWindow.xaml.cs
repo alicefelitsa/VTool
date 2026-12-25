@@ -74,6 +74,8 @@ public partial class MainWindow : Window
         Init(SliceType, "网络播放（HLS）", "普通视频分割");
         Init(HlsFormat, "TS（推荐）", "fMP4");
         Init(SliceMode, "固定时长", "平均分段", "指定切点", "按文件大小（近似）", "按章节");
+        SetupSliceInput(Parameter);
+        SetupSliceInput(HlsSeconds);
         Init(LayoutMode, "视频拼接", "批量添加片头片尾", "画中画", "图片水印", "左右拼接", "上下拼接", "四宫格", "替换 / 添加音频", "文字水印");
         Init(Position, "左上", "右上", "左下", "右下");
         Position.SelectedIndex = 3;
@@ -235,6 +237,7 @@ public partial class MainWindow : Window
         SliceLabel.Text = new[] { "每段时长（秒）", "分段数量", "切点秒数，用逗号分隔，如 10,30", "每段 MB（根据源文件大小估算）", "根据源视频章节分段" }[SliceMode.SelectedIndex];
         ShowIt(Parameter, SelectedSlice != Slice.Chapter);
         ShowIt(Encrypt, hls && SelectedSlice == Slice.HlsTs);
+        ShowIt(SliceError, false);
         int l = LayoutMode.SelectedIndex;
         LayoutLabel.Text = new[] { "按素材列表顺序拼接，使用 ↑ ↓ 调整顺序", "片头视频（片头或片尾至少填一项）", "叠加视频", "选择透明 PNG 或其他图片", "按列表顺序放入两个视频", "按列表顺序放入两个视频", "按列表顺序放入四个视频", "外部音轨，替换每个素材的原声", "水印文字" }[l];
         ShowIt(ExtraBox, l is 1 or 2 or 3 or 7 or 8); ShowIt(TailBox, l == 1); ShowIt(PlaceBox, l is 2 or 3 or 8);
@@ -417,6 +420,7 @@ public partial class MainWindow : Window
     {
         try
         {
+            if (mode == Mode.Split && !ValidateSliceInput()) return;
             if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
             if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
             bool compose = mode == Mode.Compose, fast = Fast.IsChecked == true;

@@ -83,6 +83,9 @@ public partial class MainWindow
         Check(double.Parse(Start.Text)==.75&&double.Parse(End.Text)==2.5,"mark range");
         Nav.SelectedIndex=1;
         Check(SliceType.Items.Count==2 && HlsFormat.Items.Count==2 && SliceMode.Items.Count==5,"two-level slice options");
+        HlsSeconds.Text="0";
+        Enqueue(StartButton,new());
+        Check(SliceError.IsVisible && queue.Count==0 && !running,"block zero HLS duration");
         Encrypt.IsChecked=true;
         HlsSeconds.Text="4";
         foreach(var format in new[]{Slice.HlsTs,Slice.HlsMp4}){
@@ -94,6 +97,30 @@ public partial class MainWindow
             Check(job.Slice==format && job.Parameter=="4" && job.Encrypt==(format==Slice.HlsTs),"stream snapshot "+format);
         }
         SliceType.SelectedIndex=1;
+        Parameter.Text="6";
+        Parameter.CaretIndex=1;
+        var keyboard=System.Windows.Input.InputManager.Current.PrimaryKeyboardDevice;
+        var composition=new System.Windows.Input.TextComposition(System.Windows.Input.InputManager.Current,Parameter,"w");
+        var typed=new System.Windows.Input.TextCompositionEventArgs(keyboard,composition)
+            {RoutedEvent=System.Windows.Input.TextCompositionManager.PreviewTextInputEvent};
+        Parameter.RaiseEvent(typed);
+        Check(typed.Handled && Parameter.Text=="6","reject typed 6w");
+        Parameter.SelectAll();
+        var paste=new DataObjectPastingEventArgs(new DataObject(DataFormats.UnicodeText,"6w"),false,DataFormats.UnicodeText);
+        Parameter.RaiseEvent(paste);
+        Check(paste.CommandCancelled,"reject pasted 6w");
+        Parameter.Text="6w";
+        Enqueue(AddQueueButton,new());
+        Check(queue.Count==2 && SliceError.IsVisible,"block invalid duration before enqueue");
+        Parameter.Text="2.5";
+        Check(ValidateSliceInput(),"decimal duration");
+        SliceMode.SelectedIndex=(int)Slice.Count;
+        Check(!ValidateSliceInput(),"integer count only");
+        SliceMode.SelectedIndex=(int)Slice.Times;
+        Parameter.Text="1，2.5, 3";
+        Check(ValidateSliceInput(),"multiple cut points");
+        Parameter.Text="3,1";
+        Check(!ValidateSliceInput(),"reject unordered cut points");
         Parameter.Text="2";
         for(int i=0;i<5;i++){
             SliceMode.SelectedIndex=i;

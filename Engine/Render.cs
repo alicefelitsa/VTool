@@ -254,7 +254,7 @@ public partial class Processor
                 master.AppendLine($"#EXT-X-STREAM-INF:BANDWIDTH={rate * 1350 + 220000},RESOLUTION={info.Video.Width}x{info.Video.Height}{groups}\n{variant}/index.m3u8");
             }
         }
-        if (hls) await File.WriteAllTextAsync(Path.Combine(dir, "master.m3u8"), master.ToString(), ct);
+        if (hls) await File.WriteAllTextAsync(Path.Combine(dir, "index.m3u8"), master.ToString(), ct);
         File.Delete(Path.Combine(dir, "label.txt"));
         File.Delete(Path.Combine(dir, "keyinfo"));
     }

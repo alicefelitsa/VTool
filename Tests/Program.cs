@@ -25,7 +25,7 @@ async Task Test(string name, Job task, Func<Source, bool>? check = null, int n =
     try
     {
         var dir = await e.Run(task);
-        var files = Directory.GetFiles(dir, "*.*", SearchOption.AllDirectories).Where(x => (x.EndsWith(".mp4") && !x.EndsWith("init.mp4")) || x.EndsWith(".mkv") || x.EndsWith("master.m3u8")).ToArray();
+        var files = Directory.GetFiles(dir, "*.*", SearchOption.AllDirectories).Where(x => (x.EndsWith(".mp4") && !x.EndsWith("init.mp4")) || x.EndsWith(".mkv") || x == Path.Combine(dir, "index.m3u8")).ToArray();
         if (files.Length != n) throw new Exception("文件数量 " + files.Length);
         foreach (var file in files)
         {

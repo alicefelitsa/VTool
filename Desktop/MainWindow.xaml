@@ -212,15 +212,17 @@
                 </StackPanel>
                 <StackPanel Margin="5,0,0,0">
                   <TextBlock Style="{StaticResource Hint}" Text="每片时长（秒）"/>
-                  <TextBox x:Name="HlsSeconds" Text="6" AutomationProperties.Name="每片时长（秒）"/>
+                  <TextBox x:Name="HlsSeconds" Text="6" AllowDrop="False" AutomationProperties.Name="每片时长（秒）"/>
                 </StackPanel>
               </UniformGrid>
               <StackPanel x:Name="FileSplitOptions">
                 <TextBlock Style="{StaticResource Hint}" Text="分割方式"/>
                 <ComboBox x:Name="SliceMode" AutomationProperties.Name="分割方式"/>
                 <TextBlock x:Name="SliceLabel" Style="{StaticResource Hint}" />
-                <TextBox x:Name="Parameter" Text="6" AutomationProperties.LabeledBy="{Binding ElementName=SliceLabel}"/>
+                <TextBox x:Name="Parameter" Text="6" AllowDrop="False" AutomationProperties.LabeledBy="{Binding ElementName=SliceLabel}"/>
               </StackPanel>
+              <TextBlock x:Name="SliceError" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,5,0,0"
+                         Foreground="{DynamicResource RedInk}" FontSize="12" AutomationProperties.LiveSetting="Polite"/>
               <TextBlock Style="{StaticResource Hint}" Text="切片文件名前缀  ·  自动追加五位序号" />
               <TextBox x:Name="Prefix" Text="part" />
               <CheckBox x:Name="Encrypt" Content="AES-128 加密视频与音频" IsChecked="false" />

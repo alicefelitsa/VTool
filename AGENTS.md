@@ -282,3 +282,9 @@ git diff --cached --check
 
 - 原七项平铺改为切片类型和对应选项。默认网络播放（HLS）→ TS（推荐）→ 6 秒，支持 fMP4，只有 TS 显示并传递 AES-128 选项。普通视频分割保留五种方式。两类参数框独立，重置恢复默认。MainWindow、OutputFeedback 共用选择判断，保留原引擎枚举和已有队列。README 同步。
 - DesktopSmoke、InteractionSmoke、LayoutSmoke 覆盖两级菜单、七种入队参数、加密隔离、重置、两主题与常规及最小窗口。两轮 QSV 桌面测试通过。默认切片实测 21 秒 720p 样片生成 6、6、6、3 秒四个视频 TS，通过 master.m3u8 全程解码音视频。本次未改变引擎，未重跑安卓测试，未发布新版本。
+
+### 2026-12-26 · HLS 入口、切片输入和音轨字幕联合验证
+
+- Engine/Render 新生成的 HLS 根播放列表统一为 index.m3u8，子目录保持原布局。旧成品不改名。README、Tests/Program、Acceptance、DesktopSmoke 同步区分根入口和子列表。
+- Desktop/SliceInput 与 MainWindow 拦截时长框键入及粘贴 6w 等无效内容，入队前按模式检查正数、段数、切点顺序和范围，保留小数秒和中英文逗号。InteractionSmoke 和桌面 QSV 冒烟通过。
+- 基础 28 项和 matrix 54 项通过。新增 HLS TS、fMP4 各测内嵌和外挂 SRT 硬烧，双音轨选第二轨，解码根列表后测中间两秒 880 Hz（避开 AAC 首尾对过零计数的干扰），黑底字幕跨片出现并按时消失，未输出独立字幕组。另用随包 FFmpeg 经本机 HTTP 从 index.m3u8 完整解码 21 秒默认 TS 音视频。未重跑安卓或发布版本。
