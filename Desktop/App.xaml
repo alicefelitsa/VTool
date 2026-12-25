@@ -51,13 +51,13 @@
       <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
       <Setter Property="FontSize" Value="11"/>
       <Setter Property="Width" Value="46"/>
-      <Setter Property="Height" Value="36"/>
-      <Setter Property="VerticalAlignment" Value="Top"/>
+      <Setter Property="Height" Value="32"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
       <Setter Property="Focusable" Value="False"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border Background="{TemplateBinding Background}">
+            <Border Background="{TemplateBinding Background}" CornerRadius="6" Margin="1,0">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
           </ControlTemplate>

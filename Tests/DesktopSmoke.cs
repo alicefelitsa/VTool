@@ -32,6 +32,12 @@ public partial class MainWindow
                 if(Math.Abs(ActualWidth-Math.Min(1160,workArea.Width))>1 ||
                    Math.Abs(ActualHeight-Math.Min(780,workArea.Height))>1)
                     throw new Exception("启动尺寸与 ITool 规格不符");
+                foreach(var control in new FrameworkElement[]{MaximizeButton, UpdateButton, Imports, ToggleRail})
+                {
+                    var top=control.TranslatePoint(new Point(),TitleBar).Y;
+                    var bottom=TitleBar.ActualHeight-control.ActualHeight-top;
+                    if(Math.Min(top,bottom)<7||Math.Abs(top-bottom)>1.5)throw new Exception("标题栏按钮留白异常");
+                }
                 var initialWidth=Work.ActualWidth;
                 ToggleSidebar(this,new());UpdateLayout();
                 if(Work.ActualWidth<=initialWidth)throw new Exception("侧栏收起失败");
