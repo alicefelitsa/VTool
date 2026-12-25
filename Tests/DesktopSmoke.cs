@@ -22,9 +22,19 @@ public partial class MainWindow
                 if(assets.Count==0)throw new Exception("导入失败");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
+                var initialWidth=Work.ActualWidth;
+                ToggleSidebar(this,new());UpdateLayout();
+                if(Work.ActualWidth<=initialWidth)throw new Exception("侧栏收起失败");
+                ToggleSidebar(this,new());
+                ToggleMaximize(this,new());await Task.Delay(350);
+                if(WindowState!=WindowState.Maximized)throw new Exception("最大化失败");
+                ToggleMaximize(this,new());await Task.Delay(350);
+                if(WindowState!=WindowState.Normal)throw new Exception("窗口还原失败");
+                ShowIt(View,false);ShowIt(Placeholder,true);
                 Capture("light");
                 ThemeClick(this,new());Nav.SelectedIndex=1;SliceMode.SelectedIndex=5;
                 Capture("dark");
+                ShowIt(View,true);ShowIt(Placeholder,false);
                 Nav.SelectedIndex=3;LayoutMode.SelectedIndex=3;
                 Nav.SelectedIndex=2;Start.Text="0.4";End.Text="2.4";Output.Text=folder;
                 Device.SelectedIndex=Array.IndexOf(available,"qsv")>=0?Array.IndexOf(available,"qsv"):1;

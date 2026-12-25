@@ -47,6 +47,13 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        StateChanged += (_, _) =>
+        {
+            bool maximized = WindowState == WindowState.Maximized;
+            MaximizeButton.Content = maximized ? "\uE923" : "\uE922";
+            MaximizeButton.ToolTip = maximized ? "还原" : "最大化";
+        };
+        SetSidebar(!store.Load<bool>("sidebarHidden"));
         Log.Logger = new LoggerConfiguration().WriteTo.File(Path.Combine(Storage.Home, "vtool-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 7).CreateLogger();
         Core.Initialize();
         vlc = new LibVLC("--no-video-title-show", "--no-metadata-network-access");
@@ -146,6 +153,7 @@ public partial class MainWindow : Window
     {
         store.Save("prefs", new Job { Files = [], Output = Output.Text, Format = formats[Format.SelectedIndex], Codec = codecs[Codec.SelectedIndex], Quality = Quality.SelectedIndex, Fps = Fps.SelectedIndex, Heights = SelectedHeights(), Audio = AudioRule.SelectedIndex.ToString(), Subs = SubRule.SelectedIndex.ToString(), Bitrate = int.TryParse(Bitrate.Text, out int b) ? b : 0, Fallback = Fallback.IsChecked == true });
         store.Save("dark", dark);
+        store.Save("sidebarHidden", Sidebar.Visibility == Visibility.Collapsed);
         store.Save("device", available[Math.Max(0, Device.SelectedIndex)]);
     }
     int[] SelectedHeights() => Sizes.Children.Cast<CheckBox>().Where(c => c.IsChecked == true).Select(c => (int)c.Tag).ToArray();
@@ -182,9 +190,12 @@ public partial class MainWindow : Window
     void RefreshOptions()
     {
         int n = Nav.SelectedIndex;
+        if (n < 0) return;
+        TitleText.Text = titles[n];
+        ShowIt(Imports, n != 4);
         ShowIt(QueuePage, n == 4); ShowIt(Work, n != 4); ShowIt(Options, n != 4);
         if (n == 4) { if (player.IsPlaying) player.Pause(); return; }
-        mode = (Mode)n; TitleText.Text = titles[n];
+        mode = (Mode)n;
         ShowIt(SliceBox, n == 1); ShowIt(TrimBox, n == 2); ShowIt(MixBox, n == 3);
         bool hls = n == 1 && SliceMode.SelectedIndex >= 5;
         if (hls || n == 3) Fast.IsChecked = false;
@@ -211,13 +222,30 @@ public partial class MainWindow : Window
         foreach (CheckBox c in Sizes.Children) c.IsChecked = (int)c.Tag == 0;
         RefreshOptions();
     }
+    void SetSidebar(bool visible)
+    {
+        ShowIt(Sidebar, visible);
+        ToggleRail.ToolTip = visible ? "收起侧栏" : "展开侧栏";
+    }
+    void ToggleSidebar(object sender, RoutedEventArgs e) => SetSidebar(Sidebar.Visibility != Visibility.Visible);
+    void MinimizeWindow(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+    void ToggleMaximize(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+        else SystemCommands.MaximizeWindow(this);
+    }
+    void CloseWindow(object sender, RoutedEventArgs e) => Close();
+
     void ThemeClick(object sender, RoutedEventArgs e) { dark = !dark; ApplyTheme(); }
     void ApplyTheme()
     {
-        var keys = new[] { "Bg", "Panel", "Ink", "Sub", "Line", "Soft", "Link", "Tint" };
-        string[] colors = dark ? ["#101522", "#1A2233", "#F2F5FC", "#A6B4CC", "#323F55", "#27344B", "#91B6FF", "#263E6E"] : ["#F3F5F9", "#FFFFFF", "#1A243A", "#58677D", "#DFE4EE", "#EDF1F8", "#315FDF", "#E9EFFF"];
+        var keys = new[] { "Bg", "Panel", "Ink", "Sub", "Line", "Soft", "Link", "Tint", "Rail", "Accent", "OnAccent", "Hover", "Thumb" };
+        string[] colors = dark ?
+            ["#202020", "#242424", "#F3F3F3", "#AEAEAE", "#3C3C3C", "#343434", "#FFFFFF", "#383838", "#181818", "#F3F3F3", "#191919", "#303030", "#666666"] :
+            ["#FFFFFF", "#FFFFFF", "#202020", "#6B6B6B", "#E5E5E5", "#F2F2F2", "#121212", "#E5E5E5", "#F7F7F7", "#202020", "#FFFFFF", "#EDEDED", "#B8B8B8"];
         for (int i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
-        Theme.Content = dark ? "切换浅色主题" : "切换深色主题";
+        Theme.Text = dark ? "切换浅色主题" : "切换深色主题";
+        ThemeGlyph.Text = dark ? "\uE706" : "\uE708";
     }
 
     async void AddFiles(object s, RoutedEventArgs e)

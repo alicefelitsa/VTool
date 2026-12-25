@@ -69,3 +69,9 @@ git diff --cached --check
 
 - 原先仅侧栏有 V 标识，窗口和程序文件缺少应用图标。使用 Desktop/Assets/BuildIcon.ps1 从 MainWindow.xaml 的 BrandMark 生成 16–256 像素共 10 档透明 ICO。Desktop.csproj 嵌入 EXE 并声明 WPF 资源，窗口 Icon 指向同一文件。以后修改侧栏标识时同步运行此脚本并提交 ICO。
 - Tests/DesktopSmoke.cs 增加多尺寸图标加载检查。桌面测试通过，发布后从 VTool.exe、运行窗口的大图标及小图标中实际提取并确认均为蓝底白色 V。Run.ps1 已退出旧版并启动单一新版实例。
+
+### 2026-12-26 · 修改桌面主题与标题栏
+
+- 用户希望参考 Codex 工具解决系统标题栏与主题割裂。Desktop/MainWindow.xaml 改用 WindowChrome，将功能名称、侧栏开关、素材导入和窗口按钮合并到同一顶栏。保留蓝色 V 标识，使用灰白、炭黑双主题。折叠侧栏释放预览空间，状态随主题一起保存在本机。
+- Desktop/App.xaml 与 MainWindow.xaml.cs 统一按钮、输入框、复选框、滚动条、时间轴、列表、空预览和队列的配色及交互。后续增加控件沿用 DynamicResource 主题色。标题栏可点击的控件须开启 WindowChrome.IsHitTestVisibleInChrome。
+- Tests/DesktopSmoke.cs 增加侧栏宽度、最大化与还原检查。Windows 10 上编译零警告，深浅主题截图已检查，QSV 两秒导出通过，Run.ps1 切换新版并确认单实例。未验证 Windows 11 最大化按钮悬停贴靠菜单及多屏不同 DPI 切换。
