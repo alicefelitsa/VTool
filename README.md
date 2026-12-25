@@ -2,6 +2,10 @@
 
 面向 Windows 10 / 11 x64 的本地视频处理工具，当前版本 0.2.6，已发布版本见 [GitHub Releases](https://github.com/alicefelitsa/VTool/releases/latest)。使用 WPF、.NET 10、LibVLCSharp、FFmpeg 和 FFprobe。程序不依赖云端转码。
 
+## 网络播放
+
+导出独立 MP4 或 MOV 文件时会自动启用 FFmpeg 的 `+faststart`，普通切片也逐段启用。播放索引（moov）位于媒体数据（mdat）之前，支持播放器在文件还未全部下载时开始读取。无需手动设置。浏览器能否播放还取决于编码兼容性和服务器配置。HLS 使用独立的播放列表和分片封装。
+
 ## 开始使用
 
 运行免安装目录中的 VTool.exe，移动时请复制整个 VTool 文件夹。源文件不会被替换。默认输出到系统“视频”目录下的 VTool 文件夹，任务完成后双击队列项可打开结果。

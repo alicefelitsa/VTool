@@ -230,6 +230,7 @@ public partial class Processor
             }
             else if (split)
             {
+                if (j.Format is "mp4" or "mov") args.AddRange(["-segment_format_options", "movflags=+faststart"]);
                 args.AddRange(["-f", "segment", "-reset_timestamps", "1", period > 0 || points == "" ? "-segment_time" : "-segment_times", period > 0 ? Num(period) : points == "" ? Num(length + 1) : points, pattern + j.Format]);
             }
             else

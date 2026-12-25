@@ -20,6 +20,32 @@ static class Acceptance
     static void FF(params string[] args) => Tool("ffmpeg", ["-nostdin", "-n", "-v", "error", "-xerror", .. args]);
     static void Decode(string file) => FF("-i", file, "-map", "0:v", "-map", "0:a?", "-f", "null", "-");
     static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
+    static void CheckFastStart(string file)
+    {
+        using var stream = File.OpenRead(file);
+        Span<byte> header = stackalloc byte[8];
+        bool index = false;
+        while (stream.Position < stream.Length)
+        {
+            long offset = stream.Position;
+            stream.ReadExactly(header);
+            long size = System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(header);
+            if (header[4..].SequenceEqual("moov"u8)) index = true;
+            if (header[4..].SequenceEqual("mdat"u8))
+            {
+                Require(index, "moov must precede mdat: " + file);
+                return;
+            }
+            if (size == 1)
+            {
+                stream.ReadExactly(header);
+                size = System.Buffers.Binary.BinaryPrimitives.ReadInt64BigEndian(header);
+            }
+            Require(size >= stream.Position-offset && size <= stream.Length-offset, "invalid box size");
+            stream.Position = offset + size;
+        }
+        throw new InvalidDataException("Missing mdat");
+    }
     static string Hash(string file) { using var f = File.OpenRead(file); return Convert.ToHexString(SHA256.HashData(f)); }
     sealed class Callback(Action<Update> action) : IProgress<Update> { public void Report(Update item) => action(item); }
 
@@ -44,6 +70,7 @@ static class Acceptance
             var output = await processor.Run(task);
             string file = Directory.GetFiles(output).Single();
             Decode(file);
+            if (task.Format is "mp4" or "mov") CheckFastStart(file);
             return file;
         }
         async Task Reject(Job task)
@@ -238,6 +265,15 @@ static class Acceptance
         else if (args[0] == "matrix")
         {
             var quick = j with { Mode = Mode.Trim, End = .64, Heights = [180] };
+            foreach (string format in new[] { "mp4", "mov" })
+                await Test("faststart-" + format, async () =>
+                {
+                    await Single(j with { Format = format });
+                    var dir = await processor.Run(j with { Mode = Mode.Split, Format = format, Parameter = "2" });
+                    var parts = Directory.GetFiles(dir, "*." + format);
+                    Require(parts.Length == 2, "expected two independent segments");
+                    foreach (var part in parts) { CheckFastStart(part); Decode(part); }
+                });
             foreach (string codec in new[] { "h264", "hevc", "av1" })
                 foreach (string format in new[] { "mp4", "mkv", "mov", "ts" })
                     await Test(codec + "-" + format, async () =>
