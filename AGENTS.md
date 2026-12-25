@@ -59,3 +59,8 @@ git diff --cached --check
 ```
 
 后续开发继续在文件末尾追加，保留以上长期指令。
+
+### 2026-12-26 · 交接与推送流程
+
+- 首次源码提交 877e445 已推送，远端 main 与本地核对一致。开发机 Git 默认 helper-selector 在无交互推送时无法取得凭据。使用 Git Credential Manager 的浏览器登录后，以单次命令 git -c credential.helper= -c credential.helper=manager push -u origin main 成功，无需改变全局配置。后续在获授权的推送中优先复用现有登录，使用 git ls-remote origin refs/heads/main 与 git rev-parse HEAD 核对。不要把任何登录凭据写入文件或远端地址。
+- 最终正常编译与桌面冒烟构建均为零警告、零错误。已确认 Run.ps1 能正常切换到新版并保持单实例。生成物、测试视频、私有 SDK 和本机状态均未纳入 Git。
