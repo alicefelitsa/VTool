@@ -499,11 +499,17 @@ public partial class MainWindow : Window
             foreach (var asset in assets) Processor.CheckContainer(job, asset.Source);
             // Validate the whole batch before adding anything to the queue.
             int RateFor(Asset asset) => sizePercent == 0 ? rate : Estimate(asset, job.Audio).Rate(sizePercent, job.Format);
+            string name = mode == Mode.Split ? "" : ExportName.Text.Trim();
+            if (name.EndsWith("." + job.Format, StringComparison.OrdinalIgnoreCase))
+                name = name[..^(job.Format.Length + 1)];
+            Processor.CheckOutputName(name);
+            job = job with { OutputName = name };
             Job[] pending;
             try
             {
-                pending = group ? [job with { Bitrate = RateFor(assets[0]) }] : assets.Select(asset => job with
+                pending = group ? [job with { Bitrate = RateFor(assets[0]) }] : assets.Select((asset,index) => job with
                 {
+                    OutputName = name.Length > 0 && assets.Count > 1 ? $"{name}_{index+1:D3}" : name,
                     Files = [asset.Path], Bitrate = RateFor(asset)
                 }).ToArray();
             }

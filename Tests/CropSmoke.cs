@@ -26,10 +26,30 @@ public partial class MainWindow
         }
         var a=assets.Single();
         Output.Text=folder;
+        foreach (string invalid in new[]{"../x","CON","x:ads","a.","LPT1.txt"})
+        {
+            try { Processor.CheckOutputName(invalid); throw new Exception("accepted "+invalid); }
+            catch (ArgumentException) { }
+        }
+        var second=Path.Combine(folder,"第二份.mp4");
+        File.Copy(a.Path,second);
+        assets.Add(new Asset(a.Source with {Path=second}));
+        ExportName.Text="批量";
+        Enqueue(AddQueueButton,new());
+        Enqueue(AddQueueButton,new());
+        Check(queue.Select(q=>q.Job.OutputName).SequenceEqual(new[]{"批量_001","批量_002"}),"batch names and dedup");
+        Nav.SelectedIndex=3;
+        Enqueue(AddQueueButton,new());
+        var joined=(await processor.RunTask(queue.Last().Job with {Device="cpu"})).Single();
+        Check(queue.Count==3 && Path.GetFileName(joined)=="bars_合成.mp4","joined default name");
+        ClearQueueIfConfirmed(_=>true);
+        assets.RemoveAt(1);
         for(int i=0;i<4;i++)
         {
             Nav.SelectedIndex=i;
             Bitrate.Text=(1000+i).ToString();
+            Check(NamePanel.IsVisible==(i!=1),"rename visibility "+i);
+            if(i!=1) ExportName.Text="成品"+i;
             AudioRule.SelectedIndex=i;
             Quality.SelectedIndex=i;
             Format.SelectedIndex=i;
@@ -83,9 +103,11 @@ public partial class MainWindow
             Quality.SelectedIndex==1 && Format.SelectedIndex==0 && Output.Text==folder,"reset trim");
         await BeginCrop(true);
         EndCrop();
+        ExportName.Text="自定义.mp4";
         Enqueue(AddQueueButton,new());
         Check(queue.Single().Job.Crop=="40,60,640,360","snapshot");
         var file=(await processor.RunTask(queue.Single().Job with {Device="cpu"})).Single();
+        Check(Path.GetFileName(file)=="自定义.mp4","custom name");
         var src=await processor.Inspect(file);
         Check(src.Video.Width==640 && src.Video.Height==360,"real export");
         for(int i=0;i<4;i++)
@@ -98,10 +120,11 @@ public partial class MainWindow
         for(int i=0;i<4;i++)
         {
             Nav.SelectedIndex=i;
+            Check(ExportName.Text==(i==1?"":i==2?"自定义.mp4":"成品"+i),"page name "+i);
             var buttons=new[]{ResetEncodeButton,ResetSliceButton,ResetTrimButton,ResetMixButton};
             Check(buttons.Count(b=>b.IsVisible)==1 && buttons[i].IsVisible,"only current page reset "+i);
             buttons[i].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(Bitrate.Text=="" && Quality.SelectedIndex==1 && AudioRule.SelectedIndex==0 && Format.SelectedIndex==0 &&
+            Check(ExportName.Text=="" && Bitrate.Text=="" && Quality.SelectedIndex==1 && AudioRule.SelectedIndex==0 && Format.SelectedIndex==0 &&
                 assets.Count==1 && queue.Single().Job.Crop=="40,60,640,360","reset page "+i);
             if(i!=2) Bitrate.Text=(1000+i).ToString();
         }

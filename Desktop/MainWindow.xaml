@@ -331,6 +331,11 @@
               <Button Content="重置" Margin="0" x:Name="ResetEncodeButton" Click="ResetPage" ToolTip="重置本页设置" DockPanel.Dock="Right" Padding="9,4" />
               <TextBlock Style="{StaticResource Heading}" Text="输出设置" />
             </DockPanel>
+            <StackPanel x:Name="NamePanel">
+              <TextBlock Style="{StaticResource Hint}" Text="输出文件名（可选，不含扩展名）" />
+              <TextBox x:Name="ExportName" MaxLength="220" ToolTip="留空自动命名，批量自定义名称会追加序号" />
+              <TextBlock x:Name="NameHint" Style="{StaticResource Hint}" />
+            </StackPanel>
             <CheckBox x:Name="Fast" Content="无损复制（切点靠近关键帧）" IsChecked="false" />
             <StackPanel x:Name="EncodeBox">
               <TextBlock x:Name="HlsNote" Style="{StaticResource Hint}" Text="H.264 编码，多档清晰度支持自适应播放。" />

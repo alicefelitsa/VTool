@@ -22,6 +22,7 @@ public enum Slice { Duration, Count, Times, Size, Chapter, HlsTs, HlsMp4 }
 public record Job
 {
     public required string[] Files { get; init; }
+    public string OutputName { get; init; } = "";
     public required string Output { get; init; }
     public Mode Mode { get; init; }
     public Layout Layout { get; init; }
@@ -206,6 +207,7 @@ public partial class Processor : IProcessor
 
     async Task<string[]> RunCore(Job job, bool direct, IProgress<Update>? progress, CancellationToken ct)
     {
+        if (job.Mode != Mode.Split) CheckOutputName(job.OutputName);
         Check(job.Files.Length > 0, "请添加视频");
         Check(job.Heights.Length > 0 && job.Heights.All(h => h >= 0 && h <= 8192 && h % 2 == 0), "请设置有效的偶数分辨率");
         Check(job.Format is "mp4" or "mkv" or "mov" or "ts", "格式无效");
@@ -251,6 +253,21 @@ public partial class Processor : IProcessor
         finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
 
+    public static string OperationName(Mode mode) => mode switch
+    {
+        Mode.Encode => "转码", Mode.Trim => "裁剪", Mode.Compose => "合成", _ => ""
+    };
+
+    public static void CheckOutputName(string name)
+    {
+        if (name.Length == 0) return;
+        Check(name.Length <= 230 && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
+              name == name.Trim() && !name.EndsWith('.') &&
+              !System.Text.RegularExpressions.Regex.IsMatch(name.Split('.')[0].TrimEnd().ToUpperInvariant(),
+                  @"^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[0-9¹²³])$"),
+              "输出文件名无效，请勿使用路径、保留名称或末尾句点。");
+    }
+
     static string[] PublishOutputs(Job job, string dir, string parent, string stem, CancellationToken ct)
     {
         string Move(string path, string basename, string extension, bool folder)
@@ -271,6 +288,11 @@ public partial class Processor : IProcessor
         }
 
         bool split = job.Mode == Mode.Split;
+        if (!split)
+        {
+            if (stem.Length > 230) stem = stem[..(char.IsHighSurrogate(stem[229]) ? 229 : 230)];
+            stem = job.OutputName.Length > 0 ? job.OutputName : stem + "_" + OperationName(job.Mode);
+        }
         if (split && job.Slice is Slice.HlsTs or Slice.HlsMp4)
             return [Move(dir, stem.TrimEnd(' ', '.') + "_HLS", "", true)];
 

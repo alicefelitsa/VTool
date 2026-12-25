@@ -8,6 +8,7 @@ public partial class MainWindow
 {
     record PageOptions
     {
+        public string Name { get; init; } = "";
         public int Format { get; init; }
         public int CopyFormat { get; init; }
         public int Codec { get; init; }
@@ -37,7 +38,7 @@ public partial class MainWindow
 
     PageOptions CapturePage() => new()
     {
-        Format=Format.SelectedIndex, CopyFormat=CopyFormat.SelectedIndex, Codec=Codec.SelectedIndex,
+        Name=ExportName.Text, Format=Format.SelectedIndex, CopyFormat=CopyFormat.SelectedIndex, Codec=Codec.SelectedIndex,
         Quality=Quality.SelectedIndex, Fps=Fps.SelectedIndex, Heights=SelectedHeights(),
         Device=Device.IsEnabled && Device.SelectedIndex>=0 ? available[Device.SelectedIndex] : preferredDevice,
         Fast=Fast.IsChecked==true, Fallback=Fallback.IsChecked==true,
@@ -62,7 +63,7 @@ public partial class MainWindow
             // Do not carry stream numbers or subtitle files over to unrelated media on restart.
             store.Save("page."+page,p with {
                 Audio=p.Audio==5 ? 0 : p.Audio, Subs=p.Subs==5 ? 0 : p.Subs,
-                AudioIds=[], SubIds=[], External="", Burn=false, Fast=false
+                Name="", AudioIds=[], SubIds=[], External="", Burn=false, Fast=false
             });
         }
     }
@@ -72,6 +73,9 @@ public partial class MainWindow
         applyingPage=true;
         try
         {
+            NamePanel.Visibility=mode==Mode.Split ? Visibility.Collapsed : Visibility.Visible;
+            ExportName.Text=p.Name;
+            NameHint.Text=$"留空使用「原名_{Processor.OperationName(mode)}」，批量改名自动编号。";
             Format.SelectedIndex=p.Format; CopyFormat.SelectedIndex=p.CopyFormat;
             Codec.SelectedIndex=p.Codec; Quality.SelectedIndex=p.Quality; Fps.SelectedIndex=p.Fps;
             foreach(CheckBox c in Sizes.Children) c.IsChecked=p.Heights.Contains((int)c.Tag);

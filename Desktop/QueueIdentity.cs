@@ -28,6 +28,7 @@ public partial class MainWindow
         {
             Files = job.Files.Select(PathKey).ToArray(),
             Output = PathKey(job.Output),
+            OutputName = split ? "" : job.OutputName.ToUpperInvariant(),
             External = PathKey(job.External),
             Heights = job.Heights.Distinct().Order().ToArray(),
             Format = hls ? "" : job.Format,

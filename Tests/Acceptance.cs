@@ -132,8 +132,8 @@ static class Acceptance
                 string original = PathIn("原片.mkv");
                 File.Copy(video, original);
                 var copy = j with { Files = [original], Format = "mkv", Fast = true };
-                var first = (await processor.RunTask(copy)).Single();
-                var second = (await processor.RunTask(copy)).Single();
+                var first = (await processor.RunTask(copy with {OutputName="原片"})).Single();
+                var second = (await processor.RunTask(copy with {OutputName="原片"})).Single();
                 Require(first == PathIn("原片 (1).mkv") && second == PathIn("原片 (2).mkv") &&
                     File.ReadAllBytes(video).SequenceEqual(File.ReadAllBytes(original)), "source or duplicate overwritten");
                 Decode(first);
@@ -143,7 +143,7 @@ static class Acceptance
             {
                 var job = j with { Output = PathIn("直接输出"), Heights = [180, 240] };
                 var outputs = await processor.RunTask(job);
-                Require(outputs.Select(Path.GetFileName).SequenceEqual(new[]{"双音轨_180p.mp4","双音轨_240p.mp4"}), "variant names");
+                Require(outputs.Select(Path.GetFileName).SequenceEqual(new[]{"双音轨_转码_180p.mp4","双音轨_转码_240p.mp4"}), "variant names");
                 var parts = await processor.RunTask(job with { Mode = Mode.Split, Slice = Slice.Duration, Parameter = "2", Prefix = "片段" });
                 Require(parts.Length == 4 && parts.Contains(Path.Combine(job.Output,"双音轨_180p_片段_00000.mp4")) &&
                     !Directory.EnumerateDirectories(job.Output).Any(), "unexpected segment folders or names");
