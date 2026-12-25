@@ -172,7 +172,7 @@ public partial class MainWindow : Window
         store.Save("prefs", new Job { Files = [], Output = Output.Text, Format = formats[Format.SelectedIndex], Codec = codecs[Codec.SelectedIndex], Quality = Quality.SelectedIndex, Fps = Fps.SelectedIndex, Heights = SelectedHeights(), Audio = AudioRule.SelectedIndex.ToString(), Subs = SubRule.SelectedIndex.ToString(), Bitrate = int.TryParse(Bitrate.Text, out int b) ? b : 0, Fallback = Fallback.IsChecked == true });
         store.Save("targetPercent", targets[Math.Max(0, SizeTarget.SelectedIndex)]);
         store.Save("dark", dark);
-        store.Save("preview", new Playback((int)Volume.Value, muted, !ForceSoftware.IsChecked));
+        store.Save("preview", new Playback((int)Volume.Value, muted, ForceSoftware.IsChecked != true));
         store.Save("sidebarHidden", Sidebar.Visibility == Visibility.Collapsed);
         store.Save("device", available[Math.Max(0, Device.SelectedIndex)]);
     }

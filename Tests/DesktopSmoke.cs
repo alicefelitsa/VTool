@@ -9,43 +9,38 @@ public partial class MainWindow
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool IsChild(nint parent, nint child);
 
-    async Task TestDecoderMenu(string folder)
+    async Task TestDecoderButton(string folder)
     {
         var marker=Path.Combine(folder,"decoder.txt");
         if(File.Exists(marker))
         {
-            if(!ForceSoftware.IsChecked)throw new Exception("重启未恢复软解");
+            if(ForceSoftware.IsChecked != true)throw new Exception("重启未恢复软解");
             File.AppendAllText(marker,"PASS restart\n");
             return;
         }
-        if(ForceSoftware.IsChecked || PlayerPanel.ContextMenu!=PreviewMenu || VideoInput.ContextMenu!=PreviewMenu)
-            throw new Exception("解码菜单默认值或挂载错误");
+        if(ForceSoftware.IsChecked!=false || PlayerPanel.ContextMenu!=null || !Equals(ForceSoftware.Content,"硬解"))
+            throw new Exception("解码默认值异常");
         var device=Device.SelectedIndex;
-        async Task Toggle(FrameworkElement target)
+        async Task Toggle()
         {
-            PreviewMenu.PlacementTarget=target;
-            PreviewMenu.Placement=System.Windows.Controls.Primitives.PlacementMode.Center;
-            PreviewMenu.IsOpen=true;
-            await Task.Delay(150);
-            if(!ForceSoftware.IsVisible || ForceSoftware.ActualWidth<90 || !Equals(ForceSoftware.Header,"强制软件解码"))
-                throw new Exception("解码菜单不可见");
-            var peer=new System.Windows.Automation.Peers.MenuItemAutomationPeer(ForceSoftware);
-            ((System.Windows.Automation.Provider.IInvokeProvider)peer).Invoke();
+            bool wasSoft=ForceSoftware.IsChecked==true;
+            var peer=new System.Windows.Automation.Peers.ToggleButtonAutomationPeer(ForceSoftware);
+            ((System.Windows.Automation.Provider.IToggleProvider)peer).Toggle();
             await Task.Delay(250);
-            PreviewMenu.IsOpen=false;
+            if(!ForceSoftware.IsVisible || !Equals(ForceSoftware.Content,wasSoft?"硬解":"软解"))
+                throw new Exception("解码按钮文字异常");
             if(device!=Device.SelectedIndex)throw new Exception("意外改变导出设备");
         }
-        await Toggle(PlayerPanel);
-        if(!Cover.IsVisible || !ForceSoftware.IsChecked || View.IsVisible)throw new Exception("封面切换误播放");
+        await Toggle();
+        if(!Cover.IsVisible || ForceSoftware.IsChecked != true || View.IsVisible)throw new Exception("封面切换误播放");
         Seek.Value=1;CommitSeek();await Task.Delay(950);
-        if(player.EnableHardwareDecoding || !VideoInput.IsVisible || VideoInput.ActualWidth<View.ActualWidth-2)
-            throw new Exception($"软解画面菜单异常 {VideoInput.IsVisible} {VideoInput.ActualWidth}/{View.ActualWidth}");
+        if(player.EnableHardwareDecoding || !View.IsVisible)throw new Exception("软解启动异常");
         ThemeClick(this,new());
-        await Toggle(VideoInput);await Task.Delay(800);
+        await Toggle();await Task.Delay(800);
         if(!player.EnableHardwareDecoding || player.IsPlaying || Math.Abs(player.Time-1000)>250)
             throw new Exception($"暂停切换失败 {player.Time}");
         Play(this,new());await Task.Delay(400);
-        await Toggle(VideoInput);await Task.Delay(500);
+        await Toggle();await Task.Delay(500);
         if(!player.IsPlaying || player.EnableHardwareDecoding || player.Time<900)
             throw new Exception($"播放中切换失败 {player.Time}");
         File.WriteAllText(marker,"PASS default, cover, paused, playing, themes, export device\n");
@@ -76,8 +71,8 @@ public partial class MainWindow
                     throw new Exception("默认封面或初始播放位置异常");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
-                if(Environment.GetEnvironmentVariable("VTOOL_MENU_TEST")=="1"){
-                    await TestDecoderMenu(folder);
+                if(Environment.GetEnvironmentVariable("VTOOL_DECODER_TEST")=="1"){
+                    await TestDecoderButton(folder);
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS decoder");
                     Close();return;
                 }

@@ -103,41 +103,6 @@
       </Grid.RowDefinitions>
 
       <DockPanel x:Name="PlayerPanel" Grid.Row="1" Margin="0,0,0,13">
-        <DockPanel.ContextMenu>
-          <ContextMenu x:Name="PreviewMenu" FontFamily="Microsoft YaHei UI" FontSize="13"
-                       Foreground="{DynamicResource Ink}" HasDropShadow="False">
-            <ContextMenu.Template>
-              <ControlTemplate TargetType="ContextMenu">
-                <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}"
-                        BorderThickness="1" CornerRadius="10" Padding="4">
-                  <ItemsPresenter/>
-                </Border>
-              </ControlTemplate>
-            </ContextMenu.Template>
-            <MenuItem x:Name="ForceSoftware" Header="强制软件解码" IsCheckable="True"
-                      ToolTip="仅影响预览。关闭时优先硬解，不支持时自动尝试软解。">
-              <MenuItem.Template>
-                <ControlTemplate TargetType="MenuItem">
-                  <Border x:Name="Row" Background="Transparent" CornerRadius="6" Padding="10,8,16,8">
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock x:Name="Tick" FontFamily="Segoe MDL2 Assets" Text="&#xE73E;" Width="23"
-                                 Foreground="{DynamicResource Link}" VerticalAlignment="Center" Visibility="Hidden"/>
-                      <ContentPresenter ContentSource="Header" TextElement.Foreground="{DynamicResource Ink}"/>
-                    </StackPanel>
-                  </Border>
-                  <ControlTemplate.Triggers>
-                    <Trigger Property="IsHighlighted" Value="True">
-                      <Setter TargetName="Row" Property="Background" Value="{DynamicResource Hover}"/>
-                    </Trigger>
-                    <Trigger Property="IsChecked" Value="True">
-                      <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
-                    </Trigger>
-                  </ControlTemplate.Triggers>
-                </ControlTemplate>
-              </MenuItem.Template>
-            </MenuItem>
-          </ContextMenu>
-        </DockPanel.ContextMenu>
         <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" CornerRadius="0,0,12,12" BorderThickness="1,0,1,1" Padding="0">
           <Grid Margin="10,8" SizeChanged="ArrangePlayback">
             <Grid.ColumnDefinitions>
@@ -154,6 +119,35 @@
               <Button x:Name="MuteButton" Style="{StaticResource Tool}" Click="ToggleMute" Padding="7,5" FontFamily="Segoe MDL2 Assets" FontSize="15" Margin="4,0,0,0" AutomationProperties.Name="预览静音"/>
               <Slider x:Name="Volume" Width="72" Minimum="0" Maximum="100" Value="80" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="5" VerticalAlignment="Center" AutomationProperties.Name="预览音量" ToolTip="仅调节预览音量"/>
               <TextBlock x:Name="VolumeLabel" VerticalAlignment="Center" Width="38" TextAlignment="Right" FontSize="12" Foreground="{DynamicResource Sub}"/>
+              <ToggleButton x:Name="ForceSoftware" Margin="10,0,0,0" Padding="9,5" VerticalAlignment="Center">
+                <ToggleButton.Style>
+                  <Style TargetType="ToggleButton">
+                    <Setter Property="Content" Value="硬解"/>
+                    <Setter Property="Background" Value="{DynamicResource Soft}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                    <Setter Property="ToolTip" Value="优先硬解，不支持时自动尝试软解。点击切换为软解。"/>
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="ToggleButton">
+                          <Border Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                    <Style.Triggers>
+                      <Trigger Property="IsChecked" Value="True">
+                        <Setter Property="Content" Value="软解"/>
+                        <Setter Property="ToolTip" Value="强制软件解码。点击恢复优先硬解。"/>
+                        <Setter Property="Background" Value="{DynamicResource BlueSoft}"/>
+                        <Setter Property="Foreground" Value="{DynamicResource BlueInk}"/>
+                      </Trigger>
+                      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Opacity" Value=".8"/></Trigger>
+                      <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".58"/></Trigger>
+                    </Style.Triggers>
+                  </Style>
+                </ToggleButton.Style>
+              </ToggleButton>
             </StackPanel>
           </Grid>
         </Border>
@@ -189,10 +183,7 @@
               </Grid>
               <Grid x:Name="PreviewSurface" ClipToBounds="True" SizeChanged="ResizePreview"
                     Visibility="{Binding Visibility, ElementName=View}">
-                <v:VideoView x:Name="View" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center">
-                  <!-- VLC renders into a child HWND. Its layered WPF surface needs a nonzero alpha for hit testing. -->
-                  <Border x:Name="VideoInput" Background="#01000000" AllowDrop="True" Drop="Dropped"/>
-                </v:VideoView>
+                <v:VideoView x:Name="View" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"/>
               </Grid>
             </Grid>
           </local:PreviewBorder>

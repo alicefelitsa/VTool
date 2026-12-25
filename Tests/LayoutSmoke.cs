@@ -77,6 +77,10 @@ public partial class MainWindow
                     }
                     if(page<4)
                     {
+                        var toggle=Box(ForceSoftware);
+                        Check(toggle.Left-Box(VolumeLabel).Right>=8 && toggle.Right<=Box(PreviewFrame).Right &&
+                            toggle.Width>=40 && Box(Seek).Width>55 && !toggle.IntersectsWith(Box(Clock)),
+                            id+" decoder button spacing");
                         var firstSection=new FrameworkElement[]{OutputHeader,SliceBox,TrimBox,MixBox}[page];
                         var card=Box(Options);
                         var work=Box(Work);

@@ -305,3 +305,8 @@ git diff --cached --check
 - 移除设置栏“预览优先硬解”及说明。在播放器和 VLC 画面层共享主题菜单“强制软件解码”，新配置默认关闭，沿用 Playback.Hardware 反向读写旧偏好，自动回退不改变勾选状态。Desktop/Preview、MainWindow、PreviewSmoke、UpdateSmoke、DesktopSmoke 同步。VLC 原生窗口上 WPF 右键消息不稳定，使用 VideoView 内容层命中及窗口钩子处理右键抬起。
 - 桌面队列调用 Engine/Media.RunTask，临时目录中处理，成功后直接移出视频，同名顺延序号，分辨率和普通切片前缀序号写入文件名。只有 HLS 单独建立“原片名_HLS”目录，保留 index.m3u8 和相对路径。原 IProcessor.Run 继续返回任务目录以兼容已有调用。队列记录首个输出路径，多文件显示总数，打开目录兼容原有历史。README 及 Acceptance、InteractionSmoke、LayoutSmoke、StressSmoke 同步。
 - 隔离验证菜单默认关闭、封面、播放及暂停切换、双主题、重启偏好和导出设备独立。另向隔离窗口发送右键消息验证播放及暂停画面可弹出菜单。720p 样片普通及最大化窗口 Intel D3D11VA 测量丢帧均为 0。桌面 166 项交互检查和 15 项 regress 通过，含无损复制同名保护、转码多档、普通分割、裁剪、九种合成直接输出和 TS/fMP4 分目录解码；桌面 21 秒 HLS 生成 stream_HLS/index.m3u8。本轮未重跑在线升级和百项压力测试，未发布版本。
+
+### 2026-12-26 · 播放条两字解码切换
+
+- 按用户最新要求，移除预览右键菜单、VLC 透明输入层和鼠标钩子。在播放条音量百分比右侧显示“硬解”或“软解”，点击切换，软解高亮，窄窗口随音量换行。显示的是解码偏好，硬解不可用时仍自动回退。保持原配置读写及导出设备独立。更新 MainWindow、Preview、README 和相关测试。
+- 隔离运行 VTOOL_DECODER_TEST=1 两次，验证默认硬解、封面切换、暂停定位、播放中切换、主题、导出设备和重启恢复。基础 28 项与 QSV 桌面交互通过，4 页面 × 2 主题 × 2 尺寸共 16 项按钮间距检查通过。本轮未发布版本。
