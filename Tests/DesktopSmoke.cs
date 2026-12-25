@@ -20,6 +20,8 @@ public partial class MainWindow
                 for(int i=0;i<200&&(!Device.IsEnabled||assets.Count==0);i++)await Task.Delay(100);
                 await Task.Delay(900);
                 if(assets.Count==0)throw new Exception("导入失败");
+                if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
+                    throw new Exception("窗口未加载多尺寸 VTool 图标");
                 Capture("light");
                 ThemeClick(this,new());Nav.SelectedIndex=1;SliceMode.SelectedIndex=5;
                 Capture("dark");

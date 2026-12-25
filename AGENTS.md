@@ -64,3 +64,8 @@ git diff --cached --check
 
 - 首次源码提交 877e445 已推送，远端 main 与本地核对一致。开发机 Git 默认 helper-selector 在无交互推送时无法取得凭据。使用 Git Credential Manager 的浏览器登录后，以单次命令 git -c credential.helper= -c credential.helper=manager push -u origin main 成功，无需改变全局配置。后续在获授权的推送中优先复用现有登录，使用 git ls-remote origin refs/heads/main 与 git rev-parse HEAD 核对。不要把任何登录凭据写入文件或远端地址。
 - 最终正常编译与桌面冒烟构建均为零警告、零错误。已确认 Run.ps1 能正常切换到新版并保持单实例。生成物、测试视频、私有 SDK 和本机状态均未纳入 Git。
+
+### 2026-12-26 · 新增 Windows 应用图标
+
+- 原先仅侧栏有 V 标识，窗口和程序文件缺少应用图标。使用 Desktop/Assets/BuildIcon.ps1 从 MainWindow.xaml 的 BrandMark 生成 16–256 像素共 10 档透明 ICO。Desktop.csproj 嵌入 EXE 并声明 WPF 资源，窗口 Icon 指向同一文件。以后修改侧栏标识时同步运行此脚本并提交 ICO。
+- Tests/DesktopSmoke.cs 增加多尺寸图标加载检查。桌面测试通过，发布后从 VTool.exe、运行窗口的大图标及小图标中实际提取并确认均为蓝底白色 V。Run.ps1 已退出旧版并启动单一新版实例。
