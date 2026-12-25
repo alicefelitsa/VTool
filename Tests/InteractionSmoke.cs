@@ -75,7 +75,98 @@ public partial class MainWindow
         Nav.SelectedIndex=0;Enqueue(AddQueueButton,new());
         Check(queue.Count==2 && Status.Text.Contains("跳过 1 项重复任务"),"same batch duplicates");
         ClearQueueIfConfirmed(_=>true);
+        // Exercise the same estimates, queue snapshots and FFmpeg outputs as the desktop.
+        Nav.SelectedIndex=3;
+        ResetOptions(this,new());
+        SizeTarget.SelectedIndex=2;
+        Check(TargetBox.IsVisible && !Bitrate.IsEnabled && !Quality.IsEnabled,"size in compose");
+        int expected=(int)(first.Bytes*8d/1000/first.Source.Duration*.70*.97-Processor.AudioKbps);
+        async Task<string> ExportBudget(double seconds,double bytes,string label)
+        {
+            Enqueue(AddQueueButton,new());
+            var item=queue.Single().Job;
+            Check(item.Mode==mode && item.Bitrate>0 && RateHint.Text.Contains($"{item.Bitrate} kbps"),label+" consistent rate");
+            var dir=await processor.Run(item with {Device="cpu",Output=folder});
+            string file=Directory.GetFiles(dir,"*.mp4").Single();
+            var source=await processor.Inspect(file);
+            double ratio=new FileInfo(file).Length/(bytes*.70);
+            Check(Math.Abs(source.Duration-seconds)<.2 && ratio is >.65 and <1.35,
+                $"{label} duration={source.Duration:F2} actual/target={ratio:P1}");
+            ClearQueueIfConfirmed(_=>true);
+            return file;
+        }
+        await ExportBudget(first.Source.Duration*2,first.Bytes*2,"join");
+        LayoutMode.SelectedIndex=(int)Layout.Horizontal;
+        Check(Estimate(first,"first").Seconds==first.Source.Duration,"mix shortest duration");
+        await ExportBudget(first.Source.Duration,first.Bytes,"side by side");
         Files.SelectedIndex=1;Manage(RemoveAssets,new());
+        LayoutMode.SelectedIndex=(int)Layout.Intro;
+        Extra.Text=bad;
+        Extra.Text=copy;
+        EndClip.Text=first.Path;
+        for(int i=0;i<100 && clips==null;i++) await Task.Delay(50);
+        Check(clips?.Length==2,"probe head and tail");
+        await ExportBudget(first.Source.Duration*3,first.Bytes*3,"intro and outro");
+        LayoutMode.SelectedIndex=(int)Layout.Audio;
+        Check(Estimate(first,"").Tracks==1,"replacement reserves one track");
+        Nav.SelectedIndex=2;
+        Start.Text="1"; End.Text="3";
+        Check(TargetBox.IsVisible && RateHint.Text.Contains("预计 2 秒") && Estimate(first,"first").Rate(70,"mp4")==expected,"trim duration and rate");
+        var shorter=await ExportBudget(2,first.Bytes*2/first.Source.Duration,"trim");
+        End.Clear();
+        Check(Math.Abs(Estimate(first,"first").Seconds-first.Source.Duration+1)<.001,"trim to end");
+        End.Text=".5";
+        Enqueue(AddQueueButton,new());
+        Check(queue.Count==0 && RateHint.Text.Contains("起止"),"invalid trim rejected");
+        Start.Text="0";End.Clear();
+        await Import([shorter]);
+        End.Text="3";
+        Enqueue(AddQueueButton,new());
+        Check(queue.Count==0,"reject whole invalid batch");
+        End.Text="1.5";
+        Enqueue(AddQueueButton,new());
+        Check(queue.Count==2 && queue[0].Job.Bitrate==expected &&
+            queue[1].Job.Bitrate==Estimate(assets[1],"first").Rate(70,"mp4"),"per-file trim rates");
+        ClearQueueIfConfirmed(_=>true);
+        Nav.SelectedIndex=3;LayoutMode.SelectedIndex=(int)Layout.Vertical;
+        Check(Math.Abs(Estimate(first,"first").Seconds-2)<.2,"unequal duration mix");
+        double mixLength=assets[1].Source.Duration;
+        double mixBytes=first.Bytes*mixLength/first.Source.Duration;
+        await ExportBudget(mixLength,mixBytes,"vertical");
+        await Import([first.Path,shorter]);
+        LayoutMode.SelectedIndex=(int)Layout.Grid;
+        Check(assets.Count==4 && Math.Abs(Estimate(first,"first").Seconds-2)<.2,"four-way shortest duration");
+        await ExportBudget(mixLength,mixBytes,"grid");
+        while(assets.Count>1)assets.RemoveAt(assets.Count-1);
+        Files.SelectedIndex=0;
+        foreach(var overlay in new[]{Layout.Pip,Layout.Watermark,Layout.Text,Layout.Audio})
+        {
+            LayoutMode.SelectedIndex=(int)overlay;
+            Extra.Text=overlay switch
+            {
+                Layout.Text=>"视频样例",
+                Layout.Watermark=>Path.Combine(folder,"compact.png"),
+                _=>copy
+            };
+            Check(Estimate(first,"first").Bytes==first.Bytes && Estimate(first,"first").Rate(70,"mp4")==expected,
+                "main video budget "+overlay);
+            await ExportBudget(first.Source.Duration,first.Bytes,overlay.ToString());
+        }
+        Nav.SelectedIndex=2;
+        Fast.IsChecked=true;RefreshOptions();
+        Check(TargetPercent==0 && !EncodeBox.IsVisible,"trim copy ignores target");
+        Fast.IsChecked=false;RefreshOptions();
+        foreach(var index in new[]{1,2,3,4})
+        {
+            SizeTarget.SelectedIndex=index;
+            Check(Estimate(first,"first").Rate(targets[index],"mp4")==
+                (int)(first.Bytes*8d/1000/first.Source.Duration*targets[index]/100*.97-Processor.AudioKbps),
+                "trim percent "+targets[index]);
+        }
+        Nav.SelectedIndex=1;
+        Check(!TargetBox.IsVisible && TargetPercent==0 && Bitrate.IsEnabled,"split ignores target");
+        SizeTarget.SelectedIndex=0;
+        Nav.SelectedIndex=0;ResetOptions(this,new());
         await Task.Delay(500);
         Nav.SelectedIndex=2;
         Seek.Value=.75;Mark(MarkStart,new());
@@ -170,9 +261,9 @@ public partial class MainWindow
         Bitrate.Text="2300";
         Check(!Quality.IsEnabled&&RateHint.Text.Contains("指定码率"),"manual overrides quality");
         SizeTarget.SelectedIndex=2;
-        int budget=TargetRate(first,70,"first","mp4");
+        int budget=Estimate(first,"first").Rate(70,"mp4");
         Check(!Bitrate.IsEnabled&&!Quality.IsEnabled&&RateHint.Text.Contains($"{budget} kbps"),"target rate");
-        Check(TargetRate(first,70,"all","mp4")==budget-Processor.AudioKbps,"multi audio budget");
+        Check(Estimate(first,"all").Rate(70,"mp4")==budget-Processor.AudioKbps,"multi audio budget");
         Enqueue(AddQueueButton,new());
         Check(queue.Count==1&&queue[0].Job.Bitrate==budget&&queue[0].Settings.Contains($"{budget} kbps"),"rate snapshot");
         Check(QueueBadge.IsVisible&&QueueCount.Text=="1"&&AddQueueButton.Content.ToString()=="已加入 1 项","queue feedback");

@@ -11,7 +11,7 @@ public partial class MainWindow
 {
     static readonly int[] targets = [0, 90, 70, 50, 30];
     readonly DispatcherTimer addedTimer = new() { Interval = TimeSpan.FromSeconds(3) };
-    int TargetPercent => mode == Mode.Encode && Fast.IsChecked != true && SizeTarget.SelectedIndex > 0
+    int TargetPercent => mode != Mode.Split && Fast.IsChecked != true && SizeTarget.SelectedIndex > 0
         ? targets[SizeTarget.SelectedIndex] : 0;
 
     void SetupOutputFeedback()
@@ -20,7 +20,9 @@ public partial class MainWindow
         SizeTarget.SelectedIndex = Math.Max(0, Array.IndexOf(targets, store.Load<int>("targetPercent")));
         foreach (var selector in new Selector[] { SizeTarget, Quality, Format, Codec })
             selector.SelectionChanged += (_, _) => UpdateRateHint();
-        Bitrate.TextChanged += (_, _) => UpdateRateHint();
+        foreach (var field in new[] { Bitrate, Start, End, Extra, EndClip })
+            field.TextChanged += (_, _) => UpdateRateHint();
+        assets.CollectionChanged += (_, _) => UpdateRateHint();
         AudioTracks.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
         AudioTracks.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
         Tasks.SelectionChanged += (_, _) => UpdateSelection();
@@ -28,45 +30,48 @@ public partial class MainWindow
         RefreshQueueBadge();
     }
 
-    static int TargetRate(Asset asset, int percent, string audio, string format)
-    {
-        // Reserve room for container overhead. The encoder targets an average, not a hard limit.
-        double seconds = asset.Source.Duration;
-        if (!double.IsFinite(seconds) || seconds <= 0) throw new ArgumentException("无法获取时长，请将“输出文件大小”设为“不限制”。");
-        double kbps = asset.Bytes * 8d / 1000 / seconds * percent / 100 * (format == "ts" ? .90 : .97)
-            - Processor.AudioKbps * Processor.AudioCount(asset.Source, audio);
-        if (kbps < 50 || kbps > 1000000)
-            throw new ArgumentException($"{asset.Name} 的目标码率超出范围，请调整输出文件大小或音轨。");
-        return (int)kbps;
-    }
-
     void UpdateRateHint()
     {
-        bool encode = mode == Mode.Encode;
+        bool supportsSize = mode != Mode.Split;
+        if (mode != Mode.Compose || LayoutMode.SelectedIndex != (int)Layout.Intro || clipPaths != (Extra.Text, EndClip.Text))
+        {
+            clipProbe?.Cancel();
+            clipPaths = null;
+            clips = null;
+        }
+        SizeTarget.ToolTip = mode switch
+        {
+            Mode.Trim => "按保留时长折算原片大小，再按比例估算每档输出。",
+            Mode.Compose => "拼接按各段合计，多画面按首个视频和最短时长，其他按主视频估算。",
+            _ => "按每份原片单独估算，每档输出均使用此比例。"
+        };
         bool hls = IsHls;
         int percent = TargetPercent;
         bool manual = percent == 0 && !string.IsNullOrWhiteSpace(Bitrate.Text);
-        ShowIt(TargetBox, encode);
-        TargetColumn.Width = encode ? new GridLength(1.3, GridUnitType.Star) : new GridLength(0);
-        RateBox.Margin = encode ? new Thickness(0,0,5,0) : default;
+        ShowIt(TargetBox, supportsSize);
+        TargetColumn.Width = supportsSize ? new GridLength(1.3, GridUnitType.Star) : new GridLength(0);
+        RateBox.Margin = supportsSize ? new Thickness(0,0,5,0) : default;
         Bitrate.IsEnabled = percent == 0;
         Quality.IsEnabled = !hls && percent == 0 && !manual;
-        if (!encode)
+        if (!supportsSize)
         {
             RateHint.Text = manual ? "已指定视频码率，画质预设不生效。" :
                 hls ? "留空时按清晰度自动分配码率。" : "留空使用画质预设。";
             return;
         }
-        var asset = Files.SelectedItem as Asset;
+        var asset = Files.SelectedItem as Asset ?? assets.FirstOrDefault();
+        string AudioSelection() => mode == Mode.Compose && LayoutMode.SelectedIndex == (int)Layout.Audio ? "" : Rule(true);
         string prefix = asset == null ? "" : $"原片 {asset.Source.Video.Codec.ToUpperInvariant()} · {asset.Bytes / 1048576d:F1} MB";
         if (percent > 0)
         {
-            RateHint.Text = "按每份原片单独估算，每档输出均使用此比例。";
+            RateHint.Text = (string)SizeTarget.ToolTip;
             if (asset == null || Format.SelectedIndex < 0) return;
             try
             {
-                int rate = TargetRate(asset, percent, Rule(true), formats[Format.SelectedIndex]);
-                RateHint.Text = $"{prefix} → 每档约 {asset.Bytes / 1048576d * percent / 100:F1} MB\n视频 {rate} kbps · 实际大小可能有偏差";
+                var estimate = Estimate(asset, AudioSelection());
+                int rate = estimate.Rate(percent, formats[Format.SelectedIndex]);
+                if (mode != Mode.Encode) prefix = $"预计 {estimate.Seconds:0.##} 秒";
+                RateHint.Text = $"{prefix} → 每档约 {estimate.Bytes / 1048576d * percent / 100:F1} MB\n视频 {rate} kbps · 实际大小可能有偏差";
             }
             catch (ArgumentException ex) { RateHint.Text = ex.Message; }
             return;
@@ -80,8 +85,10 @@ public partial class MainWindow
             {
                 try
                 {
-                    double mb = (rate + Processor.AudioKbps * Processor.AudioCount(asset.Source, Rule(true)))
-                        * asset.Source.Duration * 1000 / 8 / 1048576;
+                    var estimate = Estimate(asset, AudioSelection());
+                    if (mode != Mode.Encode) prefix = $"预计 {estimate.Seconds:0.##} 秒";
+                    double mb = (rate + Processor.AudioKbps * estimate.Tracks)
+                        * estimate.Seconds * 1000 / 8 / 1048576;
                     RateHint.Text = $"{prefix} → 每档约 {mb:F1} MB\n指定码率优先，画质预设不生效。";
                 }
                 catch (ArgumentException ex) { RateHint.Text = ex.Message; }

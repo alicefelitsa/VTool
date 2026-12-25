@@ -32,6 +32,7 @@ public partial class MainWindow
         Output.Text=Path.Combine(root,"结果");
         Nav.SelectedIndex=2;
         Start.Text="0.4";End.Text="2.4";
+        SizeTarget.SelectedIndex=2;
         Device.SelectedIndex=0;
         AudioRule.SelectedIndex=3;
         var remaining=assets.Skip(20).ToArray();
@@ -47,6 +48,9 @@ public partial class MainWindow
         Note(Status.Text);
         if(queue.Count!=100||QueueCount.Text!="99+"||!RunAllButton.IsEnabled)throw new Exception("队列数量错误");
         var first=queue.First().Job;
+        if(first.Bitrate<=0 || queue.Any(q=>q.Job.Bitrate!=first.Bitrate))
+            throw new Exception("批量裁剪未应用相同素材的目标码率");
+        Note($"70% target: {first.Bitrate} kbps");
         queue.Insert(0,new Entry(first with{Files=[Path.Combine(root,"已移除.mp4")]}));
         Nav.SelectedIndex=4;
         StartQueue(this,new());

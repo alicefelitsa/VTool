@@ -457,8 +457,8 @@ public partial class MainWindow : Window
                 Fast = fast,
                 Fallback = Fallback.IsChecked == true,
                 Encrypt = IsHls && SelectedSlice == Slice.HlsTs && Encrypt.IsChecked == true,
-                Start = mode == Mode.Trim && Start.Text != "" ? double.Parse(Start.Text) : 0,
-                End = mode == Mode.Trim && End.Text != "" ? double.Parse(End.Text) : 0,
+                Start = mode == Mode.Trim ? TrimTime(Start.Text) : 0,
+                End = mode == Mode.Trim ? TrimTime(End.Text) : 0,
                 Crop = Crop.Text,
                 Audio = compose && layout == 7 ? "" : Rule(true),
                 Subs = compose ? "" : Rule(false),
@@ -468,11 +468,20 @@ public partial class MainWindow : Window
             if (job.Heights.Length == 0) throw new ArgumentException("至少选择一种输出清晰度。");
             foreach (var asset in assets) Processor.CheckContainer(job, asset.Source);
             // Validate the whole batch before adding anything to the queue.
-            Job[] pending = group ? [job] : assets.Select(asset => job with
+            int RateFor(Asset asset) => sizePercent == 0 ? rate : Estimate(asset, job.Audio).Rate(sizePercent, job.Format);
+            Job[] pending;
+            try
             {
-                Files = [asset.Path],
-                Bitrate = sizePercent == 0 ? rate : TargetRate(asset, sizePercent, job.Audio, job.Format)
-            }).ToArray();
+                pending = group ? [job with { Bitrate = RateFor(assets[0]) }] : assets.Select(asset => job with
+                {
+                    Files = [asset.Path], Bitrate = RateFor(asset)
+                }).ToArray();
+            }
+            catch (ArgumentException ex)
+            {
+                Status.Text = RateHint.Text = ex.Message;
+                return;
+            }
             var keys = ActiveJobKeys();
             var additions = pending.Where(item => keys.Add(JobKey(item))).ToArray();
             foreach (var item in additions) queue.Add(new(item));

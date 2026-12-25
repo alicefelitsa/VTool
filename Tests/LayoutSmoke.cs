@@ -43,7 +43,7 @@ public partial class MainWindow
                         Check(Math.Abs((button.Top-Box(TitleBar).Top)-(Box(panel).Top-button.Bottom))<=1,
                             id+" title spacing "+panel.Name);
                     }
-                    if(page==0)
+                    if(page is 0 or 2 or 3)
                     {
                         int selected=SizeTarget.SelectedIndex;
                         Check(SizeTarget.Items.Cast<string>().SequenceEqual(new[]{"不限制","压缩至原片的 90%","压缩至原片的 70%","压缩至原片的 50%","压缩至原片的 30%"}),id+" size options");
