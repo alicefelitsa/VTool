@@ -20,6 +20,7 @@ public partial class MainWindow
 
     void SetupSliceInput(TextBox box)
     {
+        System.Windows.Input.InputMethod.SetIsInputMethodEnabled(box, false);
         bool Accept(string input)
         {
             string next = box.Text.Remove(box.SelectionStart, box.SelectionLength).Insert(box.SelectionStart, input);
@@ -32,7 +33,20 @@ public partial class MainWindow
                 e.CancelCommand();
             else e.FormatToApply = DataFormats.UnicodeText;
         });
-        box.TextChanged += (_, _) => ShowIt(SliceError, false);
+        // Direct text replacements can bypass both preview input and paste events.
+        string previous = box.Text;
+        box.TextChanged += (_, e) =>
+        {
+            if (box.Text.Any(c => !char.IsAsciiDigit(c) && c is not ('.' or ':' or ',' or '，' or ' ')))
+            {
+                int offset = e.Changes.FirstOrDefault()?.Offset ?? previous.Length;
+                box.Text = previous;
+                box.CaretIndex = Math.Min(offset, previous.Length);
+                return;
+            }
+            previous = box.Text;
+            ShowIt(SliceError, false);
+        };
     }
 
     bool ValidateSliceInput()

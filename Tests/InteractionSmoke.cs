@@ -83,6 +83,20 @@ public partial class MainWindow
         Check(double.Parse(Start.Text)==.75&&double.Parse(End.Text)==2.5,"mark range");
         Nav.SelectedIndex=1;
         Check(SliceType.Items.Count==2 && HlsFormat.Items.Count==2 && SliceMode.Items.Count==5,"two-level slice options");
+        void CheckNumericInput(TextBox field)
+        {
+            Check(!System.Windows.Input.InputMethod.GetIsInputMethodEnabled(field),"disable IME "+field.Name);
+            field.Text="6";
+            field.CaretIndex=1;
+            field.SelectedText="我";
+            Check(field.Text=="6","reject committed 6我 "+field.Name);
+            field.Text="6我";
+            Check(field.Text=="6","reject direct 6我 "+field.Name);
+            field.SelectAll();
+            field.SelectedText="2.5";
+            Check(field.Text=="2.5","replace decimal "+field.Name);
+        }
+        CheckNumericInput(HlsSeconds);
         HlsSeconds.Text="0";
         Enqueue(StartButton,new());
         Check(SliceError.IsVisible && queue.Count==0 && !running,"block zero HLS duration");
@@ -97,6 +111,7 @@ public partial class MainWindow
             Check(job.Slice==format && job.Parameter=="4" && job.Encrypt==(format==Slice.HlsTs),"stream snapshot "+format);
         }
         SliceType.SelectedIndex=1;
+        CheckNumericInput(Parameter);
         Parameter.Text="6";
         Parameter.CaretIndex=1;
         var keyboard=System.Windows.Input.InputManager.Current.PrimaryKeyboardDevice;
@@ -110,6 +125,8 @@ public partial class MainWindow
         Parameter.RaiseEvent(paste);
         Check(paste.CommandCancelled,"reject pasted 6w");
         Parameter.Text="6w";
+        Check(Parameter.Text=="6","reject direct 6w");
+        Parameter.Text=".";
         Enqueue(AddQueueButton,new());
         Check(queue.Count==2 && SliceError.IsVisible,"block invalid duration before enqueue");
         Parameter.Text="2.5";

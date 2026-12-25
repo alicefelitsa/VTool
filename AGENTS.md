@@ -288,3 +288,8 @@ git diff --cached --check
 - Engine/Render 新生成的 HLS 根播放列表统一为 index.m3u8，子目录保持原布局。旧成品不改名。README、Tests/Program、Acceptance、DesktopSmoke 同步区分根入口和子列表。
 - Desktop/SliceInput 与 MainWindow 拦截时长框键入及粘贴 6w 等无效内容，入队前按模式检查正数、段数、切点顺序和范围，保留小数秒和中英文逗号。InteractionSmoke 和桌面 QSV 冒烟通过。
 - 基础 28 项和 matrix 54 项通过。新增 HLS TS、fMP4 各测内嵌和外挂 SRT 硬烧，双音轨选第二轨，解码根列表后测中间两秒 880 Hz（避开 AAC 首尾对过零计数的干扰），黑底字幕跨片出现并按时消失，未输出独立字幕组。另用随包 FFmpeg 经本机 HTTP 从 index.m3u8 完整解码 21 秒默认 TS 音视频。未重跑安卓或发布版本。
+
+### 2026-12-26 · 修复切片时长可写入“6我”
+
+- 上次仅检查预览输入和粘贴，未覆盖输入法或直接替换文本。Desktop/SliceInput 对普通分割参数和 HLS 时长禁用 IME，TextChanged 发现非法字符即恢复上次内容，保留提交校验。文件名前缀等文字框不变。README 补充输入示例。
+- Tests/InteractionSmoke 检查两框 IME 属性、SelectedText 插入“我”、直接写入“6我”、小数替换及原键入、粘贴与入队校验。隔离桌面 QSV 冒烟及基础 28 项通过。未手动操作第三方输入法候选窗，未发版。
