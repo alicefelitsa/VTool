@@ -117,6 +117,14 @@ public partial class MainWindow
         Bitrate.IsEnabled = percent == 0;
         Quality.IsEnabled = percent == 0 && !manual;
         var asset = Files.SelectedItem as Asset ?? (mode == Mode.Split ? null : assets.FirstOrDefault());
+        var heights = SelectedHeights();
+        int height = heights.Length == 1 && heights[0] == 0 ? asset?.Source.Video.Height ?? 0 : heights.FirstOrDefault();
+        BitrateExample.Text = heights.Length > 1 ? "留空自动分档" :
+            height == 0 ? "留空使用预设" : $"例如 {Processor.ExampleKbps(height, SelectedQuality)}";
+        ShowIt(BitrateExample, Bitrate.Text.Length == 0 && percent == 0);
+        Bitrate.ToolTip = percent > 0 ? "已按输出文件大小计算码率。" :
+            "留空使用画质预设。手动填写时只输入数字，所有清晰度都会使用同一码率。";
+        System.Windows.Automation.AutomationProperties.SetHelpText(Bitrate, $"{BitrateExample.Text}。{Bitrate.ToolTip}");
         ShowIt(RateHint, mode == Mode.Split || Fast.IsChecked != true);
         if (mode == Mode.Split)
         {

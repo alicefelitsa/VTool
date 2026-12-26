@@ -384,7 +384,11 @@
                 <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.3*"/></Grid.ColumnDefinitions>
                 <StackPanel Margin="0,0,5,0">
                   <TextBlock Style="{StaticResource Hint}" Text="视频码率 kbps"/>
-                  <TextBox x:Name="Bitrate" ToolTip="留空使用画质预设，填写后按指定码率编码"/>
+                  <Grid>
+                    <TextBox x:Name="Bitrate" AutomationProperties.Name="视频码率 kbps" />
+                    <TextBlock x:Name="BitrateExample" IsHitTestVisible="False" VerticalAlignment="Center"
+                               Margin="11,0,4,0" Foreground="{DynamicResource Sub}" FontSize="12"/>
+                  </Grid>
                 </StackPanel>
                 <StackPanel x:Name="TargetBox" Grid.Column="1" Margin="5,0,0,0">
                   <TextBlock Style="{StaticResource Hint}" Text="输出文件大小"/>

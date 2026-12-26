@@ -3,6 +3,14 @@ namespace VideoEngine;
 public partial class Processor
 {
     const int HlsAudioKbps = 160;
+    static int StandardKbps(int height) => height switch
+    {
+        <= 240 => 400, <= 360 => 800, <= 480 => 1200, <= 720 => 2800, <= 1080 => 5200,
+        <= 1440 => 9500, <= 2160 => 19000, _ => 38000
+    };
+
+    public static int ExampleKbps(int height, int quality) =>
+        (int)(StandardKbps(height) * (quality switch { 18 => 1.5, 28 => .65, 32 => .45, _ => 1 }));
     public sealed record SplitVariant(int Height, int Kbps, double MB);
     public sealed record SplitPlan(SplitVariant[] Variants, double SharedAudioMB, double PeakAudioKbps)
     {
@@ -54,20 +62,16 @@ public partial class Processor
             return new([new(0, (int)Math.Ceiling(video), MB(video + (hls ? 0 : sound)))], shared, peak);
         }
 
-        int Weight(int height) => (height == 0 ? source.Video.Height : height) switch
-        {
-            <= 240 => 400, <= 360 => 800, <= 480 => 1200, <= 720 => 2800, <= 1080 => 5200,
-            <= 1440 => 9500, <= 2160 => 19000, _ => 38000
-        };
+        int ActualHeight(int height) => height == 0 ? source.Video.Height : height;
+        int Weight(int height) => StandardKbps(ActualHeight(height));
         var sizes = heights.Distinct().ToArray();
         double weights = sizes.Sum(Weight);
         double videoBudget = totalRate * percent / 100 * efficiency - sound * (hls ? 1 : sizes.Length);
-        double factor = quality switch { 18 => 1.5, 28 => .65, 32 => .45, _ => 1 };
         SplitVariant Variant(int height)
         {
             // For ordinary constant-quality output these rates are estimates only.
             double rate = percent > 0 ? videoBudget * Weight(height) / weights :
-                bitrate > 0 ? bitrate : Weight(height) * factor;
+                bitrate > 0 ? bitrate : ExampleKbps(ActualHeight(height), quality);
             Check(double.IsFinite(rate) && rate >= (percent > 0 ? 50 : 1) && rate <= 1000000,
                 "目标码率超出范围，请提高输出比例或减少清晰度、音轨数量。");
             int kbps = (int)rate;

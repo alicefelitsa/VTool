@@ -171,13 +171,17 @@ public partial class MainWindow
         {
             SliceType.SelectedIndex=type;
             var initial=RateHint.Text;
+            var example=BitrateExample.Text;
+            Check(BitrateExample.IsVisible && example.StartsWith("例如 ") && initial.Contains(example[3..]+" kbps") && Bitrate.Text=="","rate example "+type);
             Quality.SelectedIndex=0;
+            Check(BitrateExample.Text!=example && RateHint.Text.Contains(BitrateExample.Text[3..]+" kbps"),"quality example "+type);
             Check(initial!=RateHint.Text && RateHint.Text.Contains("预计输出大小"),"preset estimate "+type);
             Enqueue(AddQueueButton,new());
             Quality.SelectedIndex=1;
             Enqueue(AddQueueButton,new());
             Check(queue.Count==2 && queue[0].Job.Quality==18 && queue[1].Job.Quality==22,"distinct presets "+type);
             Bitrate.Text="2100";
+            Check(!BitrateExample.IsVisible,"hide example on input "+type);
             Check(!Quality.IsEnabled && RateHint.Text.Contains("2100 kbps"),"manual split "+type);
             SizeTarget.SelectedIndex=2;
             Check(!Bitrate.IsEnabled && !Quality.IsEnabled && RateHint.Text.Contains("合计约"),"split budget "+type);
@@ -202,6 +206,7 @@ public partial class MainWindow
             }
             Fast.IsChecked=false;RefreshOptions();
             Bitrate.Clear();SizeTarget.SelectedIndex=0;
+            Check(BitrateExample.IsVisible && BitrateExample.Text==example,"restore example "+type);
             ClearQueueIfConfirmed(_=>true);
         }
         SliceType.SelectedIndex=0;
