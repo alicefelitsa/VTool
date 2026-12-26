@@ -235,7 +235,12 @@ public partial class Processor
                 // Hardware encoders can emit non-IDR I frames that the HLS muxer cannot cut on.
                 if (hls && dev is "qsv" or "amf" or "nvenc")
                     args.AddRange([dev == "nvenc" ? "-forced-idr" : "-forced_idr", "1"]);
-                if (split && (period > 0 || points != "")) args.AddRange(["-force_key_frames", period > 0 ? $"expr:gte(t,n_forced*{Num(period)})" : points]);
+                if (split && (period > 0 || points != ""))
+                {
+                    // Add seek points inside default HLS segments. Keep custom cut boundaries exact.
+                    double keyframePeriod = hls && period == 6 ? 2 : period;
+                    args.AddRange(["-force_key_frames", period > 0 ? $"expr:gte(t,n_forced*{Num(keyframePeriod)})" : points]);
+                }
             }
             if (hls)
             {

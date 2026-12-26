@@ -20,6 +20,22 @@ static class Acceptance
     static void FF(params string[] args) => Tool("ffmpeg", ["-nostdin", "-n", "-v", "error", "-xerror", .. args]);
     static void Decode(string file) => FF("-i", file, "-map", "0:v", "-map", "0:a?", "-f", "null", "-");
     static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }
+    static void CheckHlsTiming(string playlist, int keyframeStep, params double[] segments)
+    {
+        var durations = File.ReadLines(playlist).Where(line => line.StartsWith("#EXTINF:"))
+            .Select(line => double.Parse(line.Split(':')[1].Split(',')[0], CultureInfo.InvariantCulture)).ToArray();
+        Require(durations.Length == segments.Length && durations.Zip(segments).All(pair => Math.Abs(pair.First - pair.Second) < .001),
+            $"Unexpected segments in {playlist}: {string.Join(",", durations)}");
+        string[] extensions = File.ReadAllText(playlist).Contains("METHOD=AES-128")
+            ? ["-allowed_extensions", "m3u8,ts,bin"] : [];
+        string frames = Tool("ffprobe", ["-v", "error", .. extensions, "-select_streams", "v:0",
+            "-show_frames", "-show_entries", "frame=key_frame", "-of", "csv=p=0", playlist]);
+        var flags = frames.Split(['\r', '\n']).Where(line => line is "0" or "1" || line.StartsWith("1,") || line.StartsWith("0,"))
+            .Select(line => line[0] == '1').ToArray();
+        Require(flags.Length == 325, $"Unexpected frame count in {playlist}: {flags.Length}");
+        for (int i = 0; i < flags.Length; i += keyframeStep)
+            Require(flags[i], $"Missing keyframe {i} in {playlist}");
+    }
     static void CheckFastStart(string file)
     {
         using var stream = File.OpenRead(file);
@@ -127,6 +143,28 @@ static class Acceptance
         }
         else if (args[0] == "regress")
         {
+            await Test("hls-keyframes", async () =>
+            {
+                string source = PathIn("gop.mp4");
+                FF("-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=13", "-c:v", "libx264", "-g", "100", "-sc_threshold", "0", source);
+                var task = j with { Files = [source], Mode = Mode.Split, Slice = Slice.HlsTs };
+                var ts = await processor.Run(task);
+                CheckHlsTiming(Path.Combine(ts, "index.m3u8"), 50, 6, 6, 1);
+                var encrypted = await processor.Run(task with { Encrypt = true, Heights = [180, 360] });
+                foreach (var variant in new[] { "180p", "360p" })
+                    CheckHlsTiming(Path.Combine(encrypted, variant, "index.m3u8"), 50, 6, 6, 1);
+                var mp4 = await processor.Run(task with { Slice = Slice.HlsMp4 });
+                CheckHlsTiming(Path.Combine(mp4, "original", "index.m3u8"), 50, 6, 6, 1);
+                var copy = await processor.Run(task with { Fast = true });
+                CheckHlsTiming(Path.Combine(copy, "index.m3u8"), 100, 8, 4, 1);
+                var custom = await processor.Run(task with { Parameter = "3" });
+                CheckHlsTiming(Path.Combine(custom, "index.m3u8"), 75, 3, 3, 3, 3, 1);
+                if (await Processor.Supports("h264", "qsv"))
+                {
+                    var qsv = await processor.Run(task with { Device = "qsv", Encrypt = true });
+                    CheckHlsTiming(Path.Combine(qsv, "index.m3u8"), 50, 6, 6, 1);
+                }
+            });
             await Test("direct-copy-collision", async () =>
             {
                 string original = PathIn("原片.mkv");
