@@ -96,15 +96,13 @@ public partial class MainWindow : Window
         LayoutMode.SelectionChanged += (_, _) => Extra.Clear();
         Codec.SelectionChanged += async (_, _) => { if (!applyingPage) await Detect(); };
         Fast.Click += (_, _) => RefreshOptions();
-        SelectedOnly.Checked += (_, _) => { ClearAdded(); UpdateRateHint(); };
-        SelectedOnly.Unchecked += (_, _) => { ClearAdded(); UpdateRateHint(); };
         Files.SelectionChanged += (_, _) =>
         {
             UpdateAssetActions();
-            if (OnlySelectedSlices) ClearAdded();
+            if (mode == Mode.Split) ClearAdded();
             if (ReferenceEquals(previewAsset, Files.SelectedItem))
             {
-                if (OnlySelectedSlices) UpdateRateHint();
+                if (mode == Mode.Split) UpdateRateHint();
                 return;
             }
             previewAsset = Files.SelectedItem as Asset;
@@ -245,6 +243,7 @@ public partial class MainWindow : Window
             if (mode==Mode.Trim) RefreshCrop();
         }
         ShowIt(ResetEncodeButton,n==0);
+        UpdateAssetActions();
         ShowIt(SliceBox, n == 1); ShowIt(TrimBox, n == 2); ShowIt(MixBox, n == 3);
         bool hls = IsHls;
         ShowIt(HlsOptions, hls);
@@ -271,7 +270,6 @@ public partial class MainWindow : Window
     }
     void ResetSlice(object s, RoutedEventArgs e)
     {
-        SelectedOnly.IsChecked = false;
         SliceType.SelectedIndex = HlsFormat.SelectedIndex = SliceMode.SelectedIndex = 0;
         Encrypt.IsChecked = false;
         HlsSeconds.Text = Parameter.Text = "6";
@@ -384,7 +382,9 @@ public partial class MainWindow : Window
     void UpdateAssetActions()
     {
         int count = Files.SelectedItems.Count;
-        FileCount.Text = $"素材列表   {assets.Count}";
+        FileCount.Text = mode == Mode.Split ? "素材列表" : $"素材列表   {assets.Count}";
+        ShowIt(SliceCount, mode == Mode.Split);
+        SliceCount.Text = $"已选 {count} / {assets.Count} 项";
         RemoveAssets.Content = count > 1 ? $"移除选中 ({count})" : "移除";
         RemoveAssets.IsEnabled = count > 0;
         AssetUp.IsEnabled = count == 1 && Files.SelectedIndex > 0;
@@ -461,11 +461,9 @@ public partial class MainWindow : Window
         if (ids == "") throw new ArgumentException("按流编号模式请勾选轨道，或更换选择规则。");
         return ids;
     }
-    bool OnlySelectedSlices => mode == Mode.Split && SelectedOnly.IsChecked == true;
-
     IReadOnlyList<Asset> JobInputs()
     {
-        if (!OnlySelectedSlices) return assets;
+        if (mode != Mode.Split) return assets;
         var selected = Files.SelectedItems.Cast<Asset>().ToHashSet(ReferenceEqualityComparer.Instance);
         return assets.Where(selected.Contains).ToArray();
     }
@@ -565,7 +563,7 @@ public partial class MainWindow : Window
             ConfirmAdded(additions.Length, skipped > 0 && sender == StartButton ? Status.Text : "");
             if (sender == StartButton)
             {
-                var scope = OnlySelectedSlices ? pending.Select(JobKey).ToHashSet(StringComparer.Ordinal) : null;
+                var scope = mode == Mode.Split ? pending.Select(JobKey).ToHashSet(StringComparer.Ordinal) : null;
                 Nav.SelectedIndex = 4;
                 RunQueue(scope);
             }

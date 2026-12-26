@@ -209,7 +209,11 @@
               <Button x:Name="RemoveAssets" Content="移除" Click="Manage" Tag="2" Background="{DynamicResource RedSoft}" Foreground="{DynamicResource RedInk}" Padding="10,5" ToolTip="Ctrl 多选、Shift 连选、Ctrl+A 全选。只移除列表中的素材，保留原文件和队列任务。"/>
               <Button Content="清空" Click="Manage" Tag="3" Margin="0" Foreground="{DynamicResource RedInk}" Padding="10,5" />
             </StackPanel>
-            <TextBlock x:Name="FileCount" Style="{StaticResource Heading}" Text="素材列表   0" />
+            <WrapPanel VerticalAlignment="Center">
+              <TextBlock x:Name="FileCount" Style="{StaticResource Heading}" Text="素材列表   0" />
+              <TextBlock x:Name="SliceCount" Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center"
+                         FontSize="12" Foreground="{DynamicResource BlueInk}" ToolTip="只切选中的视频。Ctrl 多选，Shift 连选，Ctrl+A 全选。"/>
+            </WrapPanel>
           </DockPanel>
           <ListBox x:Name="Files" SelectionMode="Extended">
             <ListBox.ItemTemplate>
@@ -235,10 +239,6 @@
     <Border Grid.Column="2" Grid.Row="1" x:Name="Options" Style="{StaticResource Card}" Padding="15" Margin="0,0,16,16">
       <DockPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-          <DockPanel x:Name="SliceScope" Visibility="Collapsed" Margin="0,0,0,10">
-            <CheckBox x:Name="SelectedOnly" Content="仅切选中素材" Margin="0" ToolTip="在素材列表中单击选择，Ctrl 多选，Shift 连选。取消勾选可处理全部素材。"/>
-            <TextBlock x:Name="SliceCount" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource BlueInk}"/>
-          </DockPanel>
           <UniformGrid Columns="2">
             <Button x:Name="AddQueueButton" Margin="0,0,5,0" Content="加入队列" Tag="&#xE710;" Style="{StaticResource BlueAction}" Click="Enqueue" />
             <Button x:Name="StartButton" Content="开始处理" Click="Enqueue" Tag="&#xE768;" Style="{StaticResource RunAction}" Margin="5,0,0,0" />

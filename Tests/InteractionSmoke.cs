@@ -462,9 +462,13 @@ public partial class MainWindow
             Check(proc.ExitCode==0,"generate incompatible samples");
         }
         await Import([first.Path,copy]);
+        Check(SliceCount.IsVisible && SliceCount.Text=="已选 1 / 2 项","first import selection");
+        Files.SelectAll();
         Check(Fast.IsEnabled && CopyStatus.Text.Contains("2 个支持") && Fast.IsChecked==false,"compatible batch");
         Fast.IsChecked=true;RefreshOptions();
         await Import([pcm,mpeg]);
+        Check(Fast.IsEnabled && SliceCount.Text=="已选 2 / 4 项","unselected import does not block");
+        Files.SelectAll();
         Check(!Fast.IsEnabled && CopyStatus.Text.Contains("共 4 个视频，2 个支持") && CopyStatus.Text.Contains("AAC-LC"),"mixed batch");
         Files.SelectedIndex=3;
         Check(CopyStatus.Text.Contains("MPEG4") && DisableCopy.IsVisible,"selected video reason");
@@ -472,8 +476,7 @@ public partial class MainWindow
         Check(queue.Count==0 && Fast.IsChecked==true,"no silent fallback");
         DisableCopyClick(this,new());
         Check(!Fast.IsEnabled && Fast.IsChecked==false && EncodeBox.IsVisible,"explicit encode");
-        Check(SliceScope.IsVisible && SliceCount.Text=="全部 4 项","default scope");
-        SelectedOnly.IsChecked=true;
+        Check(SliceCount.Text=="已选 1 / 4 项","single selection scope");
         Check(!Fast.IsEnabled && CopyStatus.Text.Contains("MPEG4"),"incompatible selected");
         Enqueue(AddQueueButton,new());
         Check(queue.Single().Job.Files.Single()==mpeg,"queue selected encode");
@@ -504,9 +507,10 @@ public partial class MainWindow
         Check(queue.Single().Job.Files.Single()==copy,"ordinary selected only");
         ClearQueueIfConfirmed(_=>true);
         ResetPage(this,new());
-        Check(!SelectedOnly.IsChecked.Value && !Fast.IsEnabled,"reset scope");
+        Check(Fast.IsEnabled && ReferenceEquals(Files.SelectedItem,assets[1]) && Files.SelectedItems.Count==1,"reset preserves selection");
         Files.SelectedIndex=3;
         Manage(RemoveAssets,new());
+        Files.SelectAll();
         AudioRule.SelectedIndex=2;
         HlsFormat.SelectedIndex=1;
         Check(Fast.IsEnabled && CopyStatus.Text.Contains("3 个支持"),"fmp4 omit incompatible audio");
@@ -515,9 +519,10 @@ public partial class MainWindow
         SliceType.SelectedIndex=1;
         Check(Fast.IsEnabled && !CopyStatus.IsVisible,"ordinary split unaffected");
         SliceType.SelectedIndex=0;
+        Files.UnselectAll();
         Files.SelectedIndex=2;
         Manage(RemoveAssets,new());
-        Check(Fast.IsEnabled,"remove incompatible");
+        Check(assets.Count==2 && Files.SelectedItems.Count==1 && Fast.IsEnabled,"remove incompatible");
         Manage(new Button{Tag="3"},new());
         ResetPage(this,new());
         Nav.SelectedIndex=0;
