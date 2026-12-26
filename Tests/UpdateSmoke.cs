@@ -23,7 +23,8 @@ public partial class MainWindow
         string result=Path.Combine(folder,"result.txt");
         if(File.Exists(marker))
         {
-            if(WindowState!=WindowState.Maximized || !dark || PortableUpdate.RolledBack)throw new Exception("启动状态错误");
+            if(WindowState!=WindowState.Maximized || !lastMaximized || !dark || PortableUpdate.RolledBack)
+                throw new Exception($"启动状态错误 {WindowState} remembered={lastMaximized} dark={dark} rollback={PortableUpdate.RolledBack}");
             if(Volume.Value!=43||!muted||ForceSoftware.IsChecked != true||TargetPercent!=70)throw new Exception("预览设置未恢复");
             ToggleMaximize(this,new());await Task.Delay(400);
             if(Math.Abs(ActualWidth-940)>1 || Math.Abs(ActualHeight-625)>1)throw new Exception($"还原尺寸错误 {ActualWidth} {ActualHeight}");
@@ -68,6 +69,7 @@ public partial class MainWindow
         ThemeClick(this,new());
         await Task.Delay(300);
         ToggleMaximize(this,new());await Task.Delay(350);
+        if(WindowState!=WindowState.Maximized || !lastMaximized)throw new Exception("升级前窗口未最大化");
         using var stream=File.OpenRead(zip);
         string digest=Convert.ToHexString(await SHA256.HashDataAsync(stream));
         var release=ReleaseUpdate.Parse($$"""

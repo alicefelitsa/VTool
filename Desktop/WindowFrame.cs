@@ -68,7 +68,8 @@ public partial class MainWindow
         Loaded += (_, _) => FitChrome();
         SizeChanged += (_, _) => FitChrome();
         DpiChanged += (_, _) => Dispatcher.InvokeAsync(FitChrome);
-        if (saved?.Maximized == true) WindowState = WindowState.Maximized;
+        lastMaximized = saved?.Maximized == true;
+        if (lastMaximized) WindowState = WindowState.Maximized;
     }
     void RememberWindow()
     {

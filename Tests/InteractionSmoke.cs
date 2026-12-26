@@ -408,7 +408,8 @@ public partial class MainWindow
         foreach(bool accept in new[]{false,true})
         {
             ThemeClick(this,new());
-            var dialog=new ClearQueueDialog(queue.Count){Owner=this};
+            var dialog=PromptDialog.ClearTasks(queue.Count);
+            dialog.Owner=this;
             bool ready=false;
             dialog.ContentRendered+=(_,_)=>{
                 ready=dialog.CancelButton.IsKeyboardFocused && dialog.Heading.Text.Contains("12")
@@ -419,6 +420,16 @@ public partial class MainWindow
             };
             var confirmed=dialog.ShowDialog()==true;
             Check(ready && confirmed==accept,"themed clear dialog "+dark+" confirm="+accept);
+            var notice=new PromptDialog("操作提示","请先添加视频。"){Owner=this};
+            notice.ContentRendered+=(_,_)=>{
+                ready=notice.WindowStyle==WindowStyle.None && notice.ConfirmButton.IsKeyboardFocused &&
+                    !notice.CancelButton.IsVisible && notice.Details.Text=="请先添加视频。" &&
+                    notice.ConfirmButton.Background==FindResource("Brand");
+                notice.Close();
+            };
+            ready=false;
+            notice.ShowDialog();
+            Check(ready,"themed notice "+dark);
         }
         ClearQueueIfConfirmed(count=>false);
         Check(queue.Count==12 && store.Load<Entry[]>("queue")!.Length==12,"decline clear all");

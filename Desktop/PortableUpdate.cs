@@ -99,7 +99,7 @@ internal static class PortableUpdate
     }
 
     // Run a private copy so Windows can release the installed executable and native DLLs.
-    internal static async Task StartAsync(string work, string digest, CancellationToken token)
+    internal static async Task StartAsync(string work, string digest, CancellationToken token, bool dark = false)
     {
         var runner = Directory.CreateDirectory(Path.Combine(work, "runner")).FullName;
         foreach (var file in Directory.EnumerateFiles(Root))
@@ -116,6 +116,7 @@ internal static class PortableUpdate
             WorkingDirectory = runner,
             ArgumentList = { "--install-update", Environment.ProcessId.ToString(), digest }
         };
+        start.Environment["VTOOL_UPDATE_DARK"] = dark.ToString();
         using var helper = Process.Start(start) ?? throw new IOException();
         for (int i = 0; i < 1800; i++)
         {
@@ -175,6 +176,8 @@ internal static class PortableUpdate
 
     internal static int Run(int pid, string digest)
     {
+        bool dark = Environment.GetEnvironmentVariable("VTOOL_UPDATE_DARK") == "True";
+        Environment.SetEnvironmentVariable("VTOOL_UPDATE_DARK", null);
         var work = Directory.GetParent(Root);
         if (Path.GetFileName(Root) != "runner" || work?.Parent == null || !work.Name.StartsWith(Prefix) || !Guid.TryParseExact(work.Name[Prefix.Length..], "N", out _)) return 1;
         var target = work.Parent.FullName;
@@ -223,7 +226,8 @@ internal static class PortableUpdate
             {
                 try { Restart(true); return 2; } catch { }
             }
-            System.Windows.MessageBox.Show($"更新失败，请关闭其他实例后重新打开 VTool。\n备份目录\n{backup}", "VTool");
+            MainWindow.ApplyPalette(dark);
+            PromptDialog.Notice(null, "更新失败", $"请关闭其他实例后重新打开 VTool。\n备份目录\n{backup}");
             return 3;
         }
     }

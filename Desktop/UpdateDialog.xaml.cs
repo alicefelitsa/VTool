@@ -15,7 +15,7 @@ public partial class MainWindow
         if (updateOpen) return;
         if (running || importsActive > 0 || !Device.IsEnabled)
         {
-            MessageBox.Show(this, "请等待当前处理、导入或设备检测完成后再检查更新。", "VTool");
+            PromptDialog.Notice(this, "暂时无法检查更新", "请等待当前处理、导入或设备检测完成后再检查更新。");
             return;
         }
         updateOpen = true;
@@ -131,7 +131,8 @@ public partial class UpdateDialog : Window
             Heading.Text = "正在准备更新";
             Details.Text = "正在校验并解压，完成后将自动重启。";
             Bar.IsIndeterminate = true;
-            await Task.Run(() => PortableUpdate.StartAsync(work, release.Digest!, cts.Token));
+            bool dark = Owner is MainWindow { DarkTheme: true };
+            await Task.Run(() => PortableUpdate.StartAsync(work, release.Digest!, cts.Token, dark));
             started = true;
         }
         catch (Exception ex) when (release.Full is { } full && !cts.IsCancellationRequested)

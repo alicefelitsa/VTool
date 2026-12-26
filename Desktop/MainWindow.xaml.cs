@@ -128,7 +128,7 @@ public partial class MainWindow : Window
             if (Environment.GetEnvironmentVariable("VTOOL_STATE_DIR") == null)
                 _ = Task.Run(DesktopShortcut.EnsureCurrent);
 #endif
-            if (PortableUpdate.RolledBack) MessageBox.Show(this, "新版未能启动，已恢复原版本。", "VTool");
+            if (PortableUpdate.RolledBack) PromptDialog.Notice(this, "已恢复原版本", "新版未能启动，已恢复原版本。");
         };
         Loaded += async (_, _) =>
         {
@@ -169,8 +169,9 @@ public partial class MainWindow : Window
             if (running)
             {
                 e.Cancel = true;
-                if (!closing && MessageBox.Show("停止当前任务并退出？未完成的任务可在下次启动后重新处理。", "VTool", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                if (!closing && PromptDialog.AskToExit(this))
                 {
+                    if (!running) { Dispatcher.InvokeAsync(Close); return; }
                     closing = true; paused = true; current?.Cancel();
                 }
                 return;
@@ -309,7 +310,14 @@ public partial class MainWindow : Window
     void CloseWindow(object sender, RoutedEventArgs e) => Close();
 
     void ThemeClick(object sender, RoutedEventArgs e) { dark = !dark; ApplyTheme(); }
+    internal bool DarkTheme => dark;
     void ApplyTheme()
+    {
+        ApplyPalette(dark);
+        Theme.Text = dark ? "切换浅色主题" : "切换深色主题";
+        ThemeGlyph.Text = dark ? "\uE706" : "\uE708";
+    }
+    internal static void ApplyPalette(bool dark)
     {
         var keys = new[] { "Bg", "Panel", "Ink", "Sub", "Line", "Soft", "Link", "Tint", "Rail", "Accent", "OnAccent", "Hover", "Thumb" };
         string[] colors = dark ?
@@ -325,8 +333,6 @@ public partial class MainWindow : Window
         Brush("AddedSoft", "#DBDFFF", "#393862"); Brush("AddedInk", "#423DA7", "#D3CFFF");
         Brush("AmberSoft", "#FFF0D5", "#48351D"); Brush("AmberInk", "#854600", "#FFD18B");
         Brush("RedSoft", "#FFECEC", "#4C272F"); Brush("RedInk", "#B32437", "#FFADB4");
-        Theme.Text = dark ? "切换浅色主题" : "切换深色主题";
-        ThemeGlyph.Text = dark ? "\uE706" : "\uE708";
     }
 
     async void AddFiles(object s, RoutedEventArgs e)
@@ -648,7 +654,11 @@ public partial class MainWindow : Window
         StartQueue(s, e);
     }
     void ClearQueue(object s, RoutedEventArgs e) =>
-        ClearQueueIfConfirmed(count => new ClearQueueDialog(count) { Owner = this }.ShowDialog() == true);
+        ClearQueueIfConfirmed(count => {
+            var dialog = PromptDialog.ClearTasks(count);
+            dialog.Owner = this;
+            return dialog.ShowDialog() == true;
+        });
 
     void ClearQueueIfConfirmed(Func<int,bool> confirm)
     {
@@ -684,5 +694,5 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { Error(ex); }
     }
-    void Error(Exception ex) { Log.Error(ex, "操作失败"); MessageBox.Show(this, ex.Message, "VTool", MessageBoxButton.OK, MessageBoxImage.Warning); }
+    void Error(Exception ex) { Log.Error(ex, "操作失败"); PromptDialog.Notice(this, "操作提示", ex.Message); }
 }
