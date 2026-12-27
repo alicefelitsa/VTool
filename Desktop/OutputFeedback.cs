@@ -10,7 +10,7 @@ namespace Studio;
 public sealed class SourceRateOption : System.ComponentModel.INotifyPropertyChanged
 {
     public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
-    public string Label { get; private set; } = "自动（原片码率）";
+    public string Label { get; private set; } = "原片码率";
     public override string ToString() => Label;
     public void Update(string text)
     {
@@ -157,7 +157,7 @@ public partial class MainWindow
         var reference = group ? assets.FirstOrDefault() : asset;
         var heights = SelectedHeights();
         string autoRate = "自动识别";
-        string label = "自动（原片码率）";
+        string label = "原片码率";
         try
         {
             if (reference != null)
@@ -165,10 +165,10 @@ public partial class MainWindow
                 int kbps = Processor.SourceKbps(reference.Source,reference.Bytes);
                 int basis = heights.Length == 1 && heights[0] > 0 ? heights[0] : reference.Source.Video.Height;
                 autoRate = (reference.Source.Video.Kbps > 0 ? "" : "约") + kbps;
-                label = $"自动原片码率 · {ReferenceLevel(basis,kbps)}";
+                label = $"原片码率 · {ReferenceLevel(basis,kbps)}";
             }
         }
-        catch (ArgumentException) { label = "自动 · 无法识别"; autoRate = "无法识别"; }
+        catch (ArgumentException) { label = "原片码率 · 未知"; autoRate = "无法识别"; }
         sourceRateOption.Update(label);
         Quality.ToolTip = UseSourceRate && reference != null ?
             "数字为近似画质档位，按同清晰度的预设码率估算，仅供参考。多档时以原片高度为准，实际按码率编码。" : null;

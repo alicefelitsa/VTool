@@ -56,14 +56,14 @@ public partial class MainWindow
             Files.SelectedItem=asset;
             await Task.Delay(150);
             int kbps=Processor.SourceKbps(asset.Source,asset.Bytes);
-            Check(UseSourceRate && sourceRateOption.Label==$"自动原片码率 · {ReferenceLevel(asset.Source.Video.Height,kbps)}" &&
+            Check(UseSourceRate && sourceRateOption.Label==$"原片码率 · {ReferenceLevel(asset.Source.Video.Height,kbps)}" &&
                 BitrateExample.Text==kbps.ToString() && Bitrate.Text=="","auto label");
             Bitrate.BringIntoView();
             await Task.Delay(120);
             capture(asset==first?"first-rate":"second-rate");
         }
         Files.UnselectAll();
-        Check(sourceRateOption.Label=="自动（原片码率）","clear rate");
+        Check(sourceRateOption.Label=="原片码率","clear rate");
         Files.SelectAll();
         Check(UseSourceRate && RateHint.Text.Contains("原片视频码率"),"auto");
         Bitrate.Text="2100";
