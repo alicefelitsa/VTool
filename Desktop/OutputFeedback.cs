@@ -26,7 +26,7 @@ public partial class MainWindow
     static readonly int[] targets = [0, 90, 70, 50, 30];
     readonly DispatcherTimer addedTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     static readonly int[] presetLevels = [18, 22, 28, 32];
-    int SelectedQuality => Quality.SelectedIndex is >= 0 and < AutoQuality ? presetLevels[Quality.SelectedIndex] : 22;
+    int SelectedQuality => QualityId is >= 0 and < AutoQuality ? presetLevels[QualityId] : 22;
     // Display only. Interpolate within the same bitrate ladder used by the HLS presets.
     static string ReferenceLevel(int height, int kbps)
     {
@@ -44,7 +44,7 @@ public partial class MainWindow
         }
         return "≥32";
     }
-    bool UseSourceRate => Quality.SelectedIndex == AutoQuality && Fast.IsChecked != true &&
+    bool UseSourceRate => QualityId == AutoQuality && Fast.IsChecked != true &&
         TargetPercent == 0 && string.IsNullOrWhiteSpace(Bitrate.Text);
     static string SourceRateLabel(Asset asset) =>
         $"原片视频码率{(asset.Source.Video.Kbps > 0 ? "" : "约")} {Processor.SourceKbps(asset.Source,asset.Bytes)} kbps";
@@ -165,7 +165,7 @@ public partial class MainWindow
                 int kbps = Processor.SourceKbps(reference.Source,reference.Bytes);
                 int basis = heights.Length == 1 && heights[0] > 0 ? heights[0] : reference.Source.Video.Height;
                 autoRate = (reference.Source.Video.Kbps > 0 ? "" : "约") + kbps;
-                label = $"自动原片码率 {ReferenceLevel(basis,kbps)}";
+                label = $"自动原片码率 · {ReferenceLevel(basis,kbps)}";
             }
         }
         catch (ArgumentException) { label = "自动 · 无法识别"; autoRate = "无法识别"; }
@@ -233,7 +233,7 @@ public partial class MainWindow
             catch (ArgumentException ex) { RateHint.Text = ex.Message; }
             return;
         }
-        string info = Quality.SelectedIndex switch
+        string info = QualityId switch
         {
             0 => "高画质优先保留细节，文件可能比原片大。",
             1 => "标准兼顾画质和体积，降分辨率不保证变小。",

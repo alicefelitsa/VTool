@@ -15,10 +15,17 @@ public partial class MainWindow
         }
         var result=Path.Combine(folder,"result.txt");
         var output=Path.Combine(folder,"out");
+        var sentinel=Path.Combine(output,"keep.txt");
         if(queue.Count>0)
         {
             Check(queue.Count==2 && queue.All(e=>e.State=="等待中" && e.Fraction==0) && !running,"restore waiting");
-            Check(!Directory.Exists(output)||!Directory.EnumerateFileSystemEntries(output).Any(),"partial files removed");
+            Check(Directory.EnumerateFileSystemEntries(output).Single()==sentinel && File.ReadAllText(sentinel)=="keep","partial files removed");
+            Nav.SelectedIndex=4;
+            StartQueue(this,new());
+            for(int i=0;i<600 && running;i++)await Task.Delay(100);
+            Check(!running && queue.All(e=>e.State=="已完成"),"restart finished");
+            Check(File.ReadAllText(sentinel)=="keep" && !Directory.EnumerateDirectories(output,".vtool-*.partial").Any() &&
+                  Directory.GetFiles(output,"index.m3u8",SearchOption.AllDirectories).Length==1,"clean restart");
             File.WriteAllText(result,"PASS queue restored");
             Close();return;
         }
@@ -28,6 +35,8 @@ public partial class MainWindow
         Check(eta.Remaining(10,0).Contains("估算") && eta.Remaining(11,.1).Contains("估算") &&
               eta.Remaining(19,.3)=="预计剩余 00:00:28","fallback");
         Check(eta.Remaining(20,1).Contains("收尾") && TaskEstimate.Duration(90061)=="25:01:01","end and long task");
+        Directory.CreateDirectory(output);
+        File.WriteAllText(sentinel,"keep");
         Output.Text=output;Nav.SelectedIndex=1;Device.SelectedIndex=1;
         Enqueue(AddQueueButton,new());
         Nav.SelectedIndex=0;Enqueue(AddQueueButton,new());
@@ -57,6 +66,7 @@ public partial class MainWindow
         TryExit(false);
         await Task.Delay(300);
         Check(running && queue[0].State=="处理中" && current?.IsCancellationRequested==false,"kept processing");
+        Check(Directory.EnumerateDirectories(output,".vtool-*.partial").Any(dir=>Directory.EnumerateFiles(dir,"*",SearchOption.AllDirectories).Any()),"partial output exists");
         TryExit(true);
         File.WriteAllText(result,"PASS stop and exit");
     }

@@ -14,7 +14,7 @@ public partial class MainWindow
         var first=assets.Single();
         Check(ReferenceLevel(1080,4000)=="26" && ReferenceLevel(1080,5200)=="22" &&
               ReferenceLevel(1080,8000)=="≤18" && ReferenceLevel(1080,1000)=="≥32","reference levels");
-        Check(Quality.SelectedIndex==1 && pages[Mode.Split].Quality==AutoQuality,"new defaults");
+        Check(QualityId==1 && pages[Mode.Split].Quality==AutoQuality,"new defaults");
         store.Save("page.Split",new PageOptions{Quality=0});
         LoadPages();
         Check(pages[Mode.Split].Quality==0,"preserve high quality");
@@ -22,6 +22,13 @@ public partial class MainWindow
         LoadPages();
         Check(pages[Mode.Split].Quality==AutoQuality,"migrate standard");
         Nav.SelectedIndex=1;
+        Check(Quality.SelectedIndex==0 && Quality.SelectedItem==sourceRateOption,"auto first");
+        for(int i=0;i<4;i++)
+        {
+            Quality.SelectedIndex=i+1;
+            Check(QualityId==i && SelectedQuality==new[]{18,22,28,32}[i],"preset mapping");
+        }
+        Quality.SelectedIndex=0;
         var wmv=Path.Combine(Path.GetDirectoryName(first.Path)!,"test.wmv");
         if(File.Exists(wmv))
         {
@@ -35,7 +42,7 @@ public partial class MainWindow
             assets.Remove(sample);
             Files.SelectedItem=first;
         }
-        Quality.SelectedIndex=1;
+        QualityId=1;
         SavePages();
         Nav.SelectedIndex=0;
         LoadPages();
@@ -49,7 +56,7 @@ public partial class MainWindow
             Files.SelectedItem=asset;
             await Task.Delay(150);
             int kbps=Processor.SourceKbps(asset.Source,asset.Bytes);
-            Check(UseSourceRate && sourceRateOption.Label==$"自动原片码率 {ReferenceLevel(asset.Source.Video.Height,kbps)}" &&
+            Check(UseSourceRate && sourceRateOption.Label==$"自动原片码率 · {ReferenceLevel(asset.Source.Video.Height,kbps)}" &&
                 BitrateExample.Text==kbps.ToString() && Bitrate.Text=="","auto label");
             Bitrate.BringIntoView();
             await Task.Delay(120);

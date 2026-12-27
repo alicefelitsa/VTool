@@ -7,6 +7,12 @@ namespace Studio;
 public partial class MainWindow
 {
     const int AutoQuality = 4;
+    // Preserve saved IDs (18/22/28/32/auto) even though auto is first in the menu.
+    int QualityId
+    {
+        get => Quality.SelectedIndex == 0 ? AutoQuality : Quality.SelectedIndex - 1;
+        set => Quality.SelectedIndex = value switch { AutoQuality => 0, >= 0 and < AutoQuality => value + 1, _ => 2 };
+    }
     static PageOptions Defaults(Mode page) => new() { Quality = page == Mode.Split ? AutoQuality : 1 };
 
     record PageOptions
@@ -42,7 +48,7 @@ public partial class MainWindow
     PageOptions CapturePage() => new()
     {
         Name=ExportName.Text, Format=Format.SelectedIndex, CopyFormat=CopyFormat.SelectedIndex, Codec=Codec.SelectedIndex,
-        Quality=Quality.SelectedIndex, Fps=Fps.SelectedIndex, Heights=SelectedHeights(),
+        Quality=QualityId, Fps=Fps.SelectedIndex, Heights=SelectedHeights(),
         Device=Device.IsEnabled && Device.SelectedIndex>=0 ? available[Device.SelectedIndex] : preferredDevice,
         Fast=Fast.IsChecked==true, Fallback=Fallback.IsChecked==true,
         Target=SizeTarget.SelectedIndex, Rate=Bitrate.Text, Audio=AudioRule.SelectedIndex, Subs=SubRule.SelectedIndex,
@@ -86,7 +92,7 @@ public partial class MainWindow
             ExportName.Text=p.Name;
             NameHint.Text=$"留空使用「原名_{Processor.OperationName(mode)}」，批量改名自动编号。";
             Format.SelectedIndex=p.Format; CopyFormat.SelectedIndex=p.CopyFormat;
-            Codec.SelectedIndex=p.Codec; Quality.SelectedIndex=p.Quality; Fps.SelectedIndex=p.Fps;
+            Codec.SelectedIndex=p.Codec; QualityId=p.Quality; Fps.SelectedIndex=p.Fps;
             foreach(CheckBox c in Sizes.Children) c.IsChecked=p.Heights.Contains((int)c.Tag);
             Fast.IsChecked=p.Fast; Fallback.IsChecked=p.Fallback;
             SizeTarget.SelectedIndex=p.Target; Bitrate.Text=p.Rate;

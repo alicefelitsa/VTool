@@ -167,18 +167,18 @@ public partial class MainWindow
         }
         Nav.SelectedIndex=1;
         Check(TargetBox.IsVisible && TargetPercent==0 && Bitrate.IsEnabled && Quality.IsEnabled,"split quality");
-        Quality.SelectedIndex=1;
+        QualityId=1;
         foreach (int type in new[]{0,1})
         {
             SliceType.SelectedIndex=type;
             var initial=RateHint.Text;
             var example=BitrateExample.Text;
             Check(BitrateExample.IsVisible && example.StartsWith("例如 ") && initial.Contains(example[3..]+" kbps") && Bitrate.Text=="","rate example "+type);
-            Quality.SelectedIndex=0;
+            QualityId=0;
             Check(BitrateExample.Text!=example && RateHint.Text.Contains(BitrateExample.Text[3..]+" kbps"),"quality example "+type);
             Check(initial!=RateHint.Text && RateHint.Text.Contains("预计输出大小"),"preset estimate "+type);
             Enqueue(AddQueueButton,new());
-            Quality.SelectedIndex=1;
+            QualityId=1;
             Enqueue(AddQueueButton,new());
             Check(queue.Count==2 && queue[0].Job.Quality==18 && queue[1].Job.Quality==22,"distinct presets "+type);
             Bitrate.Text="2100";
@@ -302,7 +302,7 @@ public partial class MainWindow
         ResetOptions(this,new());
         Check(SelectedSlice==Slice.HlsMp4 && HlsSeconds.Text=="4" && Position.SelectedIndex==1 &&
             Start.Text!="" && SelectedHeights().SequenceEqual([0]),"encode reset preserves other pages");
-        Quality.SelectedIndex=0;
+        QualityId=0;
         Check(RateHint.Text.Contains("高画质") && RateHint.Text.Contains("预览为原片"),"quality guidance");
         Bitrate.Text="2300";
         Check(!Quality.IsEnabled&&RateHint.Text.Contains("指定码率"),"manual overrides quality");
