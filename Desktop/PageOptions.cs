@@ -85,6 +85,13 @@ public partial class MainWindow
         store.Save("sourceRateDefault",true);
     }
 
+    void EnsureHeightSelected()
+    {
+        var choices = Sizes.Children.Cast<CheckBox>();
+        if (!choices.Any(c => c.IsChecked == true))
+            choices.Single(c => (int)c.Tag == 0).IsChecked = true;
+    }
+
     void ApplyPage(PageOptions p)
     {
         applyingPage=true;
@@ -96,6 +103,7 @@ public partial class MainWindow
             Format.SelectedIndex=p.Format; CopyFormat.SelectedIndex=p.CopyFormat;
             Codec.SelectedIndex=p.Codec; QualityId=p.Quality; Fps.SelectedIndex=p.Fps;
             foreach(CheckBox c in Sizes.Children) c.IsChecked=p.Heights.Contains((int)c.Tag);
+            EnsureHeightSelected();
             Fast.IsChecked=p.Fast; Fallback.IsChecked=p.Fallback;
             SizeTarget.SelectedIndex=p.Target; Bitrate.Text=p.Rate;
             AudioRule.SelectedIndex=p.Audio; SubRule.SelectedIndex=p.Subs;

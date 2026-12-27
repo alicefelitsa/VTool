@@ -51,6 +51,36 @@ public partial class MainWindow
         Nav.SelectedIndex=0;
         LoadPages();
         Check(pages.Values.All(p=>p.Quality==1),"remember explicit standard");
+        var sizes=Sizes.Children.Cast<CheckBox>().ToDictionary(c=>(int)c.Tag);
+        foreach(var page in Enum.GetValues<Mode>()) store.Save("page."+page,new PageOptions{Heights=[]});
+        LoadPages();
+        foreach(int tab in new[]{0,1,2,3})
+        {
+            Nav.SelectedIndex=tab;
+            Check(SelectedHeights().SequenceEqual([0]),"empty settings "+mode);
+            sizes[0].IsChecked=false;
+            Check(sizes[0].IsChecked==true,"original cannot be empty "+mode);
+            sizes[720].IsChecked=true;
+            sizes[1080].IsChecked=true;
+            sizes[0].IsChecked=false;
+            Check(SelectedHeights().SequenceEqual([1080,720]),"multiple heights "+mode);
+            sizes[1080].IsChecked=false;
+            Check(SelectedHeights().SequenceEqual([720]),"keep remaining height "+mode);
+            sizes[720].IsChecked=false;
+            Check(SelectedHeights().SequenceEqual([0]),"last height "+mode);
+            sizes[720].IsChecked=true;
+            sizes[0].IsChecked=false;
+        }
+        Nav.SelectedIndex=0;
+        SavePages();
+        ResetPage(this,new());
+        LoadPages();
+        foreach(int tab in new[]{1,2,3,0})
+        {
+            Nav.SelectedIndex=tab;
+            Check(SelectedHeights().SequenceEqual([720]),"restore only 720p "+mode);
+            ResetPage(this,new());
+        }
         await Import([Path.Combine(Path.GetDirectoryName(first.Path)!,"second.mp4")]);
         Output.Text=folder;
         foreach(int tab in new[]{0,2,3})

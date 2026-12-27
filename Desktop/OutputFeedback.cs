@@ -59,6 +59,11 @@ public partial class MainWindow
             selector.SelectionChanged += (_, _) => UpdateRateHint();
         foreach (var field in new[] { Bitrate, Start, End, Extra, EndClip })
             field.TextChanged += (_, _) => UpdateRateHint();
+        Sizes.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) =>
+        {
+            // A page restore may temporarily uncheck every size before applying its own choices.
+            if (!applyingPage) EnsureHeightSelected();
+        }));
         foreach (var panel in new Panel[] { Sizes, AudioTracks })
         {
             panel.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
