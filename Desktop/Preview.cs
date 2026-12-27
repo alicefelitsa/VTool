@@ -55,9 +55,17 @@ public partial class MainWindow
                 keyboardNavigation = true;
             if (e.Handled || Keyboard.Modifiers != ModifierKeys.None || !PlayerPanel.IsVisible ||
                 CropEditor.IsVisible || Files.SelectedItem is not Asset ||
-                focus is TextBox or ComboBoxItem or ComboBox { IsDropDownOpen: true } ||
-                (keyboardNavigation && !PlayerPanel.IsKeyboardFocusWithin && !IsKeyboardFocused)) return;
-            switch (e.Key)
+                focus is TextBox or ComboBoxItem or ComboBox { IsDropDownOpen: true }) return;
+            if (keyboardNavigation && !IsKeyboardFocused)
+            {
+                // Tab gives buttons their normal activation and each slider its own axes.
+                if (Seek.IsKeyboardFocusWithin)
+                    key = key switch { Key.Up => Key.Right, Key.Down => Key.Left, _ => key };
+                else if (Volume.IsKeyboardFocusWithin)
+                    key = key switch { Key.Right => Key.Up, Key.Left => Key.Down, _ => key };
+                else if (!PlayButton.IsKeyboardFocusWithin) return;
+            }
+            switch (key)
             {
                 case Key.Space:
                     // Consume repeats too, so a held key cannot toggle the focused button.
@@ -67,11 +75,18 @@ public partial class MainWindow
                 case Key.Left:
                 case Key.Right:
                     // Leave a decodable frame at the end when seeking while paused.
-                    Seek.Value = Math.Clamp(Seek.Value + (e.Key == Key.Left ? -5 : 5), 0, Math.Max(0, Seek.Maximum - .1));
+                    Seek.Value = Math.Clamp(Seek.Value + (key == Key.Left ? -5 : 5), 0, Math.Max(0, Seek.Maximum - .1));
                     break;
                 case Key.Up:
                 case Key.Down:
-                    Volume.Value = Math.Clamp((muted ? 0 : Volume.Value) + (e.Key == Key.Up ? 5 : -5), 0, 100);
+                    if (muted)
+                    {
+                        if (key == Key.Down) break; // Keep the saved level for unmute.
+                        muted = false;
+                        Volume.Value = 5;
+                        ApplyVolume(); // ValueChanged does not fire if the saved level was 5.
+                    }
+                    else Volume.Value = Math.Clamp(Volume.Value + (key == Key.Up ? 5 : -5), 0, 100);
                     break;
                 default: return;
             }

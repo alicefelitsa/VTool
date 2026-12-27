@@ -326,6 +326,43 @@ public partial class MainWindow
                     Press(Format,Key.Tab);
                     Verify(!Press(Files,Key.Up),"方向键抢占 Tab 导航");
                     Verify(!Press((ListBoxItem)Nav.Items[0],Key.Down),"侧栏 Tab 导航被阻止");
+                    void Activate(UIElement control)
+                    {
+                        Navigate(control,Key.Space);
+                        control.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(this),0,Key.Space)
+                            { RoutedEvent=Keyboard.KeyUpEvent });
+                    }
+                    bool? fallback=Fallback.IsChecked;
+                    Activate(Fallback);
+                    Verify(Fallback.IsChecked!=fallback,"Tab 复选框未切换");
+                    Activate(Fallback);
+                    Verify(Fallback.IsChecked==fallback,"Tab 复选框未恢复");
+                    Volume.Value=5;
+                    double oldPosition=Seek.Value;
+                    Navigate(Volume,Key.Right);
+                    Verify(Volume.Value>5 && Seek.Value==oldPosition,"Tab 音量条右键误快进");
+                    Navigate(Volume,Key.Left);
+                    Navigate(Seek,Key.Up);
+                    Verify(Seek.Value>oldPosition && Volume.Value==5,"Tab 进度条上键误调音量");
+                    Navigate(Seek,Key.Down);
+                    Activate(MuteButton);
+                    Verify(muted,"Tab 静音按钮被空格抢占");
+                    Activate(MuteButton);
+                    Verify(!muted,"取消静音失败");
+                    bool? soft=ForceSoftware.IsChecked;
+                    Activate(ForceSoftware);
+                    Verify(ForceSoftware.IsChecked!=soft,"Tab 解码按钮被空格抢占");
+                    Activate(ForceSoftware);
+                    MouseOn(Fallback);
+                    Volume.Value=5;
+                    if(!muted) ToggleMute(this,new());
+                    Verify(Press(Volume,Key.Down) && muted && Volume.Value==5,"静音下降丢失原值");
+                    Verify(Press(Fallback,Key.Up) && !muted && Volume.Value==5,"静音后上键未恢复 5%");
+                    Verify(Press(Volume,Key.Down) && Volume.Value==0 && Fallback.IsChecked==fallback,"鼠标操作后误改复选框");
+                    Verify(Press(Seek,Key.Down) && Volume.Value==0,"音量下限");
+                    Volume.Value=99;
+                    Verify(Press(MuteButton,Key.Up) && Volume.Value==100 && !muted,"音量上限");
+                    Volume.Value=0;
                     playTone=_=>{};
                     Nav.SelectedIndex=4;
                     Verify(!Press(Tasks,Key.Space),"队列页误播放");
