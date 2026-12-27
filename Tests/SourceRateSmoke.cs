@@ -52,6 +52,18 @@ public partial class MainWindow
         LoadPages();
         Check(pages.Values.All(p=>p.Quality==1),"remember explicit standard");
         var sizes=Sizes.Children.Cast<CheckBox>().ToDictionary(c=>(int)c.Tag);
+        Check(sizes.Keys.SequenceEqual([0,2160,1440,1080,720,480]),"output height choices");
+        foreach(int removed in new[]{4320,360,240})
+        foreach(int[] legacy in new int[][] { [removed], [removed,720] })
+        {
+            foreach(var page in Enum.GetValues<Mode>()) store.Save("page."+page,new PageOptions{Heights=legacy});
+            LoadPages();
+            foreach(int tab in new[]{0,1,2,3,0})
+            {
+                Nav.SelectedIndex=tab;
+                Check(SelectedHeights().SequenceEqual([legacy.Length==1 ? 0 : 720]),"legacy heights "+mode);
+            }
+        }
         foreach(var page in Enum.GetValues<Mode>()) store.Save("page."+page,new PageOptions{Heights=[]});
         LoadPages();
         foreach(int tab in new[]{0,1,2,3})
@@ -116,7 +128,7 @@ public partial class MainWindow
         Bitrate.Clear();SizeTarget.SelectedIndex=2;
         Check(!UseSourceRate && !Quality.IsEnabled,"size");
         SizeTarget.SelectedIndex=0;
-        foreach(CheckBox c in Sizes.Children)c.IsChecked=(int)c.Tag is 0 or 240;
+        foreach(CheckBox c in Sizes.Children)c.IsChecked=(int)c.Tag is 0 or 480;
         Enqueue(AddQueueButton,new());
         Check(queue.Count==2 && queue.Select(e=>e.Job.Bitrate).Distinct().Count()==2,"batch");
         foreach(var item in queue)

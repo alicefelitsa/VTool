@@ -84,7 +84,7 @@ public partial class MainWindow : Window
         Position.SelectedIndex = 3;
         Init(AudioRule, "第一条音轨", "全部音轨", "无音轨", "中文音轨", "英文音轨", "按流编号勾选");
         Init(SubRule, "不保留内嵌字幕", "全部字幕", "第一条字幕", "中文字幕", "英文字幕", "按流编号勾选");
-        foreach (int n in new[] { 0, 2160, 1440, 1080, 720, 480, 360, 240, 4320 })
+        foreach (int n in new[] { 0, 2160, 1440, 1080, 720, 480 })
             Sizes.Children.Add(new CheckBox { Tag = n, Content = n == 0 ? "原始" : n + "p", IsChecked = n == 0 });
         Output.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "VTool");
         Restore();
