@@ -217,16 +217,37 @@ public partial class MainWindow
         var inputs = JobInputs();
         int limit = int.MaxValue;
         var layout = (Layout)LayoutMode.SelectedIndex;
+        var original = (CheckBox)Sizes.Children[0];
+        var dimensions = new HashSet<string>();
         if (inputs.Count > 0 && mode == Mode.Compose && layout is Layout.Join or Layout.Horizontal or Layout.Vertical or Layout.Grid)
-            limit = Processor.CompositeHeightLimit(inputs.Select(a => a.Source.Video), layout);
-        foreach (var asset in inputs)
+        {
+            var size = Processor.CompositeSize(inputs.Select(a => a.Source.Video), layout);
+            limit = size.Height;
+            dimensions.Add($"{size.Width}×{size.Height}");
+        }
+        else foreach (var asset in inputs)
         {
             try
             {
-                limit = Math.Min(limit, Processor.OutputHeightLimit(asset.Source.Video, mode, Crop.Text));
+                var video = asset.Source.Video;
+                var area = mode == Mode.Trim ? CropArea.Parse(Crop.Text, video) : CropArea.Full(video);
+                limit = Math.Min(limit, area.Height);
+                dimensions.Add($"{area.Width}×{area.Height}");
             }
-            catch (ArgumentException) { return; } // Incomplete coordinates are validated before enqueue.
+            catch (ArgumentException)
+            {
+                original.Content = "原始";
+                original.ToolTip = null;
+                return; // Incomplete coordinates are validated before enqueue.
+            }
         }
+        original.Content = dimensions.Count switch
+        {
+            0 => "原始",
+            1 => "原始 " + dimensions.First(),
+            _ => "原始（各自尺寸）"
+        };
+        original.ToolTip = dimensions.Count > 1 ? string.Join("、", dimensions) : null;
         ApplyHeightLimit(limit);
     }
 
@@ -235,13 +256,20 @@ public partial class MainWindow
         updatingHeights = true;
         try
         {
+            int index = 0;
             foreach (CheckBox box in Sizes.Children)
             {
                 int height = (int)box.Tag;
-                // 原始 already covers the full output height.
+                // The original option already covers the full output height.
                 bool allowed = height == 0 || height < limit;
                 ShowIt(box, allowed);
                 if (!allowed) box.IsChecked = false;
+                else
+                {
+                    Grid.SetColumn(box, index % 3);
+                    Grid.SetRow(box, index / 3);
+                    index++;
+                }
             }
             EnsureHeightSelected();
         }

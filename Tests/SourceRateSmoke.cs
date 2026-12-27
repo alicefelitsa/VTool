@@ -54,6 +54,16 @@ public partial class MainWindow
         var sizes=Sizes.Children.Cast<CheckBox>().ToDictionary(c=>(int)c.Tag);
         Check(sizes.Keys.SequenceEqual([0,2160,1440,1080,720,480]),"output height choices");
         int[] VisibleSizes() => sizes.Where(p=>p.Value.Visibility==System.Windows.Visibility.Visible).Select(p=>p.Key).ToArray();
+        void Original(string label)
+        {
+            UpdateLayout();
+            Check((string)sizes[0].Content==label,"expected "+label+" got "+sizes[0].Content);
+            foreach(int height in VisibleSizes())
+            {
+                var box=sizes[height];
+                Check(box.ActualWidth>=box.DesiredSize.Width-box.Margin.Left-box.Margin.Right-1,"size clipped "+height);
+            }
+        }
         foreach(int limit in new[]{4320,2160,1440,1080,900,720,480,360})
         {
             ApplyHeightLimit(limit);
@@ -81,6 +91,7 @@ public partial class MainWindow
             Check(sizes[0].IsChecked==true,"original cannot be empty "+mode);
             sizes[720].IsChecked=true;
             Check(VisibleSizes().SequenceEqual([0,720,480]),"1080p choices "+mode);
+            Original("原始 1920×1080");
             sizes[480].IsChecked=true;
             sizes[0].IsChecked=false;
             Check(SelectedHeights().SequenceEqual([720,480]),"multiple heights "+mode);
@@ -105,14 +116,18 @@ public partial class MainWindow
         sizes[720].IsChecked=true;
         sizes[0].IsChecked=false;
         Crop.Text="0,0,600,480";
+        Original("原始 600×480");
         Check(SelectedHeights().SequenceEqual([0]) && sizes[480].Visibility==System.Windows.Visibility.Collapsed,"crop limit");
         Crop.Clear();
         Check(sizes[720].Visibility==System.Windows.Visibility.Visible,"restore crop height");
         await Import([Path.Combine(Path.GetDirectoryName(first.Path)!,"second.mp4")]);
         int batchLimit=assets.Min(a=>a.Source.Video.Height);
         Check(VisibleSizes().SequenceEqual([0,480]),"batch height");
+        Original("原始（各自尺寸）");
+        Check(sizes[0].ToolTip is string tip && tip.Contains("1920×1080") && tip.Contains("1280×720"),"mixed dimensions");
         Nav.SelectedIndex=1;
         Files.SelectedItem=first;
+        Original("原始 1920×1080");
         Check(VisibleSizes().SequenceEqual([0,720,480]),"selected source height");
         sizes[720].IsChecked=true;
         Files.SelectAll();
@@ -128,6 +143,7 @@ public partial class MainWindow
                 assets.Single(a=>a.Path==e.Job.Files[0]).Source,assets.Single(a=>a.Path==e.Job.Files[0]).Bytes)),"source jobs "+mode);
             var task=queue[0].Job with {Device="cpu"};
             var output=await processor.RunTask(task);
+            if(tab==3) Original("原始 1280×720");
             Check((await processor.Inspect(output.Single())).Video.Height<=
                 (tab==3 ? batchLimit : first.Source.Video.Height),"output bound "+mode);
             try { Processor.CheckContainer(task with {Heights=[2160]},first.Source); throw new Exception("upscale allowed"); }
@@ -148,6 +164,7 @@ public partial class MainWindow
             capture(asset==first?"first-rate":"second-rate");
         }
         Files.UnselectAll();
+        Original("原始");
         Check(sourceRateOption.Label=="原片码率","clear rate");
         Files.SelectAll();
         Check(UseSourceRate && RateHint.Text.Contains("原片视频码率"),"auto");

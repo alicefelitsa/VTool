@@ -248,14 +248,20 @@ public partial class Processor : IProcessor
         return height & ~1;
     }
 
-    public static int CompositeHeightLimit(IEnumerable<Track> videos, Layout layout)
+    public static int CompositeHeightLimit(IEnumerable<Track> videos, Layout layout) =>
+        CompositeSize(videos, layout).Height;
+
+    public static (int Width, int Height) CompositeSize(IEnumerable<Track> videos, Layout layout)
     {
         var tracks = videos.ToArray();
         long w = tracks[0].Width & ~1, h = tracks[0].Height & ~1;
         if (layout == Layout.Horizontal) w *= 2;
         if (layout == Layout.Vertical) h *= 2;
         // Bound the assembled frame on both axes, retaining the first video's canvas ratio.
-        return (int)Math.Min(tracks.Min(t => t.Height), (tracks.Min(t => t.Width) & ~1) * h / Math.Max(1, w)) & ~1;
+        int height = (int)Math.Min(tracks.Min(t => t.Height), (tracks.Min(t => t.Width) & ~1) * h / Math.Max(1, w)) & ~1;
+        // FFmpeg scale=-2:H rounds the proportional width to the nearest even integer.
+        int width = (int)((w * height + h) / Math.Max(1, 2 * h)) * 2;
+        return (width, height);
     }
 
     public static void CheckContainer(Job job, Source source)

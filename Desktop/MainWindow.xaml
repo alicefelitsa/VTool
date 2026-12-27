@@ -371,7 +371,17 @@
               <ComboBox x:Name="Device" />
               <CheckBox x:Name="Fallback" Content="硬件失败时自动切换 CPU" IsChecked="true" />
               <TextBlock Style="{StaticResource Hint}" Text="输出分辨率  ·  可多选，按高度等比缩放" />
-              <UniformGrid x:Name="Sizes" Columns="3" />
+              <Grid x:Name="Sizes">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" MinWidth="92"/>
+                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto"/>
+                  <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+              </Grid>
               <UniformGrid Columns="2">
                 <StackPanel Margin="0,0,5,0">
                   <TextBlock Style="{StaticResource Hint}" x:Name="QualityLabel" Text="画质预设" />
