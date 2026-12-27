@@ -327,7 +327,7 @@ public partial class MainWindow : Window
     {
         var keys = new[] { "Bg", "Panel", "Ink", "Sub", "Line", "Soft", "Link", "Tint", "Rail", "Accent", "OnAccent", "Hover", "Thumb" };
         string[] colors = dark ?
-            ["#202020", "#242424", "#F3F3F3", "#AEAEAE", "#3C3C3C", "#343434", "#FFFFFF", "#383838", "#181818", "#F3F3F3", "#191919", "#303030", "#666666"] :
+            ["#202020", "#242424", "#F3F3F3", "#AEAEAE", "#3C3C3C", "#343434", "#FFFFFF", "#383838", "#1B1B1C", "#F3F3F3", "#191919", "#303030", "#666666"] :
             ["#FFFFFF", "#FFFFFF", "#202020", "#6B6B6B", "#E5E5E5", "#F2F2F2", "#121212", "#E5E5E5", "#FAFAFA", "#202020", "#FFFFFF", "#EDEDED", "#B8B8B8"];
         for (int i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
         void Brush(string name, string light, string night) =>

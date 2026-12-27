@@ -133,7 +133,7 @@ public partial class MainWindow
                                 throw new Exception($"Expected {hex}, got {brush}");
                         }
                         if(!Placeholder.IsVisible || View.IsVisible)throw new Exception("Expected empty player");
-                        ColorIs(Sidebar.Background,night?"#181818":"#FAFAFA");
+                        ColorIs(Sidebar.Background,night?"#1B1B1C":"#FAFAFA");
                         if(!ReferenceEquals(PreviewFrame.Background,Sidebar.Background))
                             throw new Exception("空预览与侧栏背景不一致");
                         ColorIs((Brush)FindResource("DropIcon"),night?"#F3F3F3":"#4168CA");
