@@ -12,11 +12,48 @@ public partial class MainWindow
             if(!ok)throw new Exception(message+" "+RateHint.Text);
         }
         var first=assets.Single();
+        Check(Quality.SelectedIndex==1 && pages[Mode.Split].Quality==AutoQuality,"new defaults");
+        store.Save("page.Split",new PageOptions{Quality=0});
+        LoadPages();
+        Check(pages[Mode.Split].Quality==0,"preserve high quality");
+        store.Save("page.Split",new PageOptions{Quality=1});
+        LoadPages();
+        Check(pages[Mode.Split].Quality==AutoQuality,"migrate standard");
+        Nav.SelectedIndex=1;
+        var wmv=Path.Combine(Path.GetDirectoryName(first.Path)!,"test.wmv");
+        if(File.Exists(wmv))
+        {
+            await Import([wmv]);
+            var sample=assets.Single(a=>a.Path==wmv);
+            Files.SelectedItem=sample;
+            Quality.BringIntoView();
+            await Task.Delay(250);
+            Check(sample.Source.Video.Kbps==0 && sourceRateOption.Label==$"自动 · 约{Processor.SourceKbps(sample.Source,sample.Bytes)} kbps","WMV estimate");
+            capture("wmv-rate");
+            assets.Remove(sample);
+            Files.SelectedItem=first;
+        }
+        Quality.SelectedIndex=1;
+        SavePages();
+        Nav.SelectedIndex=0;
+        LoadPages();
+        Check(pages[Mode.Split].Quality==1,"remember explicit standard");
         await Import([Path.Combine(Path.GetDirectoryName(first.Path)!,"second.mp4")]);
         Output.Text=folder;
         Nav.SelectedIndex=1;
+        ResetPage(this,new());
+        foreach(var asset in assets)
+        {
+            Files.SelectedItem=asset;
+            await Task.Delay(150);
+            Check(UseSourceRate && sourceRateOption.Label==$"自动 · {Math.Round(asset.Source.Video.Kbps)} kbps","auto label");
+            Quality.BringIntoView();
+            await Task.Delay(120);
+            capture(asset==first?"first-rate":"second-rate");
+        }
+        Files.UnselectAll();
+        Check(sourceRateOption.Label=="自动（原片码率）","clear rate");
         Files.SelectAll();
-        Quality.SelectedIndex=4;
         Check(UseSourceRate && RateHint.Text.Contains("原片视频码率"),"auto");
         Bitrate.Text="2100";
         Check(!UseSourceRate && !Quality.IsEnabled,"manual");

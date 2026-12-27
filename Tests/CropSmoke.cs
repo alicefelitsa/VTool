@@ -124,7 +124,7 @@ public partial class MainWindow
             var buttons=new[]{ResetEncodeButton,ResetSliceButton,ResetTrimButton,ResetMixButton};
             Check(buttons.Count(b=>b.IsVisible)==1 && buttons[i].IsVisible,"only current page reset "+i);
             buttons[i].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(ExportName.Text=="" && Bitrate.Text=="" && Quality.SelectedIndex==1 && AudioRule.SelectedIndex==0 && Format.SelectedIndex==0 &&
+            Check(ExportName.Text=="" && Bitrate.Text=="" && Quality.SelectedIndex==(i==1?AutoQuality:1) && AudioRule.SelectedIndex==0 && Format.SelectedIndex==0 &&
                 assets.Count==1 && queue.Single().Job.Crop=="40,60,640,360","reset page "+i);
             if(i!=2) Bitrate.Text=(1000+i).ToString();
         }

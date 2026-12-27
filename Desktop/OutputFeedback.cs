@@ -7,12 +7,26 @@ using VideoEngine;
 
 namespace Studio;
 
+public sealed class SourceRateOption : System.ComponentModel.INotifyPropertyChanged
+{
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    public string Label { get; private set; } = "自动（原片码率）";
+    public override string ToString() => Label;
+    public void Update(string text)
+    {
+        if (Label == text) return;
+        Label = text;
+        PropertyChanged?.Invoke(this,new(nameof(Label)));
+    }
+}
+
 public partial class MainWindow
 {
+    readonly SourceRateOption sourceRateOption = new();
     static readonly int[] targets = [0, 90, 70, 50, 30];
     readonly DispatcherTimer addedTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     int SelectedQuality => Quality.SelectedIndex switch { 0 => 18, 2 => 28, 3 => 32, _ => 22 };
-    bool UseSourceRate => Quality.SelectedIndex == 4 && Fast.IsChecked != true &&
+    bool UseSourceRate => Quality.SelectedIndex == AutoQuality && Fast.IsChecked != true &&
         TargetPercent == 0 && string.IsNullOrWhiteSpace(Bitrate.Text);
     static string SourceRateLabel(Asset asset) =>
         $"原片视频码率{(asset.Source.Video.Kbps > 0 ? "" : "约")} {Processor.SourceKbps(asset.Source,asset.Bytes)} kbps";
@@ -121,6 +135,14 @@ public partial class MainWindow
         Bitrate.IsEnabled = percent == 0;
         Quality.IsEnabled = percent == 0 && !manual;
         var asset = Files.SelectedItem as Asset ?? (mode == Mode.Split ? null : assets.FirstOrDefault());
+        bool group = mode == Mode.Compose && LayoutMode.SelectedIndex is 0 or 4 or 5 or 6;
+        var reference = group ? assets.FirstOrDefault() : asset;
+        try
+        {
+            sourceRateOption.Update(reference == null ? "自动（原片码率）" :
+                $"自动 · {(reference.Source.Video.Kbps > 0 ? "" : "约")}{Processor.SourceKbps(reference.Source,reference.Bytes)} kbps");
+        }
+        catch (ArgumentException) { sourceRateOption.Update("自动 · 无法识别"); }
         var heights = SelectedHeights();
         int height = heights.Length == 1 && heights[0] == 0 ? asset?.Source.Video.Height ?? 0 : heights.FirstOrDefault();
         BitrateExample.Text = UseSourceRate ? "自动识别" : heights.Length > 1 ? "留空自动分档" :
@@ -174,8 +196,7 @@ public partial class MainWindow
         }
         if (UseSourceRate)
         {
-            bool group = mode == Mode.Compose && LayoutMode.SelectedIndex is 0 or 4 or 5 or 6;
-            if (group) asset = assets.FirstOrDefault();
+            asset = reference;
             try
             {
                 RateHint.Text = asset == null ? "添加视频后自动识别原片视频码率。" :

@@ -167,6 +167,7 @@ public partial class MainWindow
         }
         Nav.SelectedIndex=1;
         Check(TargetBox.IsVisible && TargetPercent==0 && Bitrate.IsEnabled && Quality.IsEnabled,"split quality");
+        Quality.SelectedIndex=1;
         foreach (int type in new[]{0,1})
         {
             SliceType.SelectedIndex=type;

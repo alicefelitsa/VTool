@@ -374,7 +374,15 @@
               <UniformGrid Columns="2">
                 <StackPanel Margin="0,0,5,0">
                   <TextBlock Style="{StaticResource Hint}" x:Name="QualityLabel" Text="画质预设" />
-                  <ComboBox x:Name="Quality" />
+                  <ComboBox x:Name="Quality">
+                    <ComboBox.Resources>
+                      <DataTemplate xmlns:studio="clr-namespace:Studio" DataType="{x:Type studio:SourceRateOption}">
+                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                          <TextBlock Text="{Binding Label}"/>
+                        </Viewbox>
+                      </DataTemplate>
+                    </ComboBox.Resources>
+                  </ComboBox>
                 </StackPanel>
                 <StackPanel Margin="5,0,0,0">
                   <TextBlock Style="{StaticResource Hint}" Text="帧率" />

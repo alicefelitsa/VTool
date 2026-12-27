@@ -6,6 +6,9 @@ namespace Studio;
 
 public partial class MainWindow
 {
+    const int AutoQuality = 4;
+    static PageOptions Defaults(Mode page) => new() { Quality = page == Mode.Split ? AutoQuality : 1 };
+
     record PageOptions
     {
         public string Name { get; init; } = "";
@@ -50,8 +53,13 @@ public partial class MainWindow
     {
         preferredDevice=store.Load<string>("device") ?? "auto";
         foreach (var page in Enum.GetValues<Mode>())
-            pages[page]=store.Load<PageOptions>("page."+page) ??
-                (page==Mode.Encode ? CapturePage() with { Device=preferredDevice } : new PageOptions());
+        {
+            var saved=store.Load<PageOptions>("page."+page);
+            // Older versions persisted the standard preset even for an untouched split page.
+            if (page==Mode.Split && saved?.Quality==1 && !store.Load<bool>("splitAutoDefault"))
+                saved=saved with { Quality=AutoQuality };
+            pages[page]=saved ?? (page==Mode.Encode ? CapturePage() with { Device=preferredDevice } : Defaults(page));
+        }
         ApplyPage(pages[Mode.Encode]);
     }
 
@@ -66,6 +74,7 @@ public partial class MainWindow
                 Name="", AudioIds=[], SubIds=[], External="", Burn=false, Fast=false
             });
         }
+        store.Save("splitAutoDefault",true);
     }
 
     void ApplyPage(PageOptions p)
@@ -99,7 +108,7 @@ public partial class MainWindow
             case Mode.Compose: ResetMix(sender,e); break;
             case Mode.Split: ResetSlice(sender,e); break;
         }
-        ApplyPage(pages[mode]=new PageOptions());
+        ApplyPage(pages[mode]=Defaults(mode));
         RefreshOptions();
         Status.Text=titles[(int)mode]+"设置已重置";
     }
