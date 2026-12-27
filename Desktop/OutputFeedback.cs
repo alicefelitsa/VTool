@@ -219,6 +219,7 @@ public partial class MainWindow
         var layout = (Layout)LayoutMode.SelectedIndex;
         var original = (CheckBox)Sizes.Children[0];
         var dimensions = new HashSet<string>();
+        string? current = null;
         if (inputs.Count > 0 && mode == Mode.Compose && layout is Layout.Join or Layout.Horizontal or Layout.Vertical or Layout.Grid)
         {
             var size = Processor.CompositeSize(inputs.Select(a => a.Source.Video), layout);
@@ -232,22 +233,28 @@ public partial class MainWindow
                 var video = asset.Source.Video;
                 var area = mode == Mode.Trim ? CropArea.Parse(Crop.Text, video) : CropArea.Full(video);
                 limit = Math.Min(limit, area.Height);
-                dimensions.Add($"{area.Width}×{area.Height}");
+                string size = $"{area.Width}×{area.Height}";
+                dimensions.Add(size);
+                if (ReferenceEquals(asset, Files.SelectedItem)) current = size;
             }
             catch (ArgumentException)
             {
                 original.Content = "原始";
                 original.ToolTip = null;
+                ShowIt(OriginalSizesHint, false);
                 return; // Incomplete coordinates are validated before enqueue.
             }
         }
-        original.Content = dimensions.Count switch
-        {
-            0 => "原始",
-            1 => "原始 " + dimensions.First(),
-            _ => "原始（各自尺寸）"
-        };
-        original.ToolTip = dimensions.Count > 1 ? string.Join("、", dimensions) : null;
+        if (dimensions.Count == 1) current = dimensions.First();
+        original.Content = current == null ? "原始" : $"原始 {current}";
+        bool mixed = dimensions.Count > 1;
+        original.ToolTip = mixed ? string.Join("、", dimensions) : null;
+        ShowIt(OriginalSizesHint, mixed);
+        OriginalSizesHint.Text = mixed
+            ? "原始按各片输出：" + string.Join("、", dimensions.Take(3)) +
+              (dimensions.Count > 3 ? $" 等 {dimensions.Count} 种" : "")
+            : "";
+        OriginalSizesHint.ToolTip = original.ToolTip;
         ApplyHeightLimit(limit);
     }
 

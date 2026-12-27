@@ -123,11 +123,20 @@ public partial class MainWindow
         await Import([Path.Combine(Path.GetDirectoryName(first.Path)!,"second.mp4")]);
         int batchLimit=assets.Min(a=>a.Source.Video.Height);
         Check(VisibleSizes().SequenceEqual([0,480]),"batch height");
-        Original("原始（各自尺寸）");
+        Nav.SelectedIndex=0;
+        Files.SelectedItem=first;
+        Original("原始 1920×1080");
+        Check(OriginalSizesHint.IsVisible && OriginalSizesHint.Text.Contains("1920×1080") &&
+              OriginalSizesHint.Text.Contains("1280×720"),"visible mixed sizes");
+        capture("mixed-first");
+        Files.SelectedItem=assets[1];
+        Original("原始 1280×720");
+        Check(OriginalSizesHint.IsVisible && VisibleSizes().SequenceEqual([0,480]),"batch after preview switch");
         Check(sizes[0].ToolTip is string tip && tip.Contains("1920×1080") && tip.Contains("1280×720"),"mixed dimensions");
         Nav.SelectedIndex=1;
         Files.SelectedItem=first;
         Original("原始 1920×1080");
+        Check(!OriginalSizesHint.IsVisible,"hide batch hint for single split");
         Check(VisibleSizes().SequenceEqual([0,720,480]),"selected source height");
         sizes[720].IsChecked=true;
         Files.SelectAll();
