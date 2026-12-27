@@ -11,9 +11,9 @@ public partial class MainWindow
     int QualityId
     {
         get => Quality.SelectedIndex == 0 ? AutoQuality : Quality.SelectedIndex - 1;
-        set => Quality.SelectedIndex = value switch { AutoQuality => 0, >= 0 and < AutoQuality => value + 1, _ => 2 };
+        set => Quality.SelectedIndex = value switch { AutoQuality => 0, >= 0 and < AutoQuality => value + 1, _ => 0 };
     }
-    static PageOptions Defaults(Mode page) => new() { Quality = page == Mode.Split ? AutoQuality : 1 };
+
 
     record PageOptions
     {
@@ -21,7 +21,7 @@ public partial class MainWindow
         public int Format { get; init; }
         public int CopyFormat { get; init; }
         public int Codec { get; init; }
-        public int Quality { get; init; } = 1;
+        public int Quality { get; init; } = AutoQuality;
         public int Fps { get; init; }
         public int[] Heights { get; init; } = [0];
         public string Device { get; init; } = "auto";
@@ -61,10 +61,11 @@ public partial class MainWindow
         foreach (var page in Enum.GetValues<Mode>())
         {
             var saved=store.Load<PageOptions>("page."+page);
-            // Older versions persisted the standard preset even for an untouched split page.
-            if (page==Mode.Split && saved?.Quality==1 && !store.Load<bool>("splitAutoDefault"))
+            saved ??= page==Mode.Encode ? CapturePage() with { Device=preferredDevice } : new PageOptions();
+            // Older versions saved standard even on untouched pages. Keep the earlier split migration independent.
+            if (saved.Quality==1 && !store.Load<bool>(page==Mode.Split ? "splitAutoDefault" : "sourceRateDefault"))
                 saved=saved with { Quality=AutoQuality };
-            pages[page]=saved ?? (page==Mode.Encode ? CapturePage() with { Device=preferredDevice } : Defaults(page));
+            pages[page]=saved;
         }
         ApplyPage(pages[Mode.Encode]);
     }
@@ -81,6 +82,7 @@ public partial class MainWindow
             });
         }
         store.Save("splitAutoDefault",true);
+        store.Save("sourceRateDefault",true);
     }
 
     void ApplyPage(PageOptions p)
@@ -114,7 +116,7 @@ public partial class MainWindow
             case Mode.Compose: ResetMix(sender,e); break;
             case Mode.Split: ResetSlice(sender,e); break;
         }
-        ApplyPage(pages[mode]=Defaults(mode));
+        ApplyPage(pages[mode]=new PageOptions());
         RefreshOptions();
         Status.Text=titles[(int)mode]+"设置已重置";
     }

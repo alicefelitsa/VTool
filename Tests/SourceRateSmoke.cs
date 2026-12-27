@@ -14,7 +14,10 @@ public partial class MainWindow
         var first=assets.Single();
         Check(ReferenceLevel(1080,4000)=="26" && ReferenceLevel(1080,5200)=="22" &&
               ReferenceLevel(1080,8000)=="≤18" && ReferenceLevel(1080,1000)=="≥32","reference levels");
-        Check(QualityId==1 && pages[Mode.Split].Quality==AutoQuality,"new defaults");
+        Check(UseSourceRate && pages.Values.All(p=>p.Quality==AutoQuality),"new defaults");
+        foreach(var page in Enum.GetValues<Mode>()) store.Save("page."+page,new PageOptions{Quality=1});
+        LoadPages();
+        Check(pages.Values.All(p=>p.Quality==AutoQuality),"migrate all");
         store.Save("page.Split",new PageOptions{Quality=0});
         LoadPages();
         Check(pages[Mode.Split].Quality==0,"preserve high quality");
@@ -42,13 +45,25 @@ public partial class MainWindow
             assets.Remove(sample);
             Files.SelectedItem=first;
         }
+        foreach(var page in pages.Keys.ToArray()) pages[page]=pages[page] with {Quality=1};
         QualityId=1;
         SavePages();
         Nav.SelectedIndex=0;
         LoadPages();
-        Check(pages[Mode.Split].Quality==1,"remember explicit standard");
+        Check(pages.Values.All(p=>p.Quality==1),"remember explicit standard");
         await Import([Path.Combine(Path.GetDirectoryName(first.Path)!,"second.mp4")]);
         Output.Text=folder;
+        foreach(int tab in new[]{0,2,3})
+        {
+            Nav.SelectedIndex=tab;
+            ResetPage(this,new());
+            Check(UseSourceRate && Quality.SelectedIndex==0 && Quality.IsEnabled,"reset "+mode);
+            Enqueue(AddQueueButton,new());
+            Check(queue.Count==(tab==3?1:2) && queue.All(e=>e.Job.Bitrate==Processor.SourceKbps(
+                assets.Single(a=>a.Path==e.Job.Files[0]).Source,assets.Single(a=>a.Path==e.Job.Files[0]).Bytes)),"source jobs "+mode);
+            await processor.RunTask(queue[0].Job with {Device="cpu"});
+            queue.Clear();
+        }
         Nav.SelectedIndex=1;
         ResetPage(this,new());
         foreach(var asset in assets)

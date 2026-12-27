@@ -70,7 +70,7 @@ public partial class MainWindow : Window
         Init(Codec, "H.264", "H.265", "AV1");
         Init(Fps, "跟随源视频", "24", "25", "30", "50", "60");
         Quality.ItemsSource = new object[] { sourceRateOption, "高画质 · 18", "标准 · 22", "高压缩 · 28", "小体积 · 32" };
-        QualityId = 1;
+        QualityId = AutoQuality;
         Init(SliceType, "网络播放（HLS）", "普通视频分割");
         Init(HlsFormat, "TS（推荐）", "fMP4");
         Init(SliceMode, "固定时长", "平均分段", "指定切点", "按文件大小（近似）", "按章节");

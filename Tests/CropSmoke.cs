@@ -100,7 +100,7 @@ public partial class MainWindow
         Check(Crop.Text=="" && Start.Text==".25" && End.Text=="2.75","clear only crop");
         ResetPage(this,new());
         Check(Start.Text=="0" && End.Text=="" && Crop.Text=="" && !CropDetails.IsVisible && Bitrate.Text=="" &&
-            QualityId==1 && Format.SelectedIndex==0 && Output.Text==folder,"reset trim");
+            QualityId==AutoQuality && Format.SelectedIndex==0 && Output.Text==folder,"reset trim");
         await BeginCrop(true);
         EndCrop();
         ExportName.Text="自定义.mp4";
@@ -124,7 +124,7 @@ public partial class MainWindow
             var buttons=new[]{ResetEncodeButton,ResetSliceButton,ResetTrimButton,ResetMixButton};
             Check(buttons.Count(b=>b.IsVisible)==1 && buttons[i].IsVisible,"only current page reset "+i);
             buttons[i].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Check(ExportName.Text=="" && Bitrate.Text=="" && QualityId==(i==1?AutoQuality:1) && AudioRule.SelectedIndex==0 && Format.SelectedIndex==0 &&
+            Check(ExportName.Text=="" && Bitrate.Text=="" && QualityId==AutoQuality && AudioRule.SelectedIndex==0 && Format.SelectedIndex==0 &&
                 assets.Count==1 && queue.Single().Job.Crop=="40,60,640,360","reset page "+i);
             if(i!=2) Bitrate.Text=(1000+i).ToString();
         }
