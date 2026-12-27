@@ -276,9 +276,53 @@ public partial class MainWindow
                     await Task.Delay(900);
                     Verify(Math.Abs(player.Time-5000)<300 && !player.IsPlaying,"暂停定位异常 "+player.Time);
                     Verify(!Press(ExportName,Key.Left),"方向键抢占输入");
+                    void MouseOn(UIElement target) => target.RaiseEvent(new MouseButtonEventArgs(
+                        Mouse.PrimaryDevice,0,MouseButton.Left){RoutedEvent=Mouse.PreviewMouseDownEvent});
+                    void Navigate(UIElement control,Key key)
+                    {
+                        if (!Press(control,key))
+                            control.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(this),0,key)
+                                { RoutedEvent=Keyboard.KeyDownEvent });
+                    }
+                    Key[] shortcuts=[Key.Space,Key.Left,Key.Right,Key.Up,Key.Down];
+                    foreach(var field in new[]{ExportName,Output,Bitrate})
+                    {
+                        MouseOn(field);
+                        Verify(field.Focus() && field.IsKeyboardFocusWithin,field.Name+" 未获得输入焦点");
+                        foreach(var key in shortcuts)
+                            Verify(!Press(field,key),$"{field.Name} 输入被播放器抢占 {key}");
+                    }
+                    MouseOn(Format);
+                    Verify(StartsControlNavigation(Key.Down,ModifierKeys.Shift,true,false) &&
+                        StartsControlNavigation(Key.A,ModifierKeys.Control,true,false) &&
+                        StartsControlNavigation(Key.Down,ModifierKeys.Alt,false,true) &&
+                        !StartsControlNavigation(Key.Down,ModifierKeys.None,true,false),"组合键导航冲突");
+                    Press(Format,Key.F4);
                     Format.IsDropDownOpen=true;
-                    Verify(!Press(Format,Key.Down) && !Press(Format,Key.Space),"抢占下拉菜单");
+                    await Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    foreach(var key in shortcuts) Verify(!Press(Format,key),"抢占下拉菜单 "+key);
                     Format.IsDropDownOpen=false;
+                    await Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    int oldFormat=Format.SelectedIndex;
+                    Navigate(Format,Key.Down);
+                    Verify(Format.SelectedIndex==oldFormat+1 && Volume.Value==0,$"格式切换 {oldFormat} -> {Format.SelectedIndex}, 音量 {Volume.Value}");
+                    Format.SelectedIndex=oldFormat;
+                    MouseOn(Format);
+                    Verify(Press(Format,Key.Down),"鼠标收起下拉框后快捷键未恢复");
+                    var second=Path.Combine(folder,"second.mp4");
+                    File.Copy(assets[0].Path,second);
+                    await Import([second]);
+                    Files.SelectAll();
+                    UpdateLayout();
+                    var row=(ListBoxItem)Files.ItemContainerGenerator.ContainerFromIndex(0);
+                    MouseOn(row);
+                    Verify(Press(row,Key.Up) && Volume.Value==5 && Files.SelectedItems.Count==2,"鼠标多选误切换素材");
+                    Navigate(row,Key.End);
+                    Verify(Files.SelectedIndex==1 && Files.SelectedItems.Count==1,"End 未定位到末项");
+                    Navigate((ListBoxItem)Files.ItemContainerGenerator.ContainerFromIndex(1),Key.Up);
+                    Verify(Files.SelectedIndex==0 && Volume.Value==5 && !Press(row,Key.Space),"键盘选择素材时播放器误触");
+                    MouseOn(row);
+                    Verify(Press(row,Key.Down) && Volume.Value==0,"鼠标选中后快捷键未恢复");
                     Press(Format,Key.Tab);
                     Verify(!Press(Files,Key.Up),"方向键抢占 Tab 导航");
                     Verify(!Press((ListBoxItem)Nav.Items[0],Key.Down),"侧栏 Tab 导航被阻止");

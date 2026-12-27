@@ -17,18 +17,30 @@ public partial class MainWindow
     string decoder = "";
     readonly DispatcherTimer seekDelay = new() { Interval = TimeSpan.FromMilliseconds(100) };
 
+    static bool StartsControlNavigation(Key key, ModifierKeys modifiers, bool list, bool combo)
+    {
+        if (key == Key.Tab) return true;
+        if (!list && !combo) return false;
+        if (key is Key.Home or Key.End or Key.PageUp or Key.PageDown) return true;
+        if (combo && key == Key.F4) return modifiers == ModifierKeys.None;
+        if (list && key == Key.A && modifiers == ModifierKeys.Control) return true;
+        if (combo && modifiers == ModifierKeys.Alt && key is Key.Up or Key.Down) return true;
+        return list && (modifiers & (ModifierKeys.Shift | ModifierKeys.Control)) != 0 &&
+            key is Key.Space or Key.Up or Key.Down or Key.Left or Key.Right;
+    }
+
     void SetupPreview()
     {
-        bool tabNavigation = false;
+        bool keyboardNavigation = false;
         // Mouse selection leaves the ListBoxItem focused even on pages without a player.
         Nav.PreviewKeyDown += (_, e) =>
         {
-            if (!tabNavigation && Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.Up or Key.Down)
+            if (!keyboardNavigation && Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.Up or Key.Down)
                 e.Handled = true;
         };
         PreviewMouseDown += (_, _) =>
         {
-            tabNavigation = false;
+            keyboardNavigation = false;
             // Clicking non-focusable background normally leaves the text caret active.
             if (PlayerPanel.IsVisible && !CropEditor.IsVisible && Files.SelectedItem is Asset &&
                 Keyboard.FocusedElement is TextBox { IsMouseOver: false })
@@ -36,11 +48,15 @@ public partial class MainWindow
         };
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Tab) tabNavigation = true;
+            // Keep navigation keys with the list or menu after releasing Shift/Ctrl or closing a popup.
+            var focus = Keyboard.FocusedElement;
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (StartsControlNavigation(key, Keyboard.Modifiers, Files.IsKeyboardFocusWithin, focus is ComboBox or ComboBoxItem))
+                keyboardNavigation = true;
             if (e.Handled || Keyboard.Modifiers != ModifierKeys.None || !PlayerPanel.IsVisible ||
                 CropEditor.IsVisible || Files.SelectedItem is not Asset ||
-                Keyboard.FocusedElement is TextBox or ComboBoxItem or ComboBox { IsDropDownOpen: true } ||
-                (tabNavigation && !PlayerPanel.IsKeyboardFocusWithin && !IsKeyboardFocused)) return;
+                focus is TextBox or ComboBoxItem or ComboBox { IsDropDownOpen: true } ||
+                (keyboardNavigation && !PlayerPanel.IsKeyboardFocusWithin && !IsKeyboardFocused)) return;
             switch (e.Key)
             {
                 case Key.Space:
