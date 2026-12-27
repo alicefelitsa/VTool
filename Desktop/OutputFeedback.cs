@@ -246,7 +246,7 @@ public partial class MainWindow
             }
         }
         if (dimensions.Count == 1) current = dimensions.First();
-        original.Content = current == null ? "原始" : $"原始 {current}";
+        original.Content = current == null ? "原始" : $"原始({current})";
         bool mixed = dimensions.Count > 1;
         original.ToolTip = mixed ? string.Join("、", dimensions) : null;
         ShowIt(OriginalSizesHint, mixed);

@@ -91,7 +91,7 @@ public partial class MainWindow
             Check(sizes[0].IsChecked==true,"original cannot be empty "+mode);
             sizes[720].IsChecked=true;
             Check(VisibleSizes().SequenceEqual([0,720,480]),"1080p choices "+mode);
-            Original("原始 1920×1080");
+            Original("原始(1920×1080)");
             sizes[480].IsChecked=true;
             sizes[0].IsChecked=false;
             Check(SelectedHeights().SequenceEqual([720,480]),"multiple heights "+mode);
@@ -116,7 +116,7 @@ public partial class MainWindow
         sizes[720].IsChecked=true;
         sizes[0].IsChecked=false;
         Crop.Text="0,0,600,480";
-        Original("原始 600×480");
+        Original("原始(600×480)");
         Check(SelectedHeights().SequenceEqual([0]) && sizes[480].Visibility==System.Windows.Visibility.Collapsed,"crop limit");
         Crop.Clear();
         Check(sizes[720].Visibility==System.Windows.Visibility.Visible,"restore crop height");
@@ -125,17 +125,17 @@ public partial class MainWindow
         Check(VisibleSizes().SequenceEqual([0,480]),"batch height");
         Nav.SelectedIndex=0;
         Files.SelectedItem=first;
-        Original("原始 1920×1080");
+        Original("原始(1920×1080)");
         Check(OriginalSizesHint.IsVisible && OriginalSizesHint.Text.Contains("1920×1080") &&
               OriginalSizesHint.Text.Contains("1280×720"),"visible mixed sizes");
         capture("mixed-first");
         Files.SelectedItem=assets[1];
-        Original("原始 1280×720");
+        Original("原始(1280×720)");
         Check(OriginalSizesHint.IsVisible && VisibleSizes().SequenceEqual([0,480]),"batch after preview switch");
         Check(sizes[0].ToolTip is string tip && tip.Contains("1920×1080") && tip.Contains("1280×720"),"mixed dimensions");
         Nav.SelectedIndex=1;
         Files.SelectedItem=first;
-        Original("原始 1920×1080");
+        Original("原始(1920×1080)");
         Check(!OriginalSizesHint.IsVisible,"hide batch hint for single split");
         Check(VisibleSizes().SequenceEqual([0,720,480]),"selected source height");
         sizes[720].IsChecked=true;
@@ -152,7 +152,7 @@ public partial class MainWindow
                 assets.Single(a=>a.Path==e.Job.Files[0]).Source,assets.Single(a=>a.Path==e.Job.Files[0]).Bytes)),"source jobs "+mode);
             var task=queue[0].Job with {Device="cpu"};
             var output=await processor.RunTask(task);
-            if(tab==3) Original("原始 1280×720");
+            if(tab==3) Original("原始(1280×720)");
             Check((await processor.Inspect(output.Single())).Video.Height<=
                 (tab==3 ? batchLimit : first.Source.Video.Height),"output bound "+mode);
             try { Processor.CheckContainer(task with {Heights=[2160]},first.Source); throw new Exception("upscale allowed"); }
