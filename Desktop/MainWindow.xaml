@@ -164,7 +164,7 @@
           <local:PreviewBorder xmlns:local="clr-namespace:Studio" x:Name="PreviewFrame" CornerRadius="12,12,0,0" BorderThickness="1,1,1,0" Padding="0">
             <Border.Style>
               <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                <Setter Property="Background" Value="{DynamicResource PreviewIdle}"/>
+                <Setter Property="Background" Value="{DynamicResource Rail}"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding Visibility, ElementName=View}" Value="Visible">
                     <Setter Property="Background" Value="Black"/>

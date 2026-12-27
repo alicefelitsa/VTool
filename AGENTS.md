@@ -460,3 +460,7 @@ git diff --cached --check
 - 原来侧栏与播放器空背景共用 Rail，大片中性灰显得沉闷。参考本机 Codex 窗口侧栏实测主色，Desktop/App.xaml 和 MainWindow.xaml.cs 将浅色侧栏设为 #FAFAFA。MainWindow.xaml 独立使用 PreviewIdle 淡蓝 #F3F6FC，拖入提示图标用 #4168CA。保留深色主题、选中态和视频播放底色。
 - Tests/DesktopSmoke.cs 的 VTOOL_PALETTE_TEST=1 专项使用生成短片验证封面和清空后的浅色、深色、返回浅色，以及视频控件可见时的黑底。编译零警告零错误，专项通过，已核对浅色截图。未改更新逻辑，跳过增量升级实测。
 - GitHub Latest v0.2.15 标签 0ba5485，公开完整包 389363563 字节、增量包 608820 字节，SHA-256 与大小匹配。运行目录 834 文件与正式包一致，单实例正常。实窗采样确认侧栏 #FAFAFA、选中行 #DFE9FF、空预览 #F3F6FC。本轮临时文件、旧包及本地增量包已永久清理。
+
+### 2026-12-28 · v0.2.16 空预览与侧栏同色
+- 按用户反馈，MainWindow.xaml 空预览复用侧栏 Rail，浅色为 Codex 侧栏主色 #FAFAFA，深色仍为 #181818。移除上一版独立的 PreviewIdle 淡蓝色资源，保留蓝色拖入图标与视频黑底。
+- Tests/DesktopSmoke.cs 验证浅色、深色、返回浅色期间空预览与侧栏共用画刷。生成短片导入、清空和视频控件可见时的底色测试通过，已复核截图。编译零警告零错误。未改更新功能，跳过增量升级实测。

@@ -334,7 +334,6 @@ public partial class MainWindow : Window
             Application.Current.Resources[name] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? night : light));
         Brush("DoneInk", "#405D87", "#AEC4E6");
         Brush("Brand", "#305BDD", "#4168DF");
-        Brush("PreviewIdle", "#F3F6FC", "#181818");
         Brush("DropIcon", "#4168CA", "#F3F3F3");
         Brush("NavSelected", "#DFE9FF", "#283D60");
         Brush("BlueSoft", "#EAF0FF", "#243758"); Brush("BlueInk", "#254FC3", "#A5C3FF");

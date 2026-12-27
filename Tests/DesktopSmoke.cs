@@ -134,7 +134,8 @@ public partial class MainWindow
                         }
                         if(!Placeholder.IsVisible || View.IsVisible)throw new Exception("Expected empty player");
                         ColorIs(Sidebar.Background,night?"#181818":"#FAFAFA");
-                        ColorIs(PreviewFrame.Background,night?"#181818":"#F3F6FC");
+                        if(!ReferenceEquals(PreviewFrame.Background,Sidebar.Background))
+                            throw new Exception("空预览与侧栏背景不一致");
                         ColorIs((Brush)FindResource("DropIcon"),night?"#F3F3F3":"#4168CA");
                         Capture(night?"night":"day");
                         ShowIt(View,true);UpdateLayout();
