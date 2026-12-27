@@ -87,7 +87,7 @@ public partial class Processor
         string subtitleFilter = $"subtitles=filename='{Esc(burn)}'" + (j.External != "" ? "" : ":si=" + Array.IndexOf(src.Subs.ToArray(), subs.FirstOrDefault()));
         var heights = j.Fast ? [0] : j.Heights.Distinct().ToArray();
         var plan = split ? PlanSplit(src, new FileInfo(src.Path).Length, j.Slice, j.Format, heights,
-            j.Audio, j.Quality, j.Bitrate, j.SplitSizePercent, j.Fast) : null;
+            j.Audio, j.Quality, j.Bitrate, j.SplitSizePercent, j.Fast, j.ScaleSourceRate) : null;
         double period = split && (hls || j.Slice == Slice.Duration) ? Seconds(j.Parameter) : 0;
         string points = split && period == 0 ? string.Join(",", Points(src, j).Select(Num)) : "";
         var master = new StringBuilder("#EXTM3U\n#EXT-X-VERSION:" + (mp4 ? 7 : 3) + "\n");

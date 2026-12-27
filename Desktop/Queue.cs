@@ -44,6 +44,7 @@ public class Entry(Job job) : INotifyPropertyChanged
             if (Job.Fast) return hls ? "HLS   ·   原画直切" : $"{format}   ·   无损复制";
             string heights = string.Join(" / ", Job.Heights.Select(n => n == 0 ? "原始" : $"{n}p"));
             string quality = Job.SplitSizePercent > 0 ? $"合计约原片的 {Job.SplitSizePercent}%" :
+                Job.ScaleSourceRate ? $"原片 {Job.Bitrate} kbps · 自动分档" :
                 Job.Bitrate > 0 ? $"{Job.Bitrate} kbps" : Job.Quality switch
             {
                 18 => "高画质 18", 22 => "标准 22", 28 => "高压缩 28", 32 => "小体积 32", _ => $"画质 {Job.Quality}"

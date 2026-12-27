@@ -12,6 +12,10 @@ public partial class MainWindow
     static readonly int[] targets = [0, 90, 70, 50, 30];
     readonly DispatcherTimer addedTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     int SelectedQuality => Quality.SelectedIndex switch { 0 => 18, 2 => 28, 3 => 32, _ => 22 };
+    bool UseSourceRate => Quality.SelectedIndex == 4 && Fast.IsChecked != true &&
+        TargetPercent == 0 && string.IsNullOrWhiteSpace(Bitrate.Text);
+    static string SourceRateLabel(Asset asset) =>
+        $"原片视频码率{(asset.Source.Video.Kbps > 0 ? "" : "约")} {Processor.SourceKbps(asset.Source,asset.Bytes)} kbps";
     int TargetPercent => Fast.IsChecked != true && SizeTarget.SelectedIndex > 0
         ? targets[SizeTarget.SelectedIndex] : 0;
 
@@ -119,7 +123,7 @@ public partial class MainWindow
         var asset = Files.SelectedItem as Asset ?? (mode == Mode.Split ? null : assets.FirstOrDefault());
         var heights = SelectedHeights();
         int height = heights.Length == 1 && heights[0] == 0 ? asset?.Source.Video.Height ?? 0 : heights.FirstOrDefault();
-        BitrateExample.Text = heights.Length > 1 ? "留空自动分档" :
+        BitrateExample.Text = UseSourceRate ? "自动识别" : heights.Length > 1 ? "留空自动分档" :
             height == 0 ? "留空使用预设" : $"例如 {Processor.ExampleKbps(height, SelectedQuality)}";
         ShowIt(BitrateExample, Bitrate.Text.Length == 0 && percent == 0);
         Bitrate.ToolTip = percent > 0 ? "已按输出文件大小计算码率。" :
@@ -168,6 +172,18 @@ public partial class MainWindow
             }
             return;
         }
+        if (UseSourceRate)
+        {
+            bool group = mode == Mode.Compose && LayoutMode.SelectedIndex is 0 or 4 or 5 or 6;
+            if (group) asset = assets.FirstOrDefault();
+            try
+            {
+                RateHint.Text = asset == null ? "添加视频后自动识别原片视频码率。" :
+                    SourceRateLabel(asset) + (group ? "\n以首个视频为准。" : "\n每个素材单独识别，实际输出码率可能有偏差。");
+            }
+            catch (ArgumentException ex) { RateHint.Text = ex.Message; }
+            return;
+        }
         string info = Quality.SelectedIndex switch
         {
             0 => "高画质优先保留细节，文件可能比原片大。",
@@ -189,17 +205,22 @@ public partial class MainWindow
             manual ? "各档使用指定码率，画质预设不生效。" :
             hls ? "按画质和清晰度分配码率，实际大小可能有偏差。" : "按画质预设粗估，实际大小取决于画面和编码器。";
         if (asset == null) return note + "\n添加素材后显示预计输出大小。";
+        if (UseSourceRate)
+        {
+            rate = Processor.SourceKbps(asset.Source,asset.Bytes);
+            note = SourceRateLabel(asset) + (SelectedHeights().Length > 1 ? "，低清晰度按比例降码率。" : "，按此目标重新编码。");
+        }
         string audio = Rule(true);
         if (copy && hls) Processor.CheckHlsCopy(asset.Source, audio, Burn.IsChecked == true);
         var plan = Processor.PlanSplit(asset.Source, asset.Bytes, SelectedSlice,
             formats[Math.Max(0, (copy ? CopyFormat : Format).SelectedIndex)], copy ? [0] : SelectedHeights(),
-            audio, SelectedQuality, rate, percent, copy);
+            audio, SelectedQuality, rate, percent, copy, UseSourceRate);
         string scope = assets.Count > 1 ? "当前素材" : "";
         var lines = new List<string> { $"{scope}预计输出大小 · 合计约 {plan.TotalMB:F1} MB" };
         foreach (var v in plan.Variants)
         {
             string label = v.Height == 0 ? "原始" : $"{v.Height}p";
-            string approx = copy || !hls && percent == 0 && !manual ? "约 " : "";
+            string approx = copy || !hls && percent == 0 && !manual && !UseSourceRate ? "约 " : "";
             lines.Add($"{label} · {approx}{v.Kbps} kbps · {v.MB:F1} MB");
         }
         if (plan.SharedAudioMB > 0) lines.Add($"共用音轨 · {plan.SharedAudioMB:F1} MB");

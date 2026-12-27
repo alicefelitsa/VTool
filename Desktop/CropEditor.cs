@@ -85,7 +85,7 @@ public partial class MainWindow
     {
         bool show=CropDetails.Visibility!=Visibility.Visible;
         ShowIt(CropDetails,show);
-        AdvancedCrop.Content=show ? "高级设置  ︿" : "高级设置  ﹀";
+        AdvancedCrop.Tag=show ? "\uE70E" : "\uE70D";
     }
 
     void ClearCrop(object sender,RoutedEventArgs e)

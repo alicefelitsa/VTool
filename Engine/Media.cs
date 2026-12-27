@@ -42,6 +42,7 @@ public record Job
     public int Quality { get; init; } = 22;
     public int SplitSizePercent { get; init; }
     public int Bitrate { get; init; }
+    public bool ScaleSourceRate { get; init; }
     public int Fps { get; init; }
     public bool Encrypt { get; init; }
     public bool Fast { get; init; }
@@ -156,7 +157,8 @@ public partial class Processor : IProcessor
             }
             tracks.Add(new(t.GetProperty("index").GetInt32(), Get(t, "codec_type"), Get(tags, "language", "und"), Get(tags, "title"), Get(t, "codec_name"), width, height) {
                 DisplayAspect = aspect, PixelFormat = Get(t, "pix_fmt"), Profile = Get(t, "profile"), Rotated = rotated,
-                Kbps = long.TryParse(Get(t, "bit_rate"), out long bits) && bits > 0 ? bits / 1000d : 0
+                Kbps = long.TryParse(Get(t, "bit_rate"), out long bits) && bits > 0 ? bits / 1000d :
+                    long.TryParse(Get(tags, "BPS", Get(tags, "BPS-eng")), out bits) && bits > 0 ? bits / 1000d : 0
             });
         }
         double.TryParse(Get(root.GetProperty("format"), "duration"), Inv, out double duration);

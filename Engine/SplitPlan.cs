@@ -40,8 +40,18 @@ public partial class Processor
     }
 
     // A percentage covers the whole set, including one shared audio group for HLS.
+    public static int SourceKbps(Source source, long bytes)
+    {
+        double rate = source.Video.Kbps;
+        if (rate <= 0 && source.Duration > 0)
+            rate = bytes * 8d / source.Duration / 1000 - source.Audio.Sum(t => t.Kbps > 0 ? t.Kbps : AudioKbps);
+        Check(double.IsFinite(rate) && rate >= 1 && rate <= 1000000,
+            "无法识别有效的原片视频码率，请手动填写或选择其他画质预设。");
+        return (int)Math.Round(rate);
+    }
+
     public static SplitPlan PlanSplit(Source source, long bytes, Slice slice, string format, int[] heights,
-        string audio, int quality, int bitrate, int percent, bool copy)
+        string audio, int quality, int bitrate, int percent, bool copy, bool scaleSourceRate=false)
     {
         bool hls = slice is Slice.HlsTs or Slice.HlsMp4;
         double efficiency = (hls ? slice == Slice.HlsTs : format == "ts") ? .90 : .97;
@@ -71,6 +81,8 @@ public partial class Processor
         {
             // For ordinary constant-quality output these rates are estimates only.
             double rate = percent > 0 ? videoBudget * Weight(height) / weights :
+                scaleSourceRate && bitrate > 0 && sizes.Length > 1 ?
+                    Math.Max(1, Math.Round(bitrate * Math.Min(1d, (double)ActualHeight(height) / source.Video.Height))) :
                 bitrate > 0 ? bitrate : ExampleKbps(ActualHeight(height), quality);
             Check(double.IsFinite(rate) && rate >= (percent > 0 ? 50 : 1) && rate <= 1000000,
                 "目标码率超出范围，请提高输出比例或减少清晰度、音轨数量。");

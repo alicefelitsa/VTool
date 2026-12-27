@@ -474,3 +474,7 @@ git diff --cached --check
 ### 2026-12-28 · v0.2.18 队列配色、预计剩余时间和退出说明
 - 原选中任务使用通用灰色 Tint，进度只显示已用时间。Desktop/MainWindow.xaml 限定队列选中行使用 BlueSoft，保留素材列表样式。Queue.cs 和 MainWindow.xaml.cs 用当前任务实际进度估算剩余时间，启动准备阶段不计入速度，进度回退重新估算，支持超过 24 小时。多档切片或负载变化时估计会有偏差。
 - PromptDialog.xaml.cs 明确停止退出后保留队列、下次开始从头处理，保留原退出机制。Smoke.ps1 配合 Tests/DesktopSmoke.cs、QueueTimeSmoke.cs，设置 VTOOL_QUEUE_TIME_TEST=1 并传入足够长的生成片，两次启动验证。55 秒 720p H.264/AAC 样片实际 CPU HLS 处理时检查时间、两种主题、取消退出继续处理、确认停止退出、重启两项等待且无残留输出。硬件回退用进度序列模拟。编译零警告零错误，未修改更新功能，跳过增量升级实测。
+
+### 2026-12-28 · v0.2.18 发布前追加原片码率和手动坐标
+- 用户补充要求。在画质预设尾部新增自动（原片码率），保留旧索引和标准默认值。Engine/Media、SplitPlan、Render 与 Desktop/OutputFeedback、MainWindow、Queue 读取视频流码率或 BPS 标签，缺失时估算并标明。逐素材入队时固定目标，组合作业以首个视频为准。多档切片按高度下调较低档。手动码率、文件大小及直切优先。
+- 原高级设置按钮孤立在画面尺寸下方，MainWindow.xaml 和 CropEditor.cs 改为标题行蓝色手动坐标按钮，使用展开收起图标。Tests/SourceRateSmoke.cs 用 VTOOL_RATE_TEST=1、同目录 first.mp4 与 second.mp4 验证双素材分别识别 1421 和 659 kbps、排除音轨、估算、优先级、切页恢复和双主题最小窗口。CPU 实际生成原始和 240p 双档 HLS，主列表全部音视频流完整解码通过。首批草稿附件未公开，使用最终提交重新打包。

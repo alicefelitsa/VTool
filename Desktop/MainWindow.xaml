@@ -294,6 +294,8 @@
               </UniformGrid>
               <DockPanel Margin="0,12,0,6">
                 <Button Content="清除选区" DockPanel.Dock="Right" Padding="9,4" Margin="0" Click="ClearCrop" ToolTip="保留起止时间，恢复完整画面"/>
+                <Button x:Name="AdvancedCrop" DockPanel.Dock="Right" Click="ToggleAdvanced" Style="{StaticResource BlueAction}"
+                        Content="手动坐标" Tag="&#xE70D;" Padding="8,4" Margin="0,0,6,0" ToolTip="展开或收起裁剪坐标输入框"/>
                 <TextBlock Text="画面裁剪" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </DockPanel>
               <ComboBox x:Name="CropRatio" AutomationProperties.Name="裁剪比例"/>
@@ -302,7 +304,6 @@
                 <Button x:Name="DetectCrop" Content="自动去黑边" Click="AutoCrop" Margin="5,0,0,0" Padding="4,7"/>
               </UniformGrid>
               <TextBlock x:Name="CropHint" Style="{StaticResource Hint}" Text="保留完整画面"/>
-              <Button x:Name="AdvancedCrop" Click="ToggleAdvanced" Style="{StaticResource Tool}" Content="高级设置  ﹀" Padding="0,4" HorizontalAlignment="Left" Foreground="{DynamicResource Sub}"/>
               <StackPanel x:Name="CropDetails" Visibility="Collapsed">
                 <TextBlock Style="{StaticResource Hint}" Text="X,Y,宽,高（偶数） · 留空保留完整画面"/>
                 <TextBox x:Name="Crop" AutomationProperties.Name="裁剪坐标"/>

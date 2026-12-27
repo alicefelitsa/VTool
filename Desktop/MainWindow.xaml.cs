@@ -69,7 +69,7 @@ public partial class MainWindow : Window
         Init(CopyFormat, "MP4", "MKV", "MOV", "TS");
         Init(Codec, "H.264", "H.265", "AV1");
         Init(Fps, "跟随源视频", "24", "25", "30", "50", "60");
-        Init(Quality, "高画质 · 18", "标准 · 22", "高压缩 · 28", "小体积 · 32");
+        Init(Quality, "高画质 · 18", "标准 · 22", "高压缩 · 28", "小体积 · 32", "自动（原片码率）");
         Quality.SelectedIndex = 1;
         Init(SliceType, "网络播放（HLS）", "普通视频分割");
         Init(HlsFormat, "TS（推荐）", "fMP4");
@@ -524,6 +524,7 @@ public partial class MainWindow : Window
                 SplitSizePercent = mode == Mode.Split ? sizePercent : 0,
                 Heights = fast ? [0] : SelectedHeights(),
                 Bitrate = rate,
+                ScaleSourceRate = mode == Mode.Split && UseSourceRate && SelectedHeights().Length > 1,
                 Fast = fast,
                 Fallback = Fallback.IsChecked == true,
                 Encrypt = IsHls && SelectedSlice == Slice.HlsTs && Encrypt.IsChecked == true,
@@ -539,10 +540,11 @@ public partial class MainWindow : Window
             // Validate the whole batch before adding anything to the queue.
             int RateFor(Asset asset)
             {
-                if (mode != Mode.Split) return sizePercent == 0 ? rate : Estimate(asset, job.Audio).Rate(sizePercent, job.Format);
+                int target = UseSourceRate ? Processor.SourceKbps(asset.Source, asset.Bytes) : rate;
+                if (mode != Mode.Split) return sizePercent == 0 ? target : Estimate(asset, job.Audio).Rate(sizePercent, job.Format);
                 Processor.PlanSplit(asset.Source, asset.Bytes, job.Slice, job.Format, job.Heights,
-                    job.Audio, job.Quality, rate, sizePercent, fast);
-                return rate;
+                    job.Audio, job.Quality, target, sizePercent, fast, job.ScaleSourceRate);
+                return target;
             }
             string name = mode == Mode.Split ? "" : ExportName.Text.Trim();
             if (name.EndsWith("." + job.Format, StringComparison.OrdinalIgnoreCase))
