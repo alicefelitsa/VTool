@@ -43,7 +43,7 @@ public partial class MainWindow : Window
     string[] available = ["auto", "cpu"];
     Mode mode;
     const string Videos = "视频文件|*.mp4;*.mkv;*.mov;*.ts;*.m2ts;*.avi;*.webm;*.flv;*.m4v;*.mpg;*.mpeg;*.wmv;*.3gp;*.m3u8|所有文件|*.*";
-    static string Time(double sec) => TimeSpan.FromSeconds(Math.Max(0, sec)).ToString(@"hh\:mm\:ss");
+    static string Time(double sec) => TaskEstimate.Duration(Math.Floor(Math.Max(0, sec)));
     static void ShowIt(UIElement e, bool visible) => e.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     static void Init(ComboBox box, params string[] items) { box.ItemsSource = items; box.SelectedIndex = 0; }
     partial void HookSmoke();
@@ -113,9 +113,12 @@ public partial class MainWindow : Window
         UpdateAssetActions();
         timer.Tick += (_, _) =>
         {
-            if (Cover.Visibility != Visibility.Visible && !Seek.IsMouseCaptureWithin && !seekDelay.IsEnabled && player.Time >= 0)
+            if (Cover.Visibility != Visibility.Visible && !Seek.IsMouseCaptureWithin && !seekDelay.IsEnabled &&
+                pendingPausedSeek == null && player.Time >= 0)
             {
-                updating = true; Seek.Value = player.Time / 1000d; updating = false;
+                updating = true;
+                Seek.Value = player.State == VLCState.Ended ? Seek.Maximum : player.Time / 1000d;
+                updating = false;
             }
             SetPlaying(player.IsPlaying);
             Clock.Text = Time(Seek.Value) + " / " + Time(Seek.Maximum);
@@ -428,9 +431,14 @@ public partial class MainWindow : Window
     void Play(object s, RoutedEventArgs e)
     {
         if (Files.SelectedItem is not Asset a) return;
-        if (Cover.Visibility == Visibility.Visible) { OpenPreview(a, Seek.Value, false); return; }
+        if (Cover.Visibility == Visibility.Visible || player.State is VLCState.Ended or VLCState.Error)
+        {
+            double start = Cover.Visibility == Visibility.Visible || seekDelay.IsEnabled ? Seek.Value : 0;
+            OpenPreview(a, start >= Seek.Maximum ? 0 : start, false);
+            return;
+        }
         if (player.IsPlaying) player.Pause();
-        else { if (player.State == VLCState.Ended) player.Stop(); player.Play(); }
+        else player.Play();
     }
     void Mark(object s, RoutedEventArgs e) => (s == MarkStart ? Start : End).Text = Seek.Value.ToString("0.###");
     void Manage(object s, RoutedEventArgs e)
@@ -592,11 +600,17 @@ public partial class MainWindow : Window
         store.Save("queue", queue);
         RefreshQueueBadge();
     }
+    HashSet<string>? queueScope;
+    bool InQueueScope(Entry entry) => queueScope == null || queueScope.Contains(JobKey(entry.Job));
     void StartQueue(object s, RoutedEventArgs e) => RunQueue(null);
     async void RunQueue(HashSet<string>? scope)
     {
         if (running && scope != null) return;
-        if (!running && !paused) batchFailed = false;
+        if (!running)
+        {
+            if (!paused || scope != queueScope) batchFailed = false;
+            queueScope = scope;
+        }
         paused = false; RefreshQueueBadge();
         if (running) return;
         running = true;
@@ -604,10 +618,18 @@ public partial class MainWindow : Window
         Entry? following = null;
         try
         {
-            while (!paused && queue.FirstOrDefault(x => x.State == "等待中" &&
-                (scope == null || scope.Contains(JobKey(x.Job)))) is Entry entry)
+            while (!closing && !paused && queue.FirstOrDefault(x => x.State == "等待中" && InQueueScope(x)) is Entry entry)
             {
-                entry.State = "处理中"; entry.Info = "正在准备"; entry.Refresh(); SaveQueue();
+                entry.State = "处理中"; entry.Info = "正在准备"; entry.Refresh();
+                try { SaveQueue(); }
+                catch
+                {
+                    // No encoder has started. Leave the task available for another attempt.
+                    entry.State = "等待中";
+                    entry.Info = "保存队列失败，请检查磁盘空间和写入权限后重试";
+                    entry.Refresh();
+                    throw;
+                }
                 if (Tasks.SelectedItems.Count == 0 || (Tasks.SelectedItems.Count == 1 && Tasks.SelectedItem == following))
                     Tasks.SelectedItem = entry;
                 following = entry;
@@ -640,13 +662,14 @@ public partial class MainWindow : Window
         finally
         {
             running = false;
+            if (!paused) queueScope = null;
             RefreshQueueBadge();
             if (closing) Close();
         }
     }
     void Pause(object s, RoutedEventArgs e)
     {
-        if (paused) { StartQueue(s, e); return; }
+        if (paused) { RunQueue(queueScope); return; }
         paused = true; RefreshQueueBadge();
     }
     void Cancel(object s, RoutedEventArgs e) => current?.Cancel();

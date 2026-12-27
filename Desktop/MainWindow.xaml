@@ -122,7 +122,8 @@
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-            <Button Content="播放" Tag="&#xE768;" Style="{StaticResource BlueAction}" Click="Play" x:Name="PlayButton" Padding="10,5" />
+            <Button Content="播放" Tag="&#xE768;" Style="{StaticResource BlueAction}" Click="Play" x:Name="PlayButton" Padding="10,5"
+                    ToolTip="播放器内按 ← → 快退或快进 5 秒，按 ↑ ↓ 调整音量 5%"/>
             <Slider Grid.Column="1" x:Name="Seek" VerticalAlignment="Center" IsMoveToPointEnabled="True" Margin="5,0,12,0" />
             <TextBlock x:Name="Clock" Grid.Column="2" FontFamily="Consolas" VerticalAlignment="Center" Text="00:00:00 / 00:00:00" />
             <StackPanel Grid.Column="3" x:Name="AudioControls" Orientation="Horizontal" HorizontalAlignment="Right">

@@ -386,10 +386,15 @@ public partial class MainWindow
         ShowIt(QueueBadge, waiting > 0);
         ShowIt(EmptyQueue, queue.Count == 0);
         bool active = queue.Any(item => item.State == "处理中");
-        if (!active && waiting == 0) paused = false;
+        bool canContinue = queue.Any(item => item.State == "等待中" && InQueueScope(item));
+        if (!canContinue)
+        {
+            paused = false;
+            if (!running) queueScope = null;
+        }
         RunAllButton.IsEnabled = !running && waiting > 0 && !paused;
         CancelButton.IsEnabled = active;
-        PauseButton.IsEnabled = paused ? waiting > 0 : active && waiting > 0;
+        PauseButton.IsEnabled = canContinue && (paused || active);
         PauseButton.Content = paused ? "继续队列" : "暂停队列";
         PauseButton.Tag = paused ? "\uE768" : "\uE769";
         PauseButton.ToolTip = paused ? "继续处理等待任务" : "当前任务完成后暂停";

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 namespace Studio;
@@ -219,6 +220,80 @@ public partial class MainWindow
                 if(Environment.GetEnvironmentVariable("VTOOL_RATE_TEST")=="1"){
                     await SourceRateSmoke(folder,Capture);
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS source rate and crop controls");
+                    Close();return;
+                }
+                if(Environment.GetEnvironmentVariable("VTOOL_QUEUE_PREVIEW_TEST")=="1"){
+                    var failures=new List<string>();
+                    void Verify(bool ok,string message) { if(!ok) failures.Add(message); }
+                    async Task WaitUntil(Func<bool> ready) {
+                        for(int i=0;i<180 && !ready();i++) await Task.Delay(50);
+                        if(!ready()) throw new Exception("等待超时 "+player.State+" "+player.Time);
+                    }
+                    Volume.Value=0;
+                    Seek.Value=Seek.Maximum-1.5;
+                    Play(this,new());
+                    await WaitUntil(()=>player.State==LibVLCSharp.Shared.VLCState.Ended);
+                    Play(this,new());
+                    await Task.Delay(850);
+                    Verify(player.IsPlaying && player.Time<2000,"从中间播放结束后重播没回到开头 "+player.Time);
+                    await WaitUntil(()=>player.State==LibVLCSharp.Shared.VLCState.Ended);
+                    Seek.Value=1; CommitSeek();
+                    await Task.Delay(900);
+                    Verify(player.State==LibVLCSharp.Shared.VLCState.Paused && Math.Abs(player.Time-1000)<250,"结束后定位失败");
+                    Verify(Time(90061)=="25:01:01","长视频时长回绕");
+                    bool Arrow(UIElement control,Key key)
+                    {
+                        control.Focus();
+                        var args=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(this),0,key)
+                            { RoutedEvent=Keyboard.PreviewKeyDownEvent };
+                        control.RaiseEvent(args);
+                        return args.Handled;
+                    }
+                    Verify(Arrow(PlayButton,Key.Up) && Volume.Value==5,"方向键音量增加失败");
+                    Verify(Arrow(PlayButton,Key.Down) && Volume.Value==0,"方向键音量减少失败");
+                    Verify(Arrow(PlayButton,Key.Left) && Seek.Value==0,"快退下限失败");
+                    Verify(Arrow(PlayButton,Key.Right) && Seek.Value==5,"快进失败");
+                    await Task.Delay(900);
+                    Verify(Math.Abs(player.Time-5000)<300 && !player.IsPlaying,"暂停定位异常 "+player.Time);
+                    Verify(!Arrow(ExportName,Key.Left) && !Arrow(Files,Key.Up) && !Arrow(Format,Key.Down),"方向键抢占输入");
+                    playTone=_=>{};
+                    Nav.SelectedIndex=4;
+                    Entry Add(string name) {
+                        var item=new Entry(new VideoEngine.Job { Files=[assets[0].Path], Output=Path.Combine(folder,name),
+                            Mode=VideoEngine.Mode.Split,Slice=VideoEngine.Slice.HlsTs,Fast=true });
+                        queue.Add(item);return item;
+                    }
+                    var other=Add("other");var one=Add("one");var two=Add("two");
+                    RunQueue([JobKey(one.Job),JobKey(two.Job)]);
+                    Pause(this,new());
+                    await WaitUntil(()=>!running);
+                    Verify(paused && one.State=="已完成" && two.State=="等待中","暂停顺序错误");
+                    Pause(this,new());
+                    await WaitUntil(()=>!running);
+                    Verify(two.State=="已完成" && other.State=="等待中","继续队列误启动其他任务");
+                    using(var db=new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+                        {DataSource=Path.Combine(folder,"state.db")}.ToString()))
+                    {
+                        db.Open();
+                        using var cmd=db.CreateCommand();
+                        cmd.CommandText="CREATE TRIGGER failSave BEFORE INSERT ON settings WHEN NEW.k='queue' BEGIN SELECT RAISE(ABORT, 'test write failure'); END";
+                        cmd.ExecuteNonQuery();
+                        bool notice=false;
+                        var dismiss=Dispatcher.InvokeAsync(()=>{
+                            var prompt=OwnedWindows.OfType<PromptDialog>().SingleOrDefault();
+                            if(prompt!=null){notice=true;prompt.Close();}
+                        },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                        StartQueue(this,new());
+                        await dismiss;
+                        cmd.CommandText="DROP TRIGGER failSave";
+                        cmd.ExecuteNonQuery();
+                        Verify(notice && !running && other.State=="等待中" && RunAllButton.IsEnabled,"保存失败残留处理中");
+                    }
+                    StartQueue(this,new());
+                    await WaitUntil(()=>!running);
+                    Verify(other.State=="已完成","恢复后无法启动");
+                    if(failures.Count>0) throw new Exception(string.Join(" / ",failures));
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS queue and preview");
                     Close();return;
                 }
                 if(Environment.GetEnvironmentVariable("VTOOL_QUEUE_TIME_TEST")=="1"){

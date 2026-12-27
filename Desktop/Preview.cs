@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Media;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace Studio;
@@ -18,6 +19,30 @@ public partial class MainWindow
 
     void SetupPreview()
     {
+        PreviewFrame.MouseLeftButtonDown += (_, _) =>
+        {
+            if (Files.SelectedItem is Asset && !CropEditor.IsVisible) PlayButton.Focus();
+        };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Handled || Keyboard.Modifiers != ModifierKeys.None || !PlayerPanel.IsVisible ||
+                CropEditor.IsVisible || Files.SelectedItem is not Asset ||
+                !(PlayerPanel.IsKeyboardFocusWithin || IsKeyboardFocused)) return;
+            switch (e.Key)
+            {
+                case Key.Left:
+                case Key.Right:
+                    // Leave a decodable frame at the end when seeking while paused.
+                    Seek.Value = Math.Clamp(Seek.Value + (e.Key == Key.Left ? -5 : 5), 0, Math.Max(0, Seek.Maximum - .1));
+                    break;
+                case Key.Up:
+                case Key.Down:
+                    Volume.Value = Math.Clamp((muted ? 0 : Volume.Value) + (e.Key == Key.Up ? 5 : -5), 0, 100);
+                    break;
+                default: return;
+            }
+            e.Handled = true;
+        };
         View.SizeChanged += (_, _) => QueuePreviewClip();
         View.IsVisibleChanged += (_, _) => QueuePreviewClip();
         DpiChanged += (_, _) => QueuePreviewClip();
@@ -68,7 +93,7 @@ public partial class MainWindow
         });
         Seek.ValueChanged += (_, _) =>
         {
-            if (updating || (Cover.Visibility != Visibility.Visible && !player.IsSeekable)) return;
+            if (updating || (Cover.Visibility != Visibility.Visible && player.State != VLCState.Ended && !player.IsSeekable)) return;
             seekDelay.Stop();
             seekDelay.Start();
             Clock.Text = Time(Seek.Value) + " / " + Time(Seek.Maximum);
@@ -82,8 +107,8 @@ public partial class MainWindow
         if (!seekDelay.IsEnabled) return;
         seekDelay.Stop();
         pendingPausedSeek = null;
-        if (Cover.Visibility == Visibility.Visible && Files.SelectedItem is Asset a)
-            OpenPreview(a, Seek.Value, true);
+        if ((Cover.Visibility == Visibility.Visible || player.State == VLCState.Ended) && Files.SelectedItem is Asset a)
+            OpenPreview(a, Math.Min(Seek.Value, Math.Max(0, Seek.Maximum - .1)), true);
         else if (player.IsSeekable) player.Time = (long)(Seek.Value * 1000);
     }
 
