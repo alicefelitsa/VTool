@@ -523,3 +523,4 @@ git diff --cached --check
 - H.264 加 PCM 无损封装普通 TS 时试写成功，但回读音频变为 bin_data。Engine/Media 按实际所选音轨限制普通 TS 复制，保留 AAC 等受支持音轨，提示可更换音轨、MKV 或转码。实测 PCM、WMA v2、FLAC、Vorbis、ALAC 在当前 FFmpeg 生成的 TS 中均无法识别为音轨。
 - Engine/Render 中加密 HLS 独立字幕、TS 和普通分割软字幕、外挂字幕非零起点无损裁剪的检查提前至 CheckContainer，在入队前拒绝。Desktop/OutputFeedback 联动加密开关和裁剪起点隐藏不兼容选项。
 - Tests/DesktopSmoke 先复现开启加密后带外挂字幕仍显示直切。修复后专项桌面测试零警告错误，TS 音轨切换、加密字幕、裁剪、混选和切换格式通过。AAC 无损复制与 PCM 转 AAC 的 TS 成品读回均有 AAC，两个 TS 和 21 秒 HLS 音视频完整解码通过。未改更新功能，未重复实测升级。
+- GitHub Latest v0.2.26 标签 088c218，完整包 389370790 字节、增量包 616047 字节，公开摘要及大小匹配。834 文件匹配，启动时单实例响应正常。已永久清理本轮测试目录、本地旧包及增量包。
