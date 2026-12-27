@@ -12,7 +12,7 @@ public partial class MainWindow
             if(!ok)throw new Exception(message+" "+RateHint.Text);
         }
         var first=assets.Single();
-        Check(ReferenceLevel(1080,4000)=="约26" && ReferenceLevel(1080,5200)=="约22" &&
+        Check(ReferenceLevel(1080,4000)=="26" && ReferenceLevel(1080,5200)=="22" &&
               ReferenceLevel(1080,8000)=="≤18" && ReferenceLevel(1080,1000)=="≥32","reference levels");
         Check(Quality.SelectedIndex==1 && pages[Mode.Split].Quality==AutoQuality,"new defaults");
         store.Save("page.Split",new PageOptions{Quality=0});
@@ -49,7 +49,7 @@ public partial class MainWindow
             Files.SelectedItem=asset;
             await Task.Delay(150);
             int kbps=Processor.SourceKbps(asset.Source,asset.Bytes);
-            Check(UseSourceRate && sourceRateOption.Label==$"自动 · {ReferenceLevel(asset.Source.Video.Height,kbps)}" &&
+            Check(UseSourceRate && sourceRateOption.Label==$"自动原片码率 {ReferenceLevel(asset.Source.Video.Height,kbps)}" &&
                 BitrateExample.Text==kbps.ToString() && Bitrate.Text=="","auto label");
             Bitrate.BringIntoView();
             await Task.Delay(120);

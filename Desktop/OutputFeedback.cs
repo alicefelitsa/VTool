@@ -38,7 +38,7 @@ public partial class MainWindow
             if (kbps >= lower)
             {
                 double ratio = (double)(upper-kbps)/(upper-lower);
-                return $"约{Math.Round(presetLevels[i-1] + ratio*(presetLevels[i]-presetLevels[i-1]))}";
+                return $"{Math.Round(presetLevels[i-1] + ratio*(presetLevels[i]-presetLevels[i-1]))}";
             }
             upper = lower;
         }
@@ -165,13 +165,13 @@ public partial class MainWindow
                 int kbps = Processor.SourceKbps(reference.Source,reference.Bytes);
                 int basis = heights.Length == 1 && heights[0] > 0 ? heights[0] : reference.Source.Video.Height;
                 autoRate = (reference.Source.Video.Kbps > 0 ? "" : "约") + kbps;
-                label = $"自动 · {ReferenceLevel(basis,kbps)}";
+                label = $"自动原片码率 {ReferenceLevel(basis,kbps)}";
             }
         }
         catch (ArgumentException) { label = "自动 · 无法识别"; autoRate = "无法识别"; }
         sourceRateOption.Update(label);
         Quality.ToolTip = UseSourceRate && reference != null ?
-            "数字按同清晰度的预设码率估算，仅供参考。多档时以原片高度为准，实际按码率编码。" : null;
+            "数字为近似画质档位，按同清晰度的预设码率估算，仅供参考。多档时以原片高度为准，实际按码率编码。" : null;
         int height = heights.Length == 1 && heights[0] == 0 ? asset?.Source.Video.Height ?? 0 : heights.FirstOrDefault();
         BitrateExample.Text = UseSourceRate ? autoRate : heights.Length > 1 ? "留空自动分档" :
             height == 0 ? "留空使用预设" : $"例如 {Processor.ExampleKbps(height, SelectedQuality)}";
