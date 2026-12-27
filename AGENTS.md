@@ -478,3 +478,4 @@ git diff --cached --check
 ### 2026-12-28 · v0.2.18 发布前追加原片码率和手动坐标
 - 用户补充要求。在画质预设尾部新增自动（原片码率），保留旧索引和标准默认值。Engine/Media、SplitPlan、Render 与 Desktop/OutputFeedback、MainWindow、Queue 读取视频流码率或 BPS 标签，缺失时估算并标明。逐素材入队时固定目标，组合作业以首个视频为准。多档切片按高度下调较低档。手动码率、文件大小及直切优先。
 - 原高级设置按钮孤立在画面尺寸下方，MainWindow.xaml 和 CropEditor.cs 改为标题行蓝色手动坐标按钮，使用展开收起图标。Tests/SourceRateSmoke.cs 用 VTOOL_RATE_TEST=1、同目录 first.mp4 与 second.mp4 验证双素材分别识别 1421 和 659 kbps、排除音轨、估算、优先级、切页恢复和双主题最小窗口。CPU 实际生成原始和 240p 双档 HLS，主列表全部音视频流完整解码通过。首批草稿附件未公开，使用最终提交重新打包。
+- GitHub Latest v0.2.18 标签 7644cbe，完整包 389365067 字节、增量包 610324 字节，公开摘要及大小匹配。正式运行目录 834 文件匹配，单实例响应正常。已永久清理 5 个本轮测试目录、本地旧包及增量包。
