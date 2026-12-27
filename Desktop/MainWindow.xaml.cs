@@ -139,6 +139,10 @@ public partial class MainWindow : Window
             if (restoring) args = (store.Load<string[]>("reopen") ?? []).Where(File.Exists).ToArray();
             store.Save("reopen", Array.Empty<string>());
             if (args.Length > 0) await Import(args, restoring);
+#if !DESKTOP_SMOKE
+            if (!PortableUpdate.RolledBack && !lifetime.IsCancellationRequested)
+                await CheckStartupUpdate(ReleaseUpdate.LatestAsync);
+#endif
         };
         var signals = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         bool restartPending = false;
@@ -155,7 +159,9 @@ public partial class MainWindow : Window
                 restartPending = true;
                 Status.Text = QueueHint.Text = "新版本已准备好，队列处理完毕后自动重启";
             }
-            if (restartPending && !running && !updateOpen)
+            if (!restartPending && pendingUpdate != null && IsActive && !closing)
+                TryShowStartupUpdate();
+            else if (restartPending && !running && !updateOpen)
             {
                 store.Save("reopen", assets.Select(a => a.Path).ToArray());
                 Close();

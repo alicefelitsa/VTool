@@ -9,6 +9,46 @@ public partial class MainWindow
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     static extern bool IsChild(nint parent, nint child);
 
+    async Task TestStartupUpdate()
+    {
+        var next = new ReleaseUpdate(new Version(ReleaseUpdate.Current.Major + 1, 0, 0),
+            "https://example.invalid/test.zip", new string('a', 64), 1024);
+        foreach (var result in new ReleaseUpdate?[] { null, next with { Version = ReleaseUpdate.Current },
+                     next with { Version = new Version(0, 0, 0) }, next with { Digest = null } })
+        {
+            await CheckStartupUpdate(_ => Task.FromResult(result));
+            if (pendingUpdate != null || updateOpen) throw new Exception("启动检查不应提示更新");
+        }
+        await CheckStartupUpdate(_ => Task.FromException<ReleaseUpdate?>(new System.Net.Http.HttpRequestException()));
+        if (pendingUpdate != null || updateOpen) throw new Exception("断网时应静默");
+
+        await CheckStartupUpdate(_ => Task.FromResult<ReleaseUpdate?>(next));
+        importsActive++;
+        try { TryShowStartupUpdate(); }
+        finally { importsActive--; }
+        if (pendingUpdate != next) throw new Exception("导入期间应延后更新提示");
+        bool shown = false;
+        var close = Dispatcher.InvokeAsync(() =>
+        {
+            var dialog = OwnedWindows.OfType<UpdateDialog>().SingleOrDefault();
+            if (dialog == null) return;
+            shown = dialog.Heading.Text == $"发现新版本 {next.Version}" &&
+                Equals(dialog.ActionButton.Content, "更新并重启") && dialog.Back.IsVisible;
+            dialog.Close();
+        }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        TryShowStartupUpdate();
+        await close;
+        if (!shown || pendingUpdate != null || updateOpen) throw new Exception("新版本提示或稍后关闭异常");
+
+        var response = new TaskCompletionSource<ReleaseUpdate?>();
+        var check = CheckStartupUpdate(_ => response.Task);
+        manualCheckStarted = true;
+        response.SetResult(next);
+        await check;
+        manualCheckStarted = false;
+        if (pendingUpdate != null) throw new Exception("手动检查后不应重复提示");
+    }
+
     async Task TestDecoderButton(string folder)
     {
         var marker=Path.Combine(folder,"decoder.txt");
@@ -124,6 +164,7 @@ public partial class MainWindow
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS HLS "+master);
                     Close();return;
                 }
+                await TestStartupUpdate();
                 var dialog=new UpdateDialog();
                 var logo=dialog.UpdateLogo;
                 logo.Margin=new Thickness(0); // Render the mark without the gap before the heading.

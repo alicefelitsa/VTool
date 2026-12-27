@@ -9,20 +9,51 @@ public partial class MainWindow
 {
     int importsActive;
     bool updateOpen;
+    bool manualCheckStarted;
+    ReleaseUpdate? pendingUpdate;
+    bool UpdateBusy => running || importsActive > 0 || !Device.IsEnabled;
+
+    async Task CheckStartupUpdate(Func<CancellationToken, Task<ReleaseUpdate?>> check)
+    {
+        if (manualCheckStarted) return;
+        try
+        {
+            var latest = await check(lifetime.Token);
+            if (!manualCheckStarted && !lifetime.IsCancellationRequested &&
+                latest is { Valid: true } && latest.Version > ReleaseUpdate.Current)
+                pendingUpdate = latest;
+        }
+        catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
+        catch (Exception ex) { Log.Warning(ex, "启动时检查更新失败"); }
+    }
+
+    void TryShowStartupUpdate()
+    {
+        if (pendingUpdate is not { } latest || updateOpen || UpdateBusy) return;
+        pendingUpdate = null;
+        ShowUpdateDialog(latest);
+    }
 
     void CheckUpdates(object sender, RoutedEventArgs e)
     {
         if (updateOpen) return;
-        if (running || importsActive > 0 || !Device.IsEnabled)
+        if (UpdateBusy)
         {
             PromptDialog.Notice(this, "暂时无法检查更新", "请等待当前处理、导入或设备检测完成后再检查更新。");
             return;
         }
+        manualCheckStarted = true;
+        pendingUpdate = null;
+        ShowUpdateDialog(null);
+    }
+
+    void ShowUpdateDialog(ReleaseUpdate? latest)
+    {
         updateOpen = true;
         bool restart;
         try
         {
-            restart = new UpdateDialog { Owner = this }.ShowDialog() == true;
+            restart = new UpdateDialog(latest) { Owner = this }.ShowDialog() == true;
         }
         finally { updateOpen = false; }
         if (!restart) return;
@@ -37,10 +68,13 @@ public partial class UpdateDialog : Window
     CancellationTokenSource? active;
     bool installing;
 
-    public UpdateDialog()
+    public UpdateDialog() : this(null) { }
+
+    internal UpdateDialog(ReleaseUpdate? latest)
     {
         InitializeComponent();
-        Loaded += CheckLatest;
+        if (latest == null) Loaded += CheckLatest;
+        else Loaded += (_, _) => ShowOffer(latest);
         Closing += (_, e) =>
         {
             if (active == null) return;
@@ -77,13 +111,15 @@ public partial class UpdateDialog : Window
             else if (latest.Version <= ReleaseUpdate.Current) ShowInfo("已是最新版本", current);
             else if (!latest.Valid)
                 ShowInfo("更新包尚未就绪", $"已发现 {latest.Version}，但缺少可验证的 Windows 安装包。请稍后重试。");
-            else ShowInfo($"发现新版本 {latest.Version}",
-                $"{current}，{latest.Package}下载量 {latest.DisplaySize}。\n安装后将自动重启，任务队列和素材列表会恢复。未加入队列的临时编辑可能丢失。", latest);
+            else ShowOffer(latest);
         }
         catch (Exception ex) { if (!check.IsCancellationRequested) Failure(ex); }
         finally { active = null; }
         if (check.IsCancellationRequested) Close();
     }
+
+    void ShowOffer(ReleaseUpdate latest) => ShowInfo($"发现新版本 {latest.Version}",
+        $"当前版本 VTool {ReleaseUpdate.Current}，{latest.Package}下载量 {latest.DisplaySize}。\n安装后将自动重启，任务队列和素材列表会恢复。未加入队列的临时编辑可能丢失。", latest);
 
     void Failure(Exception ex)
     {
