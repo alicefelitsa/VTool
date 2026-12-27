@@ -17,6 +17,7 @@ public partial class MainWindow : Window
 {
     record Asset(Source Source)
     {
+        public Dictionary<(string Format,string Audio),string> CopyResults { get; } = new();
         public string Key { get; } = PathKey(Source.Path);
         public long Bytes { get; } = new FileInfo(Source.Path).Length;
         public string Name => System.IO.Path.GetFileName(Path);
@@ -261,7 +262,7 @@ public partial class MainWindow : Window
         if (hls) { Codec.SelectedIndex = 0; }
         ShowIt(FormatRow, !hls); ShowIt(HlsNote, hls);
         UpdateRateHint();
-        ShowIt(Fast, n != 3);
+
         ShowIt(EncodeBox, Fast.IsChecked != true);
         ShowIt(CopyBox, !hls && Fast.IsChecked == true);
         ShowIt(AudioTracks, AudioRule.SelectedIndex == 5); ShowIt(SubTracks, SubRule.SelectedIndex == 5);
@@ -490,6 +491,7 @@ public partial class MainWindow : Window
             if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
             var inputs = JobInputs();
             if (inputs.Count == 0) { Status.Text = "请先在素材列表中选择要切片的视频。"; return; }
+            if (!IsHls && Fast.IsChecked == true && !Fast.IsEnabled) { Status.Text=CopyStatus.Text; return; }
             if (IsHls && importsActive > 0) { Status.Text = "正在检测素材，请等待导入完成。"; return; }
             if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
             bool compose = mode == Mode.Compose, fast = Fast.IsChecked == true;

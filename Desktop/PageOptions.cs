@@ -100,7 +100,7 @@ public partial class MainWindow
             NamePanel.Visibility=mode==Mode.Split ? Visibility.Collapsed : Visibility.Visible;
             ExportName.Text=p.Name;
             NameHint.Text=$"留空使用「原名_{Processor.OperationName(mode)}」，批量改名自动编号。";
-            Format.SelectedIndex=p.Format; CopyFormat.SelectedIndex=p.CopyFormat;
+            Format.SelectedIndex=CopyFormat.SelectedIndex=p.Fast ? p.CopyFormat : p.Format;
             Codec.SelectedIndex=p.Codec; QualityId=p.Quality; Fps.SelectedIndex=p.Fps;
             foreach(CheckBox c in Sizes.Children) c.IsChecked=p.Heights.Contains((int)c.Tag);
             EnsureHeightSelected();

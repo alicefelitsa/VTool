@@ -123,6 +123,99 @@ public partial class MainWindow
                     throw new Exception("默认封面或初始播放位置异常");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
+                if(Environment.GetEnvironmentVariable("VTOOL_WMV_TEST")=="1")
+                {
+                    var source=assets.Single().Source;
+                    Output.Text=folder;
+                    async Task WaitProbe()
+                    {
+                        for(int i=0;i<200 && probingCopy;i++) await Task.Delay(50);
+                        if(probingCopy) throw new Exception("probe timeout");
+                    }
+                    await WaitProbe();
+                    if(Fast.IsVisible || !CopyStatus.IsVisible || !CopyStatus.Text.Contains("MKV") ||
+                        !CopyStatus.Text.Contains(source.Video.Codec.ToUpperInvariant()) || !CopyStatus.Text.Contains("WMAV2"))
+                        throw new Exception("missing copy warning "+CopyStatus.Text);
+                    var mixed=source with {Tracks=source.Tracks.Select(t=>t.Type=="video"?t with {Codec="h264"}:t).ToArray()};
+                    var testJob=new VideoEngine.Job{Files=[source.Path],Output=folder,Fast=true,Audio=""};
+                    VideoEngine.Processor.CheckContainer(testJob,mixed);
+                    try { VideoEngine.Processor.CheckContainer(testJob with {Audio="first"},mixed); throw new Exception("WMA accepted"); }
+                    catch(ArgumentException e) when(e.Message.Contains("WMAV2")) {}
+                    Format.SelectedIndex=1;
+                    await WaitProbe();
+                    if(!Fast.IsVisible || CopyStatus.IsVisible || CopyFormat.SelectedIndex!=1) throw new Exception("MKV warning "+CopyStatus.Text);
+                    Fast.IsChecked=true;
+                    RefreshOptions();
+                    CopyFormat.SelectedIndex=0;
+                    await WaitProbe();
+                    Enqueue(AddQueueButton,new());
+                    Enqueue(StartButton,new());
+                    if(Fast.IsVisible || !DisableCopy.IsVisible || queue.Count!=0 || !Status.Text.Contains("MKV")) throw new Exception("invalid job accepted");
+                    CopyFormat.SelectedIndex=1;
+                    await WaitProbe();
+                    Enqueue(AddQueueButton,new());
+                    await processor.RunTask(queue.Single().Job);
+                    Fast.IsChecked=false;
+                    Format.SelectedIndex=0;
+                    RefreshOptions();
+                    Enqueue(AddQueueButton,new());
+                    var outputs=await processor.RunTask(queue[1].Job);
+                    async Task RunNewJob()
+                    {
+                        int count=queue.Count;
+                        Enqueue(AddQueueButton,new());
+                        if(queue.Count!=count+1 || queue.Last().Job.Fast) throw new Exception("encode "+mode);
+                        await processor.RunTask(queue.Last().Job);
+                    }
+                    foreach(int tab in new[]{2,1})
+                    {
+                        Nav.SelectedIndex=tab;
+                        Files.SelectAll();
+                        if(tab==1)
+                        {
+                            if(!Fast.IsVisible || Fast.IsEnabled) throw new Exception("WMV HLS direct");
+                            await RunNewJob();
+                            SliceType.SelectedIndex=1;
+                        }
+                        await WaitProbe();
+                        if(Fast.IsVisible) throw new Exception("WMV MP4 "+mode);
+                        await RunNewJob();
+                        Format.SelectedIndex=1;
+                        await WaitProbe();
+                        if(!Fast.IsVisible) throw new Exception("WMV MKV "+mode);
+                        Format.SelectedIndex=0;
+                    }
+                    Nav.SelectedIndex=0;
+                    await Import(outputs);
+                    Nav.SelectedIndex=3;
+                    if(Fast.IsVisible || Fast.IsChecked==true) throw new Exception("compose copy");
+                    await RunNewJob();
+                    Nav.SelectedIndex=0;
+                    await WaitProbe();
+                    if(Fast.IsVisible || !CopyStatus.Text.Contains(source.Video.Codec.ToUpperInvariant())) throw new Exception("mixed batch");
+                    assets.RemoveAt(0);
+                    Files.SelectedIndex=0;
+                    await WaitProbe();
+                    if(!Fast.IsVisible || CopyStatus.IsVisible) throw new Exception("compatible MP4");
+                    Nav.SelectedIndex=2;
+                    await WaitProbe();
+                    if(!Fast.IsVisible) throw new Exception("trim copy");
+                    Crop.Text="0,0,100,100";
+                    if(Fast.IsVisible) throw new Exception("crop copy");
+                    Crop.Text="";
+                    Nav.SelectedIndex=1;
+                    SliceType.SelectedIndex=1;
+                    Files.SelectAll();
+                    await WaitProbe();
+                    if(!Fast.IsVisible) throw new Exception("ordinary split copy");
+                    SliceType.SelectedIndex=0;
+                    if(!Fast.IsVisible || !Fast.IsEnabled) throw new Exception("HLS direct");
+                    Nav.SelectedIndex=0;
+                    assets.Clear();
+                    if(Fast.IsVisible) throw new Exception("empty list");
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS copy warning, audio selection, MKV copy, MP4 encode");
+                    Close();return;
+                }
                 if(Environment.GetEnvironmentVariable("VTOOL_RATE_TEST")=="1"){
                     await SourceRateSmoke(folder,Capture);
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS source rate and crop controls");

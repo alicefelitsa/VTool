@@ -197,6 +197,31 @@ public partial class Processor : IProcessor
     public const int AudioKbps = 192;
     public static int AudioCount(Source source, string rule) => SelectTracks(source.Audio, rule).Length;
 
+    internal static bool IsWma(string codec) => codec is "wmav1" or "wmav2" or "wmapro" or "wmalossless" or "wmavoice";
+
+    public static async Task ProbeCopy(Source source, string audio, string format, CancellationToken ct)
+    {
+        CheckContainer(new Job { Files=[source.Path], Output="", Fast=true, Audio=audio, Format=format }, source);
+        string muxer = format switch { "mkv"=>"matroska", "ts"=>"mpegts", "mp4" or "mov"=>format, _=>throw new ArgumentException("未知封装格式") };
+        List<string> args = ["-v","error","-nostdin","-y","-i",source.Path,"-t","0","-map","0:"+source.Video.Index];
+        foreach(var track in SelectTracks(source.Audio,audio)) args.AddRange(["-map","0:"+track.Index]);
+        // Exercise the actual muxer header without producing an output file.
+        args.AddRange(["-c","copy","-f",muxer,OperatingSystem.IsWindows() ? "NUL" : "/dev/null"]);
+        await Execute("ffmpeg",args,ct);
+    }
+
+    static void CheckMp4Copy(Source source, string audio)
+    {
+        var unsupported = new List<string>();
+        if (source.Video.Codec is "wmv1" or "wmv2" or "wmv3")
+            unsupported.Add(source.Video.Codec.ToUpperInvariant() + " 视频");
+        foreach (var codec in SelectTracks(source.Audio, audio).Select(t => t.Codec).Distinct())
+            if (IsWma(codec))
+                unsupported.Add(codec.ToUpperInvariant() + " 音频");
+        if (unsupported.Count > 0)
+            throw new ArgumentException($"MP4 不支持直接复制{string.Join("、", unsupported)}。可改选 MKV 无损复制，或转码为 MP4。");
+    }
+
     public static void CheckContainer(Job job, Source source)
     {
         if (job.Mode == Mode.Split && job.Slice is Slice.HlsMp4 or Slice.HlsTs)
@@ -204,6 +229,10 @@ public partial class Processor : IProcessor
             if (job.Fast) CheckHlsCopy(source, job.Audio, job.Burn);
             return;
         }
+        if (job.Fast && job.Format == "mp4") CheckMp4Copy(source, job.Audio);
+        if (job.Fast && job.Format == "mov")
+            Check(!SelectTracks(source.Audio,job.Audio).Any(t=>IsWma(t.Codec)),
+                "MOV 无法可靠保留 WMA 音频，请改选 MKV 或转码。");
         string codec = job.Fast ? source.Video.Codec : job.Codec;
         Check(codec != "av1" || job.Format is "mkv" or "mp4",
             "AV1 视频请使用 MP4 或 MKV，MOV 与 TS 无法可靠封装此编码。");

@@ -122,7 +122,11 @@ public partial class Processor
                 if (sound)
                 {
                     if (j.Fast) a.AddRange(["-c:a", "copy"]);
-                    else a.AddRange(["-c:a", "aac", "-b:a", HlsAudioKbps + "k"]);
+                    else
+                    {
+                        a.AddRange(["-c:a", "aac", "-b:a", HlsAudioKbps + "k"]);
+                        if (IsWma(audio[id].Codec)) a.AddRange(["-af","aresample=async=1"]);
+                    }
                     AddHls(a);
                 }
                 else a.AddRange(["-c:s", "webvtt", "captions.vtt"]);
@@ -147,6 +151,14 @@ public partial class Processor
             string variant = height == 0 ? "original" : height + "p";
             string wd = separate || split && heights.Length > 1 ? Directory.CreateDirectory(Path.Combine(dir, variant)).FullName : dir;
             var args = Base();
+            // ASF may flag concealed WMV3 frames even when decoding succeeds.
+            // Retain a zero tolerance for failed decodes and verify the entire timeline.
+            bool checkWmv = !j.Fast && sources.Any(s=>s.Video.Codec=="wmv3");
+            if (checkWmv)
+            {
+                args.Remove("-xerror");
+                args.AddRange(["-max_error_rate","0"]);
+            }
             if (j.Fast && start > 0) args.AddRange(["-ss", Num(start)]);
             foreach (var s in sources) args.AddRange(["-i", s.Path]);
             if (overlay || audioOnly) args.AddRange(["-i", j.Extra]);
@@ -172,7 +184,7 @@ public partial class Processor
                     if (join && joinSound)
                     {
                         var track = joinTracks[k];
-                        graph.Append(track == null ? $"anullsrc=r=48000:cl=stereo,atrim=duration={Num(s.Duration)}" : $"[{k}:{track.Index}]aresample=48000,aformat=channel_layouts=stereo");
+                        graph.Append(track == null ? $"anullsrc=r=48000:cl=stereo,atrim=duration={Num(s.Duration)}" : $"[{k}:{track.Index}]aresample=48000{(IsWma(track.Codec) ? ":async=1" : "")},aformat=channel_layouts=stereo");
                         graph.Append($",asetpts=PTS-STARTPTS[a{k}];");
                         pins += $"[a{k}]";
                     }
@@ -223,11 +235,16 @@ public partial class Processor
                 }
             }
             int rate = plan?.Variants[i].Kbps ?? j.Bitrate;
+            if (checkWmv) args.AddRange(["-fps_mode:v","cfr"]);
             string enc = j.Fast ? "copy" : Encoder(j.Codec, dev);
             args.AddRange(["-c:v", enc, "-c:a", j.Fast ? "copy" : "aac", "-map_chapters", "-1"]);
             if (!j.Fast)
             {
                 if (j.Fps > 0) args.AddRange(["-r", j.Fps.ToString()]);
+                // WMA packets in ASF can overlap. Align decoded samples before AAC encoding.
+                if (!join && !audioOnly && !separate)
+                    for (int k=0;k<audio.Length;k++)
+                        if (IsWma(audio[k].Codec)) args.AddRange(["-filter:a:"+k,"aresample=async=1"]);
                 if (maps.Count > 0) args.AddRange(["-b:a", (flatTs ? HlsAudioKbps : AudioKbps) + "k"]);
                 if (j.Bitrate > 0 || hls || split && j.SplitSizePercent > 0) args.AddRange(["-b:v", rate + "k", "-maxrate", rate * 12 / 10 + "k", "-bufsize", rate * 2 + "k"]);
                 else if (dev == "amf") args.AddRange(["-rc", "cqp", "-qp_i", j.Quality.ToString(), "-qp_p", j.Quality.ToString()]);
@@ -264,6 +281,12 @@ public partial class Processor
                 if (line.StartsWith("out_time_us=") && double.TryParse(line[12..], Inv, out double us)) fraction = Math.Clamp(us / 1e6 / length, 0, 1);
                 if (line.StartsWith("speed=")) progress?.Report(new((i + fraction) / heights.Length, $"{enc} · {variant} · {line[6..].Trim()}"));
             });
+            if (checkWmv && j.Mode==Mode.Encode && j.Format=="mp4")
+            {
+                var result = await Inspect(Path.Combine(wd,variant+".mp4"),ct);
+                Check(result.Tracks.Any(t=>t.Type=="video") && result.Audio.Count()==maps.Count &&
+                    Math.Abs(result.Duration-src.Duration)<=2, "WMV 转码后轨道或时长异常，请检查原片。");
+            }
             if (separate)
             {
                 var info = await Inspect(Path.Combine(wd, "index.m3u8"), ct, j.Encrypt);

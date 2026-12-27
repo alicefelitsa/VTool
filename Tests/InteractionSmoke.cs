@@ -193,6 +193,7 @@ public partial class MainWindow
             Check(RateHint.Text.Contains("240p") && RateHint.Text.Contains("共用音轨")==(type==0),"split variants "+type);
             low.IsChecked=false;
             Fast.IsChecked=true;RefreshOptions();
+            for(int wait=0;wait<200 && probingCopy;wait++) await Task.Delay(50);
             Check(TargetPercent==0 && !EncodeBox.IsVisible && RateHint.IsVisible && RateHint.Text.Contains("合计约"),"direct size "+type);
             Enqueue(AddQueueButton,new());
             Check(queue.Count==4 && queue.Last().Job.Fast && queue.Last().Job.Bitrate==0,"direct snapshot "+type);
@@ -373,6 +374,7 @@ public partial class MainWindow
         Nav.SelectedIndex=0;ResetOptions(this,new());
         Check(TargetPercent==0&&Bitrate.IsEnabled&&Quality.IsEnabled,"reset target");
         Fast.IsChecked=true;RefreshOptions();
+        for(int wait=0;wait<200 && probingCopy;wait++) await Task.Delay(50);
         Check(!EncodeBox.IsVisible&&CopyBox.IsVisible,"stream copy options");
         Enqueue(new Button(),new());
         Check(queue.Single().Job.Fast,"enqueue snapshot");
@@ -534,7 +536,8 @@ public partial class MainWindow
         AudioRule.SelectedIndex=0;
         Check(!Fast.IsEnabled && CopyStatus.Text.Contains("pcm.mkv"),"audio recheck");
         SliceType.SelectedIndex=1;
-        Check(Fast.IsEnabled && !CopyStatus.IsVisible,"ordinary split unaffected");
+        for(int i=0;i<200 && probingCopy;i++) await Task.Delay(50);
+        Check(!probingCopy && Fast.IsVisible==Fast.IsEnabled && (Fast.IsVisible || CopyStatus.IsVisible),"ordinary split checks the selected streams");
         SliceType.SelectedIndex=0;
         Files.UnselectAll();
         Files.SelectedIndex=2;

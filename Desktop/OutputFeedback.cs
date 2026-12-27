@@ -55,9 +55,11 @@ public partial class MainWindow
     {
         Init(SizeTarget, targets.Select(n => n == 0 ? "不限制" : $"压缩至原片的 {n}%").ToArray());
         SizeTarget.SelectedIndex = Math.Max(0, Array.IndexOf(targets, store.Load<int>("targetPercent")));
+        Format.SelectionChanged += (_,_) => { if (!applyingPage) CopyFormat.SelectedIndex=Format.SelectedIndex; };
+        CopyFormat.SelectionChanged += (_,_) => { if (!applyingPage) Format.SelectedIndex=CopyFormat.SelectedIndex; };
         foreach (var selector in new Selector[] { SizeTarget, Quality, Format, CopyFormat, Codec })
             selector.SelectionChanged += (_, _) => UpdateRateHint();
-        foreach (var field in new[] { Bitrate, Start, End, Extra, EndClip })
+        foreach (var field in new[] { Bitrate, Start, End, Extra, EndClip, Crop, External })
             field.TextChanged += (_, _) => UpdateRateHint();
         Sizes.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) =>
         {
@@ -88,7 +90,7 @@ public partial class MainWindow
         if (applyingPage) return;
         UpdateSliceActions();
         bool hls = IsHls;
-        ShowIt(CopyStatus, hls);
+
         string message = "";
         bool available = !hls;
         if (hls)
@@ -120,11 +122,73 @@ public partial class MainWindow
                 catch (ArgumentException ex) { message = ex.Message; }
             }
         }
+        else
+        {
+            var inputs=JobInputs();
+            available=false;
+            if (mode!=Mode.Compose && importsActive==0 && inputs.Count>0 && Format.SelectedIndex>=0 && AudioRule.SelectedIndex>=0)
+            {
+                try
+                {
+                    string audio=Rule(true), format=formats[Format.SelectedIndex];
+                    if (Burn.IsChecked==true || (mode==Mode.Trim && Crop.Text.Length>0))
+                        message="烧录字幕或裁剪画面需要转码。";
+                    else if ((mode==Mode.Split || format=="ts") && (SubRule.SelectedIndex>0 || External.Text.Length>0))
+                        message="当前字幕设置不支持无损复制。";
+                    else
+                    {
+                        available=true;
+                        foreach (var item in inputs)
+                        {
+                            if (!item.CopyResults.TryGetValue((format,audio),out var reason))
+                            {
+                                available=false;
+                                if (!probingCopy) _=ProbeCopyAsync(item,format,audio);
+                                message="正在检查无损复制…";
+                                break;
+                            }
+                            if (reason.Length==0) continue;
+                            available=false;
+                            message=inputs.Count==1 ? reason : $"{item.Name} · {reason}";
+                            break;
+                        }
+                    }
+                }
+                catch (ArgumentException ex) { message=ex.Message; }
+            }
+            if (inputs.Count==0 && Fast.IsChecked==true && importsActive==0 && assets.Count==0)
+            {
+                Fast.IsChecked=false;
+                ShowIt(EncodeBox,true);
+                ShowIt(CopyBox,false);
+            }
+        }
+        ShowIt(Fast,hls || available);
+        DisableCopy.Content=hls ? "关闭直切，改用转码" : "改用转码";
+        ShowIt(CopyStatus, hls || message.Length > 0);
         CopyStatus.Text = message;
         Fast.IsEnabled = available;
         Fast.Opacity = available ? 1 : .48;
         // Keep an explicit copy request intact until the user opts into encoding.
-        ShowIt(DisableCopy, !available && Fast.IsChecked == true && importsActive == 0 && Files.SelectedItems.Count > 0);
+        ShowIt(DisableCopy, !available && Fast.IsChecked == true && importsActive == 0 && (!hls || Files.SelectedItems.Count > 0));
+    }
+
+    bool probingCopy;
+    async Task ProbeCopyAsync(Asset asset,string format,string audio)
+    {
+        probingCopy=true;
+        await Task.Yield();
+        using var timeout=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
+        string result="";
+        try { await Processor.ProbeCopy(asset.Source,audio,format,timeout.Token); }
+        catch (ArgumentException ex) { result=ex.Message; }
+        catch (OperationCanceledException) { result="检测无损复制超时，请重新导入素材。"; }
+        catch (Exception ex) when (ex is System.IO.IOException or System.IO.InvalidDataException or System.ComponentModel.Win32Exception) { result=$"无法确认音视频可无损封装为 {format.ToUpperInvariant()}，请转码或更换封装格式。"; }
+        finally { probingCopy=false; }
+        if (lifetime.IsCancellationRequested) return;
+        asset.CopyResults[(format,audio)]=result;
+        UpdateCopyStatus();
     }
 
     void UpdateSliceActions()
