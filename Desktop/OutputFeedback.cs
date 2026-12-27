@@ -25,7 +25,25 @@ public partial class MainWindow
     readonly SourceRateOption sourceRateOption = new();
     static readonly int[] targets = [0, 90, 70, 50, 30];
     readonly DispatcherTimer addedTimer = new() { Interval = TimeSpan.FromSeconds(3) };
-    int SelectedQuality => Quality.SelectedIndex switch { 0 => 18, 2 => 28, 3 => 32, _ => 22 };
+    static readonly int[] presetLevels = [18, 22, 28, 32];
+    int SelectedQuality => Quality.SelectedIndex is >= 0 and < AutoQuality ? presetLevels[Quality.SelectedIndex] : 22;
+    // Display only. Interpolate within the same bitrate ladder used by the HLS presets.
+    static string ReferenceLevel(int height, int kbps)
+    {
+        int upper = Processor.ExampleKbps(height, presetLevels[0]);
+        if (kbps > upper) return "≤18";
+        for (int i=1; i<presetLevels.Length; i++)
+        {
+            int lower = Processor.ExampleKbps(height, presetLevels[i]);
+            if (kbps >= lower)
+            {
+                double ratio = (double)(upper-kbps)/(upper-lower);
+                return $"约{Math.Round(presetLevels[i-1] + ratio*(presetLevels[i]-presetLevels[i-1]))}";
+            }
+            upper = lower;
+        }
+        return "≥32";
+    }
     bool UseSourceRate => Quality.SelectedIndex == AutoQuality && Fast.IsChecked != true &&
         TargetPercent == 0 && string.IsNullOrWhiteSpace(Bitrate.Text);
     static string SourceRateLabel(Asset asset) =>
@@ -137,15 +155,25 @@ public partial class MainWindow
         var asset = Files.SelectedItem as Asset ?? (mode == Mode.Split ? null : assets.FirstOrDefault());
         bool group = mode == Mode.Compose && LayoutMode.SelectedIndex is 0 or 4 or 5 or 6;
         var reference = group ? assets.FirstOrDefault() : asset;
+        var heights = SelectedHeights();
+        string autoRate = "自动识别";
+        string label = "自动（原片码率）";
         try
         {
-            sourceRateOption.Update(reference == null ? "自动（原片码率）" :
-                $"自动 · {(reference.Source.Video.Kbps > 0 ? "" : "约")}{Processor.SourceKbps(reference.Source,reference.Bytes)} kbps");
+            if (reference != null)
+            {
+                int kbps = Processor.SourceKbps(reference.Source,reference.Bytes);
+                int basis = heights.Length == 1 && heights[0] > 0 ? heights[0] : reference.Source.Video.Height;
+                autoRate = (reference.Source.Video.Kbps > 0 ? "" : "约") + kbps;
+                label = $"自动 · {ReferenceLevel(basis,kbps)}";
+            }
         }
-        catch (ArgumentException) { sourceRateOption.Update("自动 · 无法识别"); }
-        var heights = SelectedHeights();
+        catch (ArgumentException) { label = "自动 · 无法识别"; autoRate = "无法识别"; }
+        sourceRateOption.Update(label);
+        Quality.ToolTip = UseSourceRate && reference != null ?
+            "数字按同清晰度的预设码率估算，仅供参考。多档时以原片高度为准，实际按码率编码。" : null;
         int height = heights.Length == 1 && heights[0] == 0 ? asset?.Source.Video.Height ?? 0 : heights.FirstOrDefault();
-        BitrateExample.Text = UseSourceRate ? "自动识别" : heights.Length > 1 ? "留空自动分档" :
+        BitrateExample.Text = UseSourceRate ? autoRate : heights.Length > 1 ? "留空自动分档" :
             height == 0 ? "留空使用预设" : $"例如 {Processor.ExampleKbps(height, SelectedQuality)}";
         ShowIt(BitrateExample, Bitrate.Text.Length == 0 && percent == 0);
         Bitrate.ToolTip = percent > 0 ? "已按输出文件大小计算码率。" :

@@ -12,6 +12,8 @@ public partial class MainWindow
             if(!ok)throw new Exception(message+" "+RateHint.Text);
         }
         var first=assets.Single();
+        Check(ReferenceLevel(1080,4000)=="约26" && ReferenceLevel(1080,5200)=="约22" &&
+              ReferenceLevel(1080,8000)=="≤18" && ReferenceLevel(1080,1000)=="≥32","reference levels");
         Check(Quality.SelectedIndex==1 && pages[Mode.Split].Quality==AutoQuality,"new defaults");
         store.Save("page.Split",new PageOptions{Quality=0});
         LoadPages();
@@ -28,7 +30,7 @@ public partial class MainWindow
             Files.SelectedItem=sample;
             Quality.BringIntoView();
             await Task.Delay(250);
-            Check(sample.Source.Video.Kbps==0 && sourceRateOption.Label==$"自动 · 约{Processor.SourceKbps(sample.Source,sample.Bytes)} kbps","WMV estimate");
+            Check(sample.Source.Video.Kbps==0 && BitrateExample.Text==$"约{Processor.SourceKbps(sample.Source,sample.Bytes)}","WMV estimate");
             capture("wmv-rate");
             assets.Remove(sample);
             Files.SelectedItem=first;
@@ -46,8 +48,10 @@ public partial class MainWindow
         {
             Files.SelectedItem=asset;
             await Task.Delay(150);
-            Check(UseSourceRate && sourceRateOption.Label==$"自动 · {Math.Round(asset.Source.Video.Kbps)} kbps","auto label");
-            Quality.BringIntoView();
+            int kbps=Processor.SourceKbps(asset.Source,asset.Bytes);
+            Check(UseSourceRate && sourceRateOption.Label==$"自动 · {ReferenceLevel(asset.Source.Video.Height,kbps)}" &&
+                BitrateExample.Text==kbps.ToString() && Bitrate.Text=="","auto label");
+            Bitrate.BringIntoView();
             await Task.Delay(120);
             capture(asset==first?"first-rate":"second-rate");
         }
