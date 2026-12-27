@@ -18,7 +18,7 @@
         </Border>
       </Viewbox>
     </ControlTemplate>
-    <SolidColorBrush x:Key="Rail" Color="#F6F6F6" />
+    <SolidColorBrush x:Key="Rail" Color="#FAFAFA" />
     <SolidColorBrush x:Key="OnAccent" Color="#FFFFFF" />
     <SolidColorBrush x:Key="Hover" Color="#EBEBEB" />
     <SolidColorBrush x:Key="Thumb" Color="#C4C4C4" />

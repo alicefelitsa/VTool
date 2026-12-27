@@ -164,7 +164,7 @@
           <local:PreviewBorder xmlns:local="clr-namespace:Studio" x:Name="PreviewFrame" CornerRadius="12,12,0,0" BorderThickness="1,1,1,0" Padding="0">
             <Border.Style>
               <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                <Setter Property="Background" Value="{DynamicResource Rail}"/>
+                <Setter Property="Background" Value="{DynamicResource PreviewIdle}"/>
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding Visibility, ElementName=View}" Value="Visible">
                     <Setter Property="Background" Value="Black"/>
@@ -180,7 +180,7 @@
                       <Border.RenderTransform><RotateTransform Angle="-10"/></Border.RenderTransform>
                     </Border>
                     <Border Width="56" Height="41" CornerRadius="9" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Thumb}" BorderThickness="1" Canvas.Left="10" Canvas.Top="11">
-                      <Path HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource Ink}" Data="M 0,1 Q 0,-1 2,0 L 14,7 Q 16,8 14,9 L 2,16 Q 0,17 0,15 Z"/>
+                      <Path HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource DropIcon}" Data="M 0,1 Q 0,-1 2,0 L 14,7 Q 16,8 14,9 L 2,16 Q 0,17 0,15 Z"/>
                     </Border>
                   </Canvas>
                 </Button>

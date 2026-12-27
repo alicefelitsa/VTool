@@ -123,6 +123,27 @@ public partial class MainWindow
                     throw new Exception("默认封面或初始播放位置异常");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
+                if(Environment.GetEnvironmentVariable("VTOOL_PALETTE_TEST")=="1"){
+                    Manage(new Button{Tag="3"},new());
+                    foreach(bool night in new[]{false,true,false}){
+                        if(dark!=night) ThemeClick(this,new());
+                        await Task.Delay(150);
+                        void ColorIs(Brush brush,string hex){
+                            if(brush is not SolidColorBrush b || b.Color!=(Color)ColorConverter.ConvertFromString(hex))
+                                throw new Exception($"Expected {hex}, got {brush}");
+                        }
+                        if(!Placeholder.IsVisible || View.IsVisible)throw new Exception("Expected empty player");
+                        ColorIs(Sidebar.Background,night?"#181818":"#FAFAFA");
+                        ColorIs(PreviewFrame.Background,night?"#181818":"#F3F6FC");
+                        ColorIs((Brush)FindResource("DropIcon"),night?"#F3F3F3":"#4168CA");
+                        Capture(night?"night":"day");
+                        ShowIt(View,true);UpdateLayout();
+                        ColorIs(PreviewFrame.Background,"#000000");
+                        ShowIt(View,false);
+                    }
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS palette");
+                    Close();return;
+                }
                 if(Environment.GetEnvironmentVariable("VTOOL_LAYOUT_TEST")=="1"){
                     await LayoutCases(Capture,layoutOnly:true);
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS layout");

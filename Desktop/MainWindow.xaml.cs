@@ -328,12 +328,14 @@ public partial class MainWindow : Window
         var keys = new[] { "Bg", "Panel", "Ink", "Sub", "Line", "Soft", "Link", "Tint", "Rail", "Accent", "OnAccent", "Hover", "Thumb" };
         string[] colors = dark ?
             ["#202020", "#242424", "#F3F3F3", "#AEAEAE", "#3C3C3C", "#343434", "#FFFFFF", "#383838", "#181818", "#F3F3F3", "#191919", "#303030", "#666666"] :
-            ["#FFFFFF", "#FFFFFF", "#202020", "#6B6B6B", "#E5E5E5", "#F2F2F2", "#121212", "#E5E5E5", "#F7F7F7", "#202020", "#FFFFFF", "#EDEDED", "#B8B8B8"];
+            ["#FFFFFF", "#FFFFFF", "#202020", "#6B6B6B", "#E5E5E5", "#F2F2F2", "#121212", "#E5E5E5", "#FAFAFA", "#202020", "#FFFFFF", "#EDEDED", "#B8B8B8"];
         for (int i = 0; i < keys.Length; i++) Application.Current.Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
         void Brush(string name, string light, string night) =>
             Application.Current.Resources[name] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? night : light));
         Brush("DoneInk", "#405D87", "#AEC4E6");
         Brush("Brand", "#305BDD", "#4168DF");
+        Brush("PreviewIdle", "#F3F6FC", "#181818");
+        Brush("DropIcon", "#4168CA", "#F3F3F3");
         Brush("NavSelected", "#DFE9FF", "#283D60");
         Brush("BlueSoft", "#EAF0FF", "#243758"); Brush("BlueInk", "#254FC3", "#A5C3FF");
         Brush("AddedSoft", "#DBDFFF", "#393862"); Brush("AddedInk", "#423DA7", "#D3CFFF");
