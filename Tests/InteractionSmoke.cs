@@ -191,7 +191,7 @@ public partial class MainWindow
             Check(queue.Count==3 && queue.Last().Job.SplitSizePercent==70 && queue.Last().Job.Bitrate==0,"split snapshot "+type);
             var extra=Sizes.Children.Cast<CheckBox>().Single(b=>(int)b.Tag==480);
             extra.IsChecked=true;
-            if(first.Source.Video.Height<480)
+            if(first.Source.Video.Height<=480)
                 Check(!extra.IsVisible && SelectedHeights().SequenceEqual([0]),"no upscale "+type);
             else
                 Check(RateHint.Text.Contains("480p") && RateHint.Text.Contains("共用音轨")==(type==0),"split variants "+type);

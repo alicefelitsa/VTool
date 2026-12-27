@@ -53,6 +53,13 @@ public partial class MainWindow
         Check(pages.Values.All(p=>p.Quality==1),"remember explicit standard");
         var sizes=Sizes.Children.Cast<CheckBox>().ToDictionary(c=>(int)c.Tag);
         Check(sizes.Keys.SequenceEqual([0,2160,1440,1080,720,480]),"output height choices");
+        int[] VisibleSizes() => sizes.Where(p=>p.Value.Visibility==System.Windows.Visibility.Visible).Select(p=>p.Key).ToArray();
+        foreach(int limit in new[]{4320,2160,1440,1080,900,720,480,360})
+        {
+            ApplyHeightLimit(limit);
+            Check(VisibleSizes().SequenceEqual(sizes.Keys.Where(h=>h<limit)),"unique resolutions "+limit);
+        }
+        UpdateHeightChoices();
         foreach(int removed in new[]{4320,360,240,2160,1440,1080})
         foreach(int[] legacy in new int[][] { [removed], [removed,720] })
         {
@@ -73,7 +80,7 @@ public partial class MainWindow
             sizes[0].IsChecked=false;
             Check(sizes[0].IsChecked==true,"original cannot be empty "+mode);
             sizes[720].IsChecked=true;
-            Check(sizes[1080].Visibility==System.Windows.Visibility.Collapsed,"upper bound "+mode);
+            Check(VisibleSizes().SequenceEqual([0,720,480]),"1080p choices "+mode);
             sizes[480].IsChecked=true;
             sizes[0].IsChecked=false;
             Check(SelectedHeights().SequenceEqual([720,480]),"multiple heights "+mode);
@@ -97,18 +104,19 @@ public partial class MainWindow
         Nav.SelectedIndex=2;
         sizes[720].IsChecked=true;
         sizes[0].IsChecked=false;
-        Crop.Text="0,0,600,400";
+        Crop.Text="0,0,600,480";
         Check(SelectedHeights().SequenceEqual([0]) && sizes[480].Visibility==System.Windows.Visibility.Collapsed,"crop limit");
         Crop.Clear();
         Check(sizes[720].Visibility==System.Windows.Visibility.Visible,"restore crop height");
         await Import([Path.Combine(Path.GetDirectoryName(first.Path)!,"second.mp4")]);
         int batchLimit=assets.Min(a=>a.Source.Video.Height);
-        Check(sizes[720].IsVisible==(batchLimit>=720),"batch height");
+        Check(VisibleSizes().SequenceEqual([0,480]),"batch height");
         Nav.SelectedIndex=1;
         Files.SelectedItem=first;
-        Check(sizes[720].IsVisible,"selected source height");
+        Check(VisibleSizes().SequenceEqual([0,720,480]),"selected source height");
+        sizes[720].IsChecked=true;
         Files.SelectAll();
-        Check(sizes[720].IsVisible==(batchLimit>=720),"selected batch height");
+        Check(VisibleSizes().SequenceEqual([0,480]) && SelectedHeights().SequenceEqual([0]),"selected batch height");
         Output.Text=folder;
         foreach(int tab in new[]{0,2,3})
         {
@@ -150,7 +158,8 @@ public partial class MainWindow
         SizeTarget.SelectedIndex=0;
         foreach(CheckBox c in Sizes.Children)c.IsChecked=(int)c.Tag is 0 or 480;
         Enqueue(AddQueueButton,new());
-        Check(queue.Count==2 && queue.Select(e=>e.Job.Bitrate).Distinct().Count()==2,"batch");
+        Check(queue.Count==2 && queue.Select(e=>e.Job.Bitrate).Distinct().Count()==2 &&
+              queue.All(e=>e.Job.Heights.SequenceEqual([0,480])),"batch");
         foreach(var item in queue)
         {
             var asset=assets.Single(a=>a.Path==item.Job.Files[0]);

@@ -227,12 +227,19 @@ public partial class MainWindow
             }
             catch (ArgumentException) { return; } // Incomplete coordinates are validated before enqueue.
         }
+        ApplyHeightLimit(limit);
+    }
+
+    void ApplyHeightLimit(int limit)
+    {
         updatingHeights = true;
         try
         {
             foreach (CheckBox box in Sizes.Children)
             {
-                bool allowed = (int)box.Tag <= limit;
+                int height = (int)box.Tag;
+                // 原始 already covers the full output height.
+                bool allowed = height == 0 || height < limit;
                 ShowIt(box, allowed);
                 if (!allowed) box.IsChecked = false;
             }
