@@ -6,7 +6,7 @@
 
 - GitHub https://github.com/alicefelitsa/VTool.git ，主分支 main。软件名 VTool，用户个人使用，中文界面，Windows 10/11 x64，深浅双主题。
 - C#、.NET 10、WPF、LibVLCSharp、FFmpeg/FFprobe。引擎独立于 UI，预留命令行与 API，不启动对外服务。
-- 支持 CPU、Intel QSV、NVIDIA NVENC、AMD AMF，按编解码器实际探测。多清晰度、码率、音轨、字幕、普通及 HLS 切片、时间和画面裁剪、批量自动化。
+- 支持 CPU、Intel QSV、NVIDIA NVENC、AMD AMF，按编解码器实际探测。多分辨率、码率、音轨、字幕、普通及 HLS 切片、时间和画面裁剪、批量自动化。
 - 视频合成支持拼接、音视频合成、画中画、水印、片头片尾、多画面。不以多轨剪辑器为当前目标。
 
 ## 工作流程

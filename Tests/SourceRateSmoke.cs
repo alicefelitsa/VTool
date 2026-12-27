@@ -53,7 +53,7 @@ public partial class MainWindow
         Check(pages.Values.All(p=>p.Quality==1),"remember explicit standard");
         var sizes=Sizes.Children.Cast<CheckBox>().ToDictionary(c=>(int)c.Tag);
         Check(sizes.Keys.SequenceEqual([0,2160,1440,1080,720,480]),"output height choices");
-        foreach(int removed in new[]{4320,360,240})
+        foreach(int removed in new[]{4320,360,240,2160,1440,1080})
         foreach(int[] legacy in new int[][] { [removed], [removed,720] })
         {
             foreach(var page in Enum.GetValues<Mode>()) store.Save("page."+page,new PageOptions{Heights=legacy});
@@ -73,10 +73,11 @@ public partial class MainWindow
             sizes[0].IsChecked=false;
             Check(sizes[0].IsChecked==true,"original cannot be empty "+mode);
             sizes[720].IsChecked=true;
-            sizes[1080].IsChecked=true;
+            Check(sizes[1080].Visibility==System.Windows.Visibility.Collapsed,"upper bound "+mode);
+            sizes[480].IsChecked=true;
             sizes[0].IsChecked=false;
-            Check(SelectedHeights().SequenceEqual([1080,720]),"multiple heights "+mode);
-            sizes[1080].IsChecked=false;
+            Check(SelectedHeights().SequenceEqual([720,480]),"multiple heights "+mode);
+            sizes[480].IsChecked=false;
             Check(SelectedHeights().SequenceEqual([720]),"keep remaining height "+mode);
             sizes[720].IsChecked=false;
             Check(SelectedHeights().SequenceEqual([0]),"last height "+mode);
@@ -93,7 +94,21 @@ public partial class MainWindow
             Check(SelectedHeights().SequenceEqual([720]),"restore only 720p "+mode);
             ResetPage(this,new());
         }
+        Nav.SelectedIndex=2;
+        sizes[720].IsChecked=true;
+        sizes[0].IsChecked=false;
+        Crop.Text="0,0,600,400";
+        Check(SelectedHeights().SequenceEqual([0]) && sizes[480].Visibility==System.Windows.Visibility.Collapsed,"crop limit");
+        Crop.Clear();
+        Check(sizes[720].Visibility==System.Windows.Visibility.Visible,"restore crop height");
         await Import([Path.Combine(Path.GetDirectoryName(first.Path)!,"second.mp4")]);
+        int batchLimit=assets.Min(a=>a.Source.Video.Height);
+        Check(sizes[720].IsVisible==(batchLimit>=720),"batch height");
+        Nav.SelectedIndex=1;
+        Files.SelectedItem=first;
+        Check(sizes[720].IsVisible,"selected source height");
+        Files.SelectAll();
+        Check(sizes[720].IsVisible==(batchLimit>=720),"selected batch height");
         Output.Text=folder;
         foreach(int tab in new[]{0,2,3})
         {
@@ -103,7 +118,12 @@ public partial class MainWindow
             Enqueue(AddQueueButton,new());
             Check(queue.Count==(tab==3?1:2) && queue.All(e=>e.Job.Bitrate==Processor.SourceKbps(
                 assets.Single(a=>a.Path==e.Job.Files[0]).Source,assets.Single(a=>a.Path==e.Job.Files[0]).Bytes)),"source jobs "+mode);
-            await processor.RunTask(queue[0].Job with {Device="cpu"});
+            var task=queue[0].Job with {Device="cpu"};
+            var output=await processor.RunTask(task);
+            Check((await processor.Inspect(output.Single())).Video.Height<=
+                (tab==3 ? batchLimit : first.Source.Video.Height),"output bound "+mode);
+            try { Processor.CheckContainer(task with {Heights=[2160]},first.Source); throw new Exception("upscale allowed"); }
+            catch(ArgumentException ex) when(ex.Message.Contains("分辨率")) {}
             queue.Clear();
         }
         Nav.SelectedIndex=1;

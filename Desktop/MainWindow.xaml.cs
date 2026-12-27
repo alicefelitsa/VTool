@@ -533,6 +533,7 @@ public partial class MainWindow : Window
                 Quality = SelectedQuality,
                 SplitSizePercent = mode == Mode.Split ? sizePercent : 0,
                 Heights = fast ? [0] : SelectedHeights(),
+                LimitToSource = true,
                 Bitrate = rate,
                 ScaleSourceRate = mode == Mode.Split && UseSourceRate && SelectedHeights().Length > 1,
                 Fast = fast,
@@ -546,7 +547,7 @@ public partial class MainWindow : Window
                 Burn = !compose && Burn.IsChecked == true,
                 External = compose ? "" : External.Text
             };
-            if (job.Heights.Length == 0) throw new ArgumentException("至少选择一种输出清晰度。");
+            if (job.Heights.Length == 0) throw new ArgumentException("至少选择一种输出分辨率。");
             // Validate the whole batch before adding anything to the queue.
             int RateFor(Asset asset)
             {

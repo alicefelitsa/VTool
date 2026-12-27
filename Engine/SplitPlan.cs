@@ -57,7 +57,7 @@ public partial class Processor
         double efficiency = (hls ? slice == Slice.HlsTs : format == "ts") ? .90 : .97;
         double seconds = source.Duration;
         Check(seconds > 0 && double.IsFinite(seconds), "无法获取原片时长。");
-        Check(heights.Length > 0, "请至少选择一种输出清晰度。");
+        Check(heights.Length > 0, "请至少选择一种输出分辨率。");
         var tracks = SelectTracks(source.Audio, audio);
         double MB(double kbps) => kbps * seconds * 1000 / 8 / 1048576 / efficiency;
         double AudioRate(Track t) => copy && t.Kbps > 0 ? t.Kbps : hls ? HlsAudioKbps : AudioKbps;
@@ -85,7 +85,7 @@ public partial class Processor
                     Math.Max(1, Math.Round(bitrate * Math.Min(1d, (double)ActualHeight(height) / source.Video.Height))) :
                 bitrate > 0 ? bitrate : ExampleKbps(ActualHeight(height), quality);
             Check(double.IsFinite(rate) && rate >= (percent > 0 ? 50 : 1) && rate <= 1000000,
-                "目标码率超出范围，请提高输出比例或减少清晰度、音轨数量。");
+                "目标码率超出范围，请提高输出比例或减少分辨率档数或音轨数量。");
             int kbps = (int)rate;
             return new(height, kbps, MB(kbps + (hls ? 0 : sound)));
         }

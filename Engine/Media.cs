@@ -40,6 +40,8 @@ public record Job
     public string Codec { get; init; } = "h264";
     public string Format { get; init; } = "mp4";
     public int[] Heights { get; init; } = [0];
+    // Older queued jobs and engine callers retain their explicit scaling policy.
+    public bool LimitToSource { get; init; }
     public int Quality { get; init; } = 22;
     public int SplitSizePercent { get; init; }
     public int Bitrate { get; init; }
@@ -240,8 +242,29 @@ public partial class Processor : IProcessor
                 "图形字幕请封装到 MKV，或关闭字幕。");
     }
 
+    public static int OutputHeightLimit(Track video, Mode mode, string crop)
+    {
+        int height = mode == Mode.Trim ? CropArea.Parse(crop, video).Height : video.Height;
+        return height & ~1;
+    }
+
+    public static int CompositeHeightLimit(IEnumerable<Track> videos, Layout layout)
+    {
+        var tracks = videos.ToArray();
+        long w = tracks[0].Width & ~1, h = tracks[0].Height & ~1;
+        if (layout == Layout.Horizontal) w *= 2;
+        if (layout == Layout.Vertical) h *= 2;
+        // Bound the assembled frame on both axes, retaining the first video's canvas ratio.
+        return (int)Math.Min(tracks.Min(t => t.Height), (tracks.Min(t => t.Width) & ~1) * h / Math.Max(1, w)) & ~1;
+    }
+
     public static void CheckContainer(Job job, Source source)
     {
+        if (job.LimitToSource && !job.Fast)
+        {
+            int limit = OutputHeightLimit(source.Video, job.Mode, job.Crop);
+            Check(job.Heights.All(h => h <= limit), "输出分辨率超出原片或裁剪范围，请重新选择。");
+        }
         if (job.Mode == Mode.Trim)
         {
             double end = job.End == 0 ? source.Duration : job.End;

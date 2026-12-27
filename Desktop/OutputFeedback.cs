@@ -210,8 +210,41 @@ public partial class MainWindow
         StartButton.ToolTip = busy ? "队列正在运行，可先加入队列。" : null;
     }
 
+    bool updatingHeights;
+
+    void UpdateHeightChoices()
+    {
+        var inputs = JobInputs();
+        int limit = int.MaxValue;
+        var layout = (Layout)LayoutMode.SelectedIndex;
+        if (inputs.Count > 0 && mode == Mode.Compose && layout is Layout.Join or Layout.Horizontal or Layout.Vertical or Layout.Grid)
+            limit = Processor.CompositeHeightLimit(inputs.Select(a => a.Source.Video), layout);
+        foreach (var asset in inputs)
+        {
+            try
+            {
+                limit = Math.Min(limit, Processor.OutputHeightLimit(asset.Source.Video, mode, Crop.Text));
+            }
+            catch (ArgumentException) { return; } // Incomplete coordinates are validated before enqueue.
+        }
+        updatingHeights = true;
+        try
+        {
+            foreach (CheckBox box in Sizes.Children)
+            {
+                bool allowed = (int)box.Tag <= limit;
+                ShowIt(box, allowed);
+                if (!allowed) box.IsChecked = false;
+            }
+            EnsureHeightSelected();
+        }
+        finally { updatingHeights = false; }
+    }
+
     void UpdateRateHint()
     {
+        if (updatingHeights) return;
+        if (!applyingPage) UpdateHeightChoices();
         UpdateCopyStatus();
         if (mode != Mode.Compose || LayoutMode.SelectedIndex != (int)Layout.Intro || clipPaths != (Extra.Text, EndClip.Text))
         {
@@ -221,7 +254,7 @@ public partial class MainWindow
         }
         SizeTarget.ToolTip = mode switch
         {
-            Mode.Split => "每个原片按所有清晰度和分片合计，HLS 共用音轨只计一次。",
+            Mode.Split => "每个原片按所有分辨率和分片合计，HLS 共用音轨只计一次。",
             Mode.Trim => "按保留时长折算原片大小，再按比例估算每档输出。",
             Mode.Compose => "拼接按各段合计，多画面按首个视频和最短时长，其他按主视频估算。",
             _ => "按每份原片单独估算，每档输出均使用此比例。"
@@ -250,13 +283,13 @@ public partial class MainWindow
         catch (ArgumentException) { label = "原片码率 · 未知"; autoRate = "无法识别"; }
         sourceRateOption.Update(label);
         Quality.ToolTip = UseSourceRate && reference != null ?
-            "数字为近似画质档位，按同清晰度的预设码率估算，仅供参考。多档时以原片高度为准，实际按码率编码。" : null;
+            "数字为近似画质档位，按相同分辨率的预设码率估算，仅供参考。多档时以原片高度为准，实际按码率编码。" : null;
         int height = heights.Length == 1 && heights[0] == 0 ? asset?.Source.Video.Height ?? 0 : heights.FirstOrDefault();
         BitrateExample.Text = UseSourceRate ? autoRate : heights.Length > 1 ? "留空自动分档" :
             height == 0 ? "留空使用预设" : $"例如 {Processor.ExampleKbps(height, SelectedQuality)}";
         ShowIt(BitrateExample, Bitrate.Text.Length == 0 && percent == 0);
         Bitrate.ToolTip = percent > 0 ? "已按输出文件大小计算码率。" :
-            "留空使用画质预设。手动填写时只输入数字，所有清晰度都会使用同一码率。";
+            "留空使用画质预设。手动填写时只输入数字，所有分辨率都会使用同一码率。";
         System.Windows.Automation.AutomationProperties.SetHelpText(Bitrate, $"{BitrateExample.Text}。{Bitrate.ToolTip}");
         ShowIt(RateHint, mode == Mode.Split || Fast.IsChecked != true);
         if (mode == Mode.Split)
@@ -331,12 +364,12 @@ public partial class MainWindow
         string note = copy ? (hls ? "仅限 H.264 和 AAC-LC，按原片关键帧切分。" : "保留原画质，切点靠近关键帧。") :
             percent > 0 ? "按全部分片合计分配码率，实际大小可能有偏差。" :
             manual ? "各档使用指定码率，画质预设不生效。" :
-            hls ? "按画质和清晰度分配码率，实际大小可能有偏差。" : "按画质预设粗估，实际大小取决于画面和编码器。";
+            hls ? "按画质和分辨率分配码率，实际大小可能有偏差。" : "按画质预设粗估，实际大小取决于画面和编码器。";
         if (asset == null) return note + "\n添加素材后显示预计输出大小。";
         if (UseSourceRate)
         {
             rate = Processor.SourceKbps(asset.Source,asset.Bytes);
-            note = SourceRateLabel(asset) + (SelectedHeights().Length > 1 ? "，低清晰度按比例降码率。" : "，按此目标重新编码。");
+            note = SourceRateLabel(asset) + (SelectedHeights().Length > 1 ? "，较低分辨率按比例降低码率。" : "，按此目标重新编码。");
         }
         string audio = Rule(true);
         if (copy && hls) Processor.CheckHlsCopy(asset.Source, audio, Burn.IsChecked == true);

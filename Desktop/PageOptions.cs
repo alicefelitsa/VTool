@@ -113,6 +113,7 @@ public partial class MainWindow
             preferredDevice=p.Device;
         }
         finally { applyingPage=false; }
+        UpdateHeightChoices();
         if (IsLoaded) _=Detect(p.Device);
     }
 

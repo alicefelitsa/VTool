@@ -90,6 +90,7 @@ public partial class MainWindow
             string file=outputs.Single();
             Check(Path.GetDirectoryName(file)==folder,label+" direct output");
             var source=await processor.Inspect(file);
+            Check(source.Video.Width<=first.Source.Video.Width && source.Video.Height<=first.Source.Video.Height,label+" output dimensions");
             double ratio=new FileInfo(file).Length/(bytes*.70);
             Check(Math.Abs(source.Duration-seconds)<.2 && ratio is >.65 and <1.35,
                 $"{label} duration={source.Duration:F2} actual/target={ratio:P1}");
@@ -190,7 +191,10 @@ public partial class MainWindow
             Check(queue.Count==3 && queue.Last().Job.SplitSizePercent==70 && queue.Last().Job.Bitrate==0,"split snapshot "+type);
             var extra=Sizes.Children.Cast<CheckBox>().Single(b=>(int)b.Tag==480);
             extra.IsChecked=true;
-            Check(RateHint.Text.Contains("480p") && RateHint.Text.Contains("共用音轨")==(type==0),"split variants "+type);
+            if(first.Source.Video.Height<480)
+                Check(!extra.IsVisible && SelectedHeights().SequenceEqual([0]),"no upscale "+type);
+            else
+                Check(RateHint.Text.Contains("480p") && RateHint.Text.Contains("共用音轨")==(type==0),"split variants "+type);
             extra.IsChecked=false;
             Fast.IsChecked=true;RefreshOptions();
             for(int wait=0;wait<200 && probingCopy;wait++) await Task.Delay(50);

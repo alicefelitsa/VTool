@@ -78,6 +78,12 @@ public partial class Processor
         string burn = j.External != "" ? j.External : src.Path;
         string subtitleFilter = $"subtitles=filename='{Esc(burn)}'" + (j.External != "" ? "" : ":si=" + Array.IndexOf(src.Subs.ToArray(), subs.FirstOrDefault()));
         var heights = j.Fast ? [0] : j.Heights.Distinct().ToArray();
+        int canvasLimit = 0;
+        if (j.LimitToSource && (mix || j.Layout == Layout.Join && compose))
+        {
+            canvasLimit = CompositeHeightLimit(sources.Select(s => s.Video), j.Layout);
+            Check(canvasLimit > 0 && heights.All(n => n <= canvasLimit), "合成分辨率超出素材范围，请重新选择。");
+        }
         var plan = split ? PlanSplit(src, new FileInfo(src.Path).Length, j.Slice, j.Format, heights,
             j.Audio, j.Quality, j.Bitrate, j.SplitSizePercent, j.Fast, j.ScaleSourceRate) : null;
         double period = split && (hls || j.Slice == Slice.Duration) ? Seconds(j.Parameter) : 0;
@@ -203,7 +209,8 @@ public partial class Processor
             if (j.Burn) vf.Add(subtitleFilter);
             if (!j.Fast)
             {
-                vf.Add(height > 0 ? $"scale=-2:{height}" : "scale=trunc(iw/2)*2:trunc(ih/2)*2");
+                int outputHeight = height == 0 ? canvasLimit : height;
+                vf.Add(outputHeight > 0 ? $"scale=-2:{outputHeight}" : "scale=trunc(iw/2)*2:trunc(ih/2)*2");
                 vf.Add("format=yuv420p");
                 filters.Add((video.StartsWith('[') ? video : "[" + video + "]") + string.Join(',', vf) + "[out]");
                 video = "[out]";
