@@ -231,31 +231,42 @@ public partial class MainWindow
                     }
                     Volume.Value=0;
                     Seek.Value=Seek.Maximum-1.5;
-                    Play(this,new());
+                    Verify(Press(PlayButton,Key.Space),"空格启动未处理");
                     await WaitUntil(()=>player.State==LibVLCSharp.Shared.VLCState.Ended);
-                    Play(this,new());
+                    Verify(Press(Seek,Key.Space),"空格重播未处理");
                     await Task.Delay(850);
                     Verify(player.IsPlaying && player.Time<2000,"从中间播放结束后重播没回到开头 "+player.Time);
+                    Verify(Press(Seek,Key.Space),"空格暂停未处理");
+                    await WaitUntil(()=>player.State==LibVLCSharp.Shared.VLCState.Paused);
+                    long position=player.Time;
+                    Verify(Press(Seek,Key.Space,true),"未拦截空格长按");
+                    await Task.Delay(350);
+                    Verify(!player.IsPlaying && Math.Abs(player.Time-position)<100,"长按空格重复切换");
+                    Verify(!Press(ExportName,Key.Space) && !Press(Files,Key.Space) && !Press(Format,Key.Space),"空格抢占输入");
+                    Verify(Press(Volume,Key.Space),"空格继续未处理");
+                    await WaitUntil(()=>player.IsPlaying && player.Time>position+250);
                     await WaitUntil(()=>player.State==LibVLCSharp.Shared.VLCState.Ended);
                     Seek.Value=1; CommitSeek();
                     await Task.Delay(900);
                     Verify(player.State==LibVLCSharp.Shared.VLCState.Paused && Math.Abs(player.Time-1000)<250,"结束后定位失败");
                     Verify(Time(90061)=="25:01:01","长视频时长回绕");
-                    bool Arrow(UIElement control,Key key)
+                    bool Press(UIElement control,Key key,bool repeat=false)
                     {
                         control.Focus();
                         var args=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(this),0,key)
                             { RoutedEvent=Keyboard.PreviewKeyDownEvent };
+                        if(repeat) typeof(KeyEventArgs).GetMethod("SetRepeat",
+                            System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.Invoke(args,[true]);
                         control.RaiseEvent(args);
                         return args.Handled;
                     }
-                    Verify(Arrow(PlayButton,Key.Up) && Volume.Value==5,"方向键音量增加失败");
-                    Verify(Arrow(PlayButton,Key.Down) && Volume.Value==0,"方向键音量减少失败");
-                    Verify(Arrow(PlayButton,Key.Left) && Seek.Value==0,"快退下限失败");
-                    Verify(Arrow(PlayButton,Key.Right) && Seek.Value==5,"快进失败");
+                    Verify(Press(PlayButton,Key.Up) && Volume.Value==5,"方向键音量增加失败");
+                    Verify(Press(PlayButton,Key.Down) && Volume.Value==0,"方向键音量减少失败");
+                    Verify(Press(PlayButton,Key.Left) && Seek.Value==0,"快退下限失败");
+                    Verify(Press(PlayButton,Key.Right) && Seek.Value==5,"快进失败");
                     await Task.Delay(900);
                     Verify(Math.Abs(player.Time-5000)<300 && !player.IsPlaying,"暂停定位异常 "+player.Time);
-                    Verify(!Arrow(ExportName,Key.Left) && !Arrow(Files,Key.Up) && !Arrow(Format,Key.Down),"方向键抢占输入");
+                    Verify(!Press(ExportName,Key.Left) && !Press(Files,Key.Up) && !Press(Format,Key.Down),"方向键抢占输入");
                     playTone=_=>{};
                     Nav.SelectedIndex=4;
                     Entry Add(string name) {

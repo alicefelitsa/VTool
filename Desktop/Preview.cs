@@ -30,6 +30,11 @@ public partial class MainWindow
                 !(PlayerPanel.IsKeyboardFocusWithin || IsKeyboardFocused)) return;
             switch (e.Key)
             {
+                case Key.Space:
+                    // Consume repeats too, so a held key cannot toggle the focused button.
+                    e.Handled = true;
+                    if (!e.IsRepeat) Play(this, e);
+                    return;
                 case Key.Left:
                 case Key.Right:
                     // Leave a decodable frame at the end when seeking while paused.
