@@ -123,6 +123,10 @@ public partial class MainWindow
                     throw new Exception("默认封面或初始播放位置异常");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
+                if(Environment.GetEnvironmentVariable("VTOOL_QUEUE_TIME_TEST")=="1"){
+                    await QueueTimeSmoke(folder,Capture);
+                    return;
+                }
                 if(Environment.GetEnvironmentVariable("VTOOL_PALETTE_TEST")=="1"){
                     Manage(new Button{Tag="3"},new());
                     foreach(bool night in new[]{false,true,false}){

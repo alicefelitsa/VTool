@@ -32,7 +32,7 @@ public partial class PromptDialog : Window
         "仅移除任务记录，原视频和已导出的文件都会保留。", "清空队列", "\uE74D");
 
     internal static bool AskToExit(Window owner) => new PromptDialog("停止当前任务并退出？",
-        "未完成的任务可在下次启动后重新处理。", "停止并退出", "\uE71A") { Owner = owner }.ShowDialog() == true;
+        "当前任务会停止，队列会保留。下次点击「开始全部」时，未完成的任务将从头处理。", "停止并退出", "\uE71A") { Owner = owner }.ShowDialog() == true;
 
     internal static void Notice(Window? owner, string title, string message)
     {

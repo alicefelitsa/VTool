@@ -21,13 +21,15 @@ try{
         ffmpeg -nostdin -v error -f lavfi -i 'testsrc2=s=640x360:r=25:d=4,pad=720:480:40:60:black' -c:v libx264 $InputPath
         if($LASTEXITCODE){throw '无法生成黑边样片'}
     }
-    $runs=if($Crop){2}else{1}
+    $queueTime=$env:VTOOL_QUEUE_TIME_TEST -eq '1'
+    $runs=if($Crop -or $queueTime){2}else{1}
     for($run=1;$run -le $runs;$run++){
         $p=Start-Process -FilePath "$build\VTool.exe" -ArgumentList ('"'+(Resolve-Path -LiteralPath $InputPath).Path+'"') -WindowStyle Hidden -PassThru -RedirectStandardError "$env:VTOOL_STATE_DIR\stderr.log"
         if(!$p.WaitForExit($(if($Stress){900000}elseif($Preview){240000}else{90000}))){$p.Kill();throw '桌面验证超时'}
         $result=Get-Content -LiteralPath (Join-Path $env:VTOOL_STATE_DIR result.txt) -Raw
         Write-Output $result
         if($result -notlike 'PASS*' -or $p.ExitCode){throw '桌面验证失败'}
+        if($queueTime -and $result -ne @('PASS stop and exit','PASS queue restored')[$run-1]){throw '退出与重启验证未完成'}
     }
     if($Crop -and !(Select-String -LiteralPath "$env:VTOOL_STATE_DIR\crop-tests.txt" -SimpleMatch 'PASS restore page 3' -Quiet)){
         throw '页面设置重启验证未完成'

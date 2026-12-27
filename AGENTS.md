@@ -470,3 +470,7 @@ git diff --cached --check
 - 本机 Codex 深色主窗口侧栏多点取色主要为 #1B1B1C 和 #1A1B1C，采样后已恢复跟随系统。Desktop/MainWindow.xaml.cs 将共用的深色 Rail 从 #181818 调至 #1B1B1C，保持浅色、选中态、控件及视频黑底不变。
 - Tests/DesktopSmoke.cs 更新预期色。VTOOL_PALETTE_TEST=1 验证生成短片封面、清空、浅深浅切换、背景一致和视频控件可见时的黑底通过。已复核深色截图，编译零警告零错误。未涉及更新功能，跳过增量升级实测。
 - GitHub Latest v0.2.17 标签 d811672，公开完整包 389363592 字节、增量包 608849 字节，摘要和大小匹配。运行目录 834 文件匹配，单实例响应正常。实窗取色确认两处浅色均为 #FAFAFA、深色均为 #1B1B1C。保持 VTool 深色供查看。已永久清理测试临时文件、本地旧包及增量包。
+
+### 2026-12-28 · v0.2.18 队列配色、预计剩余时间和退出说明
+- 原选中任务使用通用灰色 Tint，进度只显示已用时间。Desktop/MainWindow.xaml 限定队列选中行使用 BlueSoft，保留素材列表样式。Queue.cs 和 MainWindow.xaml.cs 用当前任务实际进度估算剩余时间，启动准备阶段不计入速度，进度回退重新估算，支持超过 24 小时。多档切片或负载变化时估计会有偏差。
+- PromptDialog.xaml.cs 明确停止退出后保留队列、下次开始从头处理，保留原退出机制。Smoke.ps1 配合 Tests/DesktopSmoke.cs、QueueTimeSmoke.cs，设置 VTOOL_QUEUE_TIME_TEST=1 并传入足够长的生成片，两次启动验证。55 秒 720p H.264/AAC 样片实际 CPU HLS 处理时检查时间、两种主题、取消退出继续处理、确认停止退出、重启两项等待且无残留输出。硬件回退用进度序列模拟。编译零警告零错误，未修改更新功能，跳过增量升级实测。

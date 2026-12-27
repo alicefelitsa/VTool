@@ -456,6 +456,16 @@
           <TextBlock Text="在工作台选好素材和参数后，点击「加入队列」" Foreground="{DynamicResource Sub}"/>
         </StackPanel>
         <ListBox x:Name="Tasks" Background="Transparent" MouseDoubleClick="OpenResult" SelectionMode="Extended">
+          <ListBox.ItemContainerStyle>
+            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+              <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource BlueSoft}"/>
+                  <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </ListBox.ItemContainerStyle>
           <ListBox.ItemTemplate>
             <DataTemplate>
               <StackPanel>

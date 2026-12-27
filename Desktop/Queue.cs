@@ -6,6 +6,30 @@ using VideoEngine;
 
 namespace Studio;
 
+sealed class TaskEstimate
+{
+    double start, baseline, previous;
+
+    public static string Duration(double seconds) =>
+        $"{(long)seconds / 3600:00}:{(long)seconds / 60 % 60:00}:{(long)seconds % 60:00}";
+
+    public string Remaining(double elapsed, double fraction)
+    {
+        // Skip setup and restart the estimate when a hardware attempt falls back to CPU.
+        if (previous <= 0 || fraction < previous)
+        {
+            start = elapsed;
+            baseline = fraction;
+        }
+        previous = fraction;
+        if (fraction >= 1) return "正在收尾…";
+        if (fraction <= baseline || elapsed - start < 1) return "正在估算剩余时间…";
+        double seconds = (elapsed - start) * (1 - fraction) / (fraction - baseline);
+        if (!double.IsFinite(seconds) || seconds >= long.MaxValue) return "正在估算剩余时间…";
+        return $"预计剩余 {Duration(Math.Max(1, Math.Round(seconds)))}";
+    }
+}
+
 public class Entry(Job job) : INotifyPropertyChanged
 {
     public Job Job { get; } = job;

@@ -610,13 +610,15 @@ public partial class MainWindow : Window
                 if (Tasks.SelectedItems.Count == 1 && Tasks.SelectedItem == entry) Tasks.ScrollIntoView(entry);
                 using var token = new CancellationTokenSource(); current = token;
                 var watch = Stopwatch.StartNew();
+                var estimate = new TaskEstimate();
                 try
                 {
                     var outputs = await processor.RunTask(entry.Job, new Progress<Update>(u =>
                     {
-                        if (entry.State != "处理中") return;
+                        if (entry.State != "处理中" || current != token) return;
                         entry.Fraction = u.Fraction;
-                        entry.Info = $"{u.Fraction:P1}    {u.Status}    已用 {Time(watch.Elapsed.TotalSeconds)}";
+                        var elapsed = watch.Elapsed.TotalSeconds;
+                        entry.Info = $"{u.Fraction:P1}    {u.Status}    已用 {TaskEstimate.Duration(elapsed)}    {estimate.Remaining(elapsed, u.Fraction)}";
                         entry.Refresh();
                     }), token.Token);
                     entry.Result = outputs[0];
