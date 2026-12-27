@@ -7,7 +7,7 @@ namespace Studio;
 
 public partial class MainWindow
 {
-    async Task LayoutCases(Action<string> capture)
+    async Task LayoutCases(Action<string> capture, bool layoutOnly=false)
     {
         var log=Path.Combine(Storage.Home,"layout.txt");
         void Check(bool ok,string label)
@@ -53,6 +53,12 @@ public partial class MainWindow
                         Check(SizeTarget.Items.Cast<string>().SequenceEqual(new[]{"不限制","压缩至原片的 90%","压缩至原片的 70%","压缩至原片的 50%","压缩至原片的 30%"}),id+" size options");
                         SizeTarget.SelectedIndex=2;
                         UpdateLayout();
+                        Check(Math.Abs(Box(Bitrate).Top-Box(SizeTarget).Top)<1 &&
+                            Math.Abs(Bitrate.ActualHeight-SizeTarget.ActualHeight)<1 &&
+                            Math.Abs(Bitrate.ActualWidth-SizeTarget.ActualWidth)<=1 &&
+                            Math.Abs(Box(SizeTarget).Left-Box(Fps).Left)<1,id+" aligned fields");
+                        if(page==1) Check(Math.Abs(HlsSeconds.ActualHeight-HlsFormat.ActualHeight)<1 &&
+                            Math.Abs(Box(HlsSeconds).Top-Box(HlsFormat).Top)<1,id+" HLS fields");
                         var sizeLabel=new TextBlock{Text=SizeTarget.Text,FontFamily=SizeTarget.FontFamily,FontSize=SizeTarget.FontSize};
                         sizeLabel.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
                         Check(sizeLabel.Text=="压缩至原片的 70%" && sizeLabel.DesiredSize.Width+32<=SizeTarget.ActualWidth,id+" size fits");
@@ -117,6 +123,7 @@ public partial class MainWindow
                 }
             }
         }
+        if(layoutOnly)return;
         (Width,Height)=original;ThemeClick(this,new());Nav.SelectedIndex=0;
         await Task.Delay(200);
         Output.Text=Storage.Home;
