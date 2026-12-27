@@ -88,8 +88,8 @@ public partial class MainWindow
             if (!double.IsFinite(value) || value <= previous) return Reject(hint);
             previous = value;
         }
-        if (slice == Slice.Times && assets.Any(a => previous >= a.Source.Duration))
-            return Reject("最后一个切点须小于每个素材的时长。");
+        if (slice == Slice.Times && JobInputs().Any(a => previous >= a.Source.Duration))
+            return Reject("最后一个切点须小于每个选中素材的时长。");
         return true;
     }
 }

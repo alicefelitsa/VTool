@@ -44,11 +44,7 @@ public partial class Processor
         var subs = SelectTracks(src.Subs, j.Subs);
         Check(!compose || subs.Length == 0 && j.External == "", "合成请先关闭字幕，完成后可重新封装");
 
-        Check(!j.Burn || subs.Length + (j.External != "" ? 1 : 0) == 1, "烧录需要且只能选择一条字幕");
-        Check(!j.Burn || subs.All(t => t.Codec is not ("hdmv_pgs_subtitle" or "dvd_subtitle")), "图形字幕请封装到 MKV");
-        Check(!trim || double.IsFinite(j.Start) && double.IsFinite(j.End) && j.End >= 0, "裁剪时间应为非负有限数");
         double start = trim ? j.Start : 0, end = trim && j.End > 0 ? j.End : src.Duration;
-        Check(start >= 0 && end > start && end <= src.Duration + .1, "请检查起止时间及视频时长");
         double length = end - start;
         var sources = new List<Source> { src };
         if (join || mix)
@@ -171,11 +167,12 @@ public partial class Processor
             if (join || mix)
             {
                 var graph = new StringBuilder();
+                string fps = j.Fps > 0 ? j.Fps.ToString(Inv) : src.Video.FrameRate is "" ? "30" : src.Video.FrameRate;
                 string pins = "";
                 for (int k = 0; k < sources.Count; k++)
                 {
                     var s = sources[k];
-                    graph.Append($"[{k}:{s.Video.Index}]scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={(j.Fps > 0 ? j.Fps : 30)},format=yuv420p,setpts=PTS-STARTPTS[v{k}];");
+                    graph.Append($"[{k}:{s.Video.Index}]scale={w}:{h}:force_original_aspect_ratio=decrease:reset_sar=1:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{k}];");
                     pins += $"[v{k}]";
                     if (join && joinSound)
                     {
@@ -198,12 +195,12 @@ public partial class Processor
             }
             var vf = new List<string>();
             if (text) vf.Add($"drawtext=fontfile='C\\:/Windows/Fonts/msyh.ttc':textfile=label.txt:expansion=none:fontcolor=white:borderw=2:fontsize={Math.Max(12, h * j.Percent / 500)}:x={x.Replace("W-w", "w-text_w")}:y={y.Replace("H-h", "h-text_h")}");
-            if (j.Burn) vf.Add(subtitleFilter);
             if (trim && j.Crop != "")
             {
                 var crop = CropArea.Parse(j.Crop, src.Video);
                 vf.Add($"crop={crop.Width}:{crop.Height}:{crop.X}:{crop.Y}");
             }
+            if (j.Burn) vf.Add(subtitleFilter);
             if (!j.Fast)
             {
                 vf.Add(height > 0 ? $"scale=-2:{height}" : "scale=trunc(iw/2)*2:trunc(ih/2)*2");

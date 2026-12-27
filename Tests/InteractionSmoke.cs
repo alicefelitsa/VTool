@@ -522,6 +522,10 @@ public partial class MainWindow
         ClearQueueIfConfirmed(_=>true);
         Nav.SelectedIndex=1;
         SliceType.SelectedIndex=1;
+        if(probingCopy && Fast.IsChecked==true && !Fast.IsEnabled)
+            Check(!StartButton.IsEnabled && !AddQueueButton.IsEnabled,"pending copy check blocks actions");
+        for(int i=0;i<260 && probingCopy;i++) await Task.Delay(50);
+        Check(!probingCopy && Fast.IsEnabled && AddQueueButton.IsEnabled,"ordinary copy ready");
         Enqueue(AddQueueButton,new());
         Check(queue.Single().Job.Files.Single()==copy,"ordinary selected only");
         ClearQueueIfConfirmed(_=>true);

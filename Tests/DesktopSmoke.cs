@@ -334,6 +334,15 @@ public partial class MainWindow
                         if(probingCopy) throw new Exception("等待封装检查超时");
                     }
                     SliceType.SelectedIndex=1;
+                    SliceMode.SelectedIndex=(int)VideoEngine.Slice.Times;
+                    Parameter.Text="3";
+                    Files.SelectAll();
+                    if(ValidateSliceInput()) throw new Exception("短片切点越界未拦截");
+                    Files.SelectedIndex=0;
+                    if(!ValidateSliceInput()) throw new Exception("未选中的短片阻止切片");
+                    Files.SelectedIndex=1;
+                    SliceMode.SelectedIndex=0;
+                    Parameter.Text="6";
                     Format.SelectedIndex=3;
                     await AwaitCopyCheck();
                     ExpectDirect(false);

@@ -12,6 +12,7 @@ public record Track(int Index, string Type, string Language, string Name, string
     public bool Rotated { get; init; }
     public double Kbps { get; init; }
     public double DisplayAspect { get; init; }
+    public string FrameRate { get; init; } = "";
     public override string ToString() => $"#{Index}   {Language}   {Name}   {Codec}";
 }
 public record Source(string Path, double Duration, Track[] Tracks, double[] Chapters)
@@ -138,6 +139,14 @@ public partial class Processor : IProcessor
         static string Get(JsonElement e, string key, string fallback = "") => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var x) ? x.ToString() : fallback;
         var root = doc.RootElement;
         var tracks = new List<Track>();
+        static string FrameRate(JsonElement stream)
+        {
+            foreach (var key in new[] { "avg_frame_rate", "r_frame_rate" })
+                if (Get(stream,key).Split('/') is [var x, var y] &&
+                    int.TryParse(x,out int n) && int.TryParse(y,out int d) &&
+                    n > 0 && d > 0 && (double)n/d <= 1000) return $"{n}/{d}";
+            return "";
+        }
         foreach (var t in root.GetProperty("streams").EnumerateArray())
         {
             if (t.TryGetProperty("disposition", out var d) && Get(d, "attached_pic") == "1") continue;
@@ -156,7 +165,7 @@ public partial class Processor : IProcessor
                 if (aspect > 0) aspect = 1 / aspect;
             }
             tracks.Add(new(t.GetProperty("index").GetInt32(), Get(t, "codec_type"), Get(tags, "language", "und"), Get(tags, "title"), Get(t, "codec_name"), width, height) {
-                DisplayAspect = aspect, PixelFormat = Get(t, "pix_fmt"), Profile = Get(t, "profile"), Rotated = rotated,
+                DisplayAspect = aspect, FrameRate = FrameRate(t), PixelFormat = Get(t, "pix_fmt"), Profile = Get(t, "profile"), Rotated = rotated,
                 Kbps = long.TryParse(Get(t, "bit_rate"), out long bits) && bits > 0 ? bits / 1000d :
                     long.TryParse(Get(tags, "BPS", Get(tags, "BPS-eng")), out bits) && bits > 0 ? bits / 1000d : 0
             });
@@ -222,13 +231,31 @@ public partial class Processor : IProcessor
             throw new ArgumentException($"MP4 不支持直接复制{string.Join("、", unsupported)}。可改选 MKV 无损复制，或转码为 MP4。");
     }
 
+    public static void CheckSubtitles(Source source, string rule, bool external, bool burn, string format)
+    {
+        var tracks = SelectTracks(source.Subs, rule);
+        Check(!burn || tracks.Length + (external ? 1 : 0) == 1, "烧录需要且只能选择一条字幕");
+        if (burn || format != "mkv")
+            Check(!tracks.Any(t => t.Codec is "hdmv_pgs_subtitle" or "dvd_subtitle" or "dvb_subtitle" or "xsub"),
+                "图形字幕请封装到 MKV，或关闭字幕。");
+    }
+
     public static void CheckContainer(Job job, Source source)
     {
+        if (job.Mode == Mode.Trim)
+        {
+            double end = job.End == 0 ? source.Duration : job.End;
+            Check(double.IsFinite(job.Start) && double.IsFinite(end) && job.Start >= 0 &&
+                end > job.Start && end <= source.Duration + .1, $"请检查 {Path.GetFileName(source.Path)} 的起止时间。");
+        }
+        bool hls = job.Mode == Mode.Split && job.Slice is Slice.HlsMp4 or Slice.HlsTs;
+        if (hls && job.Fast) CheckHlsCopy(source, job.Audio, job.Burn);
+        Check(!job.Fast || !job.Burn, "烧录字幕需要转码，请关闭无损复制。");
+        CheckSubtitles(source, job.Subs, job.External.Length > 0, job.Burn, hls ? "hls" : job.Format);
         bool softSubs = !job.Burn && (job.Subs.Length>0 || job.External.Length>0);
-        if (job.Mode == Mode.Split && job.Slice is Slice.HlsMp4 or Slice.HlsTs)
+        if (hls)
         {
             Check(!job.Encrypt || !softSubs, "加密 HLS 请烧录字幕或关闭字幕，避免生成明文字幕。");
-            if (job.Fast) CheckHlsCopy(source, job.Audio, job.Burn);
             return;
         }
         Check(!job.Fast || job.External == "" || job.Start == 0, "带外挂字幕从中间裁剪时请关闭无损复制");

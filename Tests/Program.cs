@@ -36,6 +36,41 @@ async Task Test(string name, Job task, Func<Source, bool>? check = null, int n =
     }
     catch (Exception ex) { fail++; Console.WriteLine("FAIL " + name + " " + ex.Message); }
 }
+void RejectBeforeQueue(string name, Job job, Source source)
+{
+    try { Processor.CheckContainer(job, source); fail++; Console.WriteLine("FAIL " + name); }
+    catch (ArgumentException) { Console.WriteLine("PASS " + name); }
+}
+var input = await e.Inspect(video);
+RejectBeforeQueue("burn-two", j with { Burn = true, External = sub, Subs = "first" }, input);
+RejectBeforeQueue("burn-none", j with { Burn = true }, input);
+RejectBeforeQueue("trim-range", j with { Mode = Mode.Trim, Start = 5 }, input);
+RejectBeforeQueue("image-sub-mp4", j with { Subs = "first" }, input with {
+    Tracks = input.Tracks.Select(t => t.Type=="subtitle" ? t with { Codec="hdmv_pgs_subtitle" } : t).ToArray() });
+var black = Path.Combine(root, "black.mp4");
+FF("-f","lavfi","-i","color=black:s=640x360:r=25:d=3","-c:v","libx264",black);
+var cropped = (await e.RunTask(j with { Files=[black], Mode=Mode.Trim, Start=.5, End=2,
+    Crop="0,0,640,180", Burn=true, External=sub })).Single();
+var stats = Path.Combine(root,"stats.txt");
+FF("-i",cropped,"-vf","signalstats,metadata=print:key=lavfi.signalstats.YMAX:file='"+stats.Replace('\\','/').Replace(":","\\:")+"'","-f","null","-");
+if (!File.ReadLines(stats).Any(line=>line.StartsWith("lavfi.signalstats.YMAX=") && int.Parse(line.Split('=')[1])>100))
+{ fail++; Console.WriteLine("FAIL crop-burn"); }
+else Console.WriteLine("PASS crop-burn");
+var pal = Path.Combine(root,"pal.mp4");
+FF("-f","lavfi","-i","color=white:s=720x576:r=25:d=3,setsar=16/15","-c:v","libx264",pal);
+var joined = (await e.RunTask(mix with { Files=[black,pal], Fps=24 })).Single();
+var joinedInfo = await e.Inspect(joined);
+var area = await Processor.DetectBorders(joinedInfo,3.2,5.8,default);
+if (area.Width != 480 || area.Height != 360 || joinedInfo.Video.FrameRate!="24/1")
+{ fail++; Console.WriteLine($"FAIL PAL aspect {area} {joinedInfo.Video.FrameRate}"); }
+else Console.WriteLine("PASS PAL aspect and explicit fps");
+foreach(var layout in new[]{Layout.Join,Layout.Horizontal})
+{
+    var file=(await e.RunTask(mix with { Layout=layout })).Single();
+    var fps=(await e.Inspect(file)).Video.FrameRate;
+    if(fps!="25/1") { fail++; Console.WriteLine($"FAIL {layout} fps {fps}"); }
+    else Console.WriteLine($"PASS {layout} fps");
+}
 await Test("tracks", j with { Subs = "all", Audio = "@chi|zho", Heights = [180, 240] }, s => s.Subs.Count() == 1 && s.Audio.Single().Language == "chi", 2);
 await Test("burn", j with { Subs = "first", Burn = true });
 await Test("crop", j with { Mode = Mode.Trim, Start = 1, End = 3, Crop = "20,20,320,240" }, s => s.Video.Width == 320 && Math.Abs(s.Duration - 2) < .09);

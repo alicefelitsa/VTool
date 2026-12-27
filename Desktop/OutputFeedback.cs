@@ -66,7 +66,7 @@ public partial class MainWindow
             // A page restore may temporarily uncheck every size before applying its own choices.
             if (!applyingPage) EnsureHeightSelected();
         }));
-        foreach (var panel in new Panel[] { Sizes, AudioTracks })
+        foreach (var panel in new Panel[] { Sizes, AudioTracks, SubTracks })
         {
             panel.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
             panel.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
@@ -90,7 +90,6 @@ public partial class MainWindow
     void UpdateCopyStatus()
     {
         if (applyingPage) return;
-        UpdateSliceActions();
         bool hls = IsHls;
 
         string message = "";
@@ -114,6 +113,7 @@ public partial class MainWindow
                     string? problem = null;
                     foreach (var item in inputs)
                     {
+                        Processor.CheckSubtitles(item.Source, Rule(false), External.Text.Length>0, false, "hls");
                         var reason = Processor.HlsCopyIssue(item.Source, rule, false);
                         if (reason == null) supported++;
                         else if (problem == null || ReferenceEquals(item, Files.SelectedItem))
@@ -144,6 +144,8 @@ public partial class MainWindow
                         message="当前字幕设置不支持无损复制。";
                     else
                     {
+                        foreach (var item in inputs)
+                            Processor.CheckSubtitles(item.Source, Rule(false), External.Text.Length>0, false, format);
                         available=true;
                         foreach (var item in inputs)
                         {
@@ -175,6 +177,7 @@ public partial class MainWindow
         ShowIt(CopyStatus, hls || message.Length > 0);
         CopyStatus.Text = message;
         Fast.IsEnabled = available;
+        UpdateSliceActions();
         // Keep an explicit copy request intact until the user opts into encoding.
         ShowIt(DisableCopy, !available && Fast.IsChecked == true && importsActive == 0 && (!hls || Files.SelectedItems.Count > 0));
     }
@@ -200,9 +203,10 @@ public partial class MainWindow
     void UpdateSliceActions()
     {
         bool empty = mode == Mode.Split && Files.SelectedItems.Count == 0;
-        AddQueueButton.IsEnabled = !empty;
+        bool blocked = empty || (Fast.IsChecked == true && !Fast.IsEnabled);
+        AddQueueButton.IsEnabled = !blocked;
         bool busy = mode == Mode.Split && running;
-        StartButton.IsEnabled = !empty && !busy;
+        StartButton.IsEnabled = !blocked && !busy;
         StartButton.ToolTip = busy ? "队列正在运行，可先加入队列。" : null;
     }
 
