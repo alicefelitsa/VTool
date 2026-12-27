@@ -285,6 +285,16 @@ public partial class MainWindow
                     Files.UnselectAll();
                     ExpectDirect(false);
                     Files.SelectedIndex=0;
+                    Output.Text=folder;
+                    External.Text=Path.Combine(folder,"test.srt");
+                    File.WriteAllText(External.Text,"1\n00:00:00,000 --> 00:00:01,000\nTest\n");
+                    Encrypt.IsChecked=true;
+                    ExpectDirect(false);
+                    Enqueue(AddQueueButton,new());
+                    if(queue.Count!=0 || !Status.Text.Contains("加密")) throw new Exception("加密软字幕未拦截");
+                    Encrypt.IsChecked=false;
+                    ExpectDirect(true);
+                    External.Clear();
                     Fast.IsChecked=true;
                     RefreshOptions();
                     Burn.IsChecked=true;
@@ -318,6 +328,44 @@ public partial class MainWindow
                     ExpectDirect(false);
                     DisableCopyClick(this,new());
                     if(!EncodeBox.IsVisible || Fast.IsChecked==true) throw new Exception("切回转码失败");
+                    async Task AwaitCopyCheck()
+                    {
+                        for(int i=0;i<200 && probingCopy;i++) await Task.Delay(50);
+                        if(probingCopy) throw new Exception("等待封装检查超时");
+                    }
+                    SliceType.SelectedIndex=1;
+                    Format.SelectedIndex=3;
+                    await AwaitCopyCheck();
+                    ExpectDirect(false);
+                    if(!CopyStatus.Text.Contains("PCM")) throw new Exception("TS 未提示不兼容音轨");
+                    var tsJob=new VideoEngine.Job{Files=[pcmPath],Output=folder,Format="ts",Fast=true};
+                    try { VideoEngine.Processor.CheckContainer(tsJob,assets[1].Source); throw new Exception("TS PCM 通过校验"); }
+                    catch(ArgumentException e) when(e.Message.Contains("PCM")) {}
+                    async Task CheckTsAudio(VideoEngine.Job job)
+                    {
+                        var path=(await processor.RunTask(job)).Single();
+                        if((await processor.Inspect(path,lifetime.Token)).Audio.Single().Codec!="aac")
+                            throw new Exception("TS 音轨丢失");
+                    }
+                    await CheckTsAudio(tsJob with {Fast=false,Device="cpu"});
+                    AudioRule.SelectedIndex=2;
+                    await AwaitCopyCheck();
+                    ExpectDirect(true);
+                    AudioRule.SelectedIndex=0;
+                    Files.SelectedIndex=0;
+                    await AwaitCopyCheck();
+                    ExpectDirect(true);
+                    await CheckTsAudio(tsJob with {Files=[assets[0].Path]});
+                    Nav.SelectedIndex=2;
+                    External.Text=Path.Combine(folder,"test.srt");
+                    Start.Text="1";
+                    await AwaitCopyCheck();
+                    ExpectDirect(false);
+                    Start.Text="0";
+                    await AwaitCopyCheck();
+                    ExpectDirect(true);
+                    Nav.SelectedIndex=1;
+                    SliceType.SelectedIndex=0;
                     Files.SelectedIndex=0;
                     ExpectDirect(true);
                     ResetPage(this,new());

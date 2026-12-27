@@ -518,3 +518,8 @@ git diff --cached --check
 - 用户要求以隐藏取代原先的置灰。Desktop/OutputFeedback 仅在当前所选素材全部通过直切检测时显示原画直切，保留原因说明。已开启后条件不再满足时，仍需恢复兼容选择或明确切换转码。
 - DesktopSmoke、InteractionSmoke 更新可见性断言。HLS 专项实窗测试通过，覆盖未选择、兼容单选、混合多选、PCM 音轨和无音轨切换、TS 与 fMP4、字幕烧录及阻止隐式转码。21 秒短片输出 6/6/6/3 秒 TS，音视频完整解码通过。编译零警告零错误，未改更新功能。
 - 补测 H.264/AAC-LC MOV，用 FFmpeg 直切 65 个 TS，完整解码通过。GitHub Latest v0.2.25 标签 14de571，完整包 389370230 字节、增量包 615486 字节，公开摘要及大小匹配。834 文件匹配，单实例响应正常。已永久清理本轮测试目录、本地旧包及增量包。
+
+### 2026-12-28 · v0.2.26 兼容性检查与队列校验
+- H.264 加 PCM 无损封装普通 TS 时试写成功，但回读音频变为 bin_data。Engine/Media 按实际所选音轨限制普通 TS 复制，保留 AAC 等受支持音轨，提示可更换音轨、MKV 或转码。实测 PCM、WMA v2、FLAC、Vorbis、ALAC 在当前 FFmpeg 生成的 TS 中均无法识别为音轨。
+- Engine/Render 中加密 HLS 独立字幕、TS 和普通分割软字幕、外挂字幕非零起点无损裁剪的检查提前至 CheckContainer，在入队前拒绝。Desktop/OutputFeedback 联动加密开关和裁剪起点隐藏不兼容选项。
+- Tests/DesktopSmoke 先复现开启加密后带外挂字幕仍显示直切。修复后专项桌面测试零警告错误，TS 音轨切换、加密字幕、裁剪、混选和切换格式通过。AAC 无损复制与 PCM 转 AAC 的 TS 成品读回均有 AAC，两个 TS 和 21 秒 HLS 音视频完整解码通过。未改更新功能，未重复实测升级。

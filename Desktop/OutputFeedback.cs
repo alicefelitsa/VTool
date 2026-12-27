@@ -73,6 +73,8 @@ public partial class MainWindow
         }
         Burn.Checked += (_, _) => UpdateRateHint();
         Burn.Unchecked += (_, _) => UpdateRateHint();
+        Encrypt.Checked += (_, _) => UpdateRateHint();
+        Encrypt.Unchecked += (_, _) => UpdateRateHint();
         assets.CollectionChanged += (_, _) => UpdateRateHint();
         Tasks.SelectionChanged += (_, _) => UpdateSelection();
         addedTimer.Tick += (_, _) => ClearAdded();
@@ -100,6 +102,9 @@ public partial class MainWindow
             else if (assets.Count == 0) message = "添加视频后自动检测是否支持原画直切。";
             else if (inputs.Count == 0) message = "请在素材列表中选中要切片的视频。";
             else if (Burn.IsChecked == true) message = "直切无法烧录字幕，请取消字幕烧录。";
+            else if (SelectedSlice == Slice.HlsTs && Encrypt.IsChecked == true &&
+                     (SubRule.SelectedIndex > 0 || External.Text.Length > 0))
+                message = "加密 HLS 请烧录字幕或关闭字幕，避免生成明文字幕。";
             else
             {
                 try
@@ -133,6 +138,8 @@ public partial class MainWindow
                     string audio=Rule(true), format=formats[Format.SelectedIndex];
                     if (Burn.IsChecked==true || (mode==Mode.Trim && Crop.Text.Length>0))
                         message="烧录字幕或裁剪画面需要转码。";
+                    else if (mode==Mode.Trim && External.Text.Length>0 && TrimTime(Start.Text)>0)
+                        message="带外挂字幕从中间裁剪时需要转码。";
                     else if ((mode==Mode.Split || format=="ts") && (SubRule.SelectedIndex>0 || External.Text.Length>0))
                         message="当前字幕设置不支持无损复制。";
                     else

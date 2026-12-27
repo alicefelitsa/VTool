@@ -224,11 +224,16 @@ public partial class Processor : IProcessor
 
     public static void CheckContainer(Job job, Source source)
     {
+        bool softSubs = !job.Burn && (job.Subs.Length>0 || job.External.Length>0);
         if (job.Mode == Mode.Split && job.Slice is Slice.HlsMp4 or Slice.HlsTs)
         {
+            Check(!job.Encrypt || !softSubs, "加密 HLS 请烧录字幕或关闭字幕，避免生成明文字幕。");
             if (job.Fast) CheckHlsCopy(source, job.Audio, job.Burn);
             return;
         }
+        Check(!job.Fast || job.External == "" || job.Start == 0, "带外挂字幕从中间裁剪时请关闭无损复制");
+        Check(job.Format != "ts" || !softSubs, "TS 直出请烧录字幕，保留可选字幕请改用 MKV");
+        Check(job.Mode != Mode.Split || !softSubs, "普通分段请使用烧录字幕或关闭字幕");
         if (job.Fast && job.Format == "mp4") CheckMp4Copy(source, job.Audio);
         if (job.Fast && job.Format == "mov")
             Check(!SelectTracks(source.Audio,job.Audio).Any(t=>IsWma(t.Codec)),
@@ -237,8 +242,14 @@ public partial class Processor : IProcessor
         Check(codec != "av1" || job.Format is "mkv" or "mp4",
             "AV1 视频请使用 MP4 或 MKV，MOV 与 TS 无法可靠封装此编码。");
         if (job.Format == "ts" && job.Fast)
+        {
             Check(codec is "h264" or "hevc" or "mpeg2video" or "mpeg1video",
                 "此视频流不支持无损封装到 TS，请改用 MKV 或重新编码。");
+            // The TS muxer accepts unsupported tracks as private data, losing playable audio.
+            foreach (var track in SelectTracks(source.Audio, job.Audio))
+                Check(track.Codec is "aac" or "aac_latm" or "mp1" or "mp2" or "mp3" or "ac3" or "eac3" or "opus" or "dts" or "truehd" or "s302m",
+                    $"TS 无法可靠保留 {track.Codec.ToUpperInvariant()} 音轨。请换音轨、改用 MKV 或转码。");
+        }
     }
 
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> preferred = new();

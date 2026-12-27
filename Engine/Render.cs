@@ -38,9 +38,6 @@ public partial class Processor
         bool mp4 = j.Slice == Slice.HlsMp4;
         Check(!split || j.Prefix.Length is > 0 and <= 64 && j.Prefix.All(c => char.IsLetterOrDigit(c) || c is '-' or '_'), "切片前缀仅可使用字母、数字、中文、短横线和下划线，最多 64 字");
         string pattern = j.Prefix + "_%05d.";
-        Check(!j.Fast || j.External == "" || j.Start == 0, "带外挂字幕从中间裁剪时请关闭无损复制");
-        Check(hls || j.Format != "ts" || j.Burn || j.Subs == "" && j.External == "", "TS 直出请烧录字幕，保留可选字幕请改用 MKV");
-        Check(!hls || !j.Encrypt || j.Burn || j.Subs == "" && j.External == "", "加密 HLS 请烧录字幕或关闭字幕，避免生成明文字幕。");
         Check(!hls || j.Codec == "h264", "HLS 请使用 H.264");
         Check(!j.Fast || (!compose && !j.Burn && (!trim || j.Crop == "")), "此操作需要重新编码，请关闭无损复制");
         var audio = join ? Array.Empty<Track>() : SelectTracks(src.Audio, j.Audio);
@@ -48,7 +45,6 @@ public partial class Processor
         Check(!compose || subs.Length == 0 && j.External == "", "合成请先关闭字幕，完成后可重新封装");
 
         Check(!j.Burn || subs.Length + (j.External != "" ? 1 : 0) == 1, "烧录需要且只能选择一条字幕");
-        Check(j.Burn || !split || hls || subs.Length == 0 && j.External == "", "普通分段请使用烧录字幕或关闭字幕");
         Check(!j.Burn || subs.All(t => t.Codec is not ("hdmv_pgs_subtitle" or "dvd_subtitle")), "图形字幕请封装到 MKV");
         Check(!trim || double.IsFinite(j.Start) && double.IsFinite(j.End) && j.End >= 0, "裁剪时间应为非负有限数");
         double start = trim ? j.Start : 0, end = trim && j.End > 0 ? j.End : src.Duration;
