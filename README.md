@@ -92,7 +92,7 @@ dotnet run --project Tests
 
 1. 在 Desktop/Desktop.csproj 维护三段式 Version。侧栏、窗口标题、检查更新和打包脚本都使用该版本。
 2. 在 PowerShell 7.4 或更高版本运行 ./Publish.ps1，从干净目录生成 release/VTool-版本号-win-x64.zip，包内根目录为 VTool/。脚本要求 FFmpeg 的 bin 上级目录包含 LICENSE。若 release 目录有更早的完整 ZIP，脚本默认选其中版本号最高的一个作为基线，同时生成 `VTool-版本号-win-x64-delta.zip`。也可用 `-Previous` 指定基线完整包。不会自动上传。
-3. 分别运行 `./UpdateSmoke.ps1` 和 `./UpdateSmoke.ps1 -Delta` 验证完整和增量安装。它会查询实际的 GitHub 最新版本接口，检查本地正式包，并用隔离的测试应用和本地模拟下载验证升级、重启与窗口状态。测试应用不会替换用户的已安装版本。
+3. 仅在修改更新相关功能时复测升级流程。发布前运行 `./UpdateSmoke.ps1` 和 `./UpdateSmoke.ps1 -Delta`，用隔离的测试应用和本地模拟下载验证完整和增量安装、重启与窗口状态。该轮发布后再用隔离的上一版客户端实测 GitHub 增量升级。普通发布仍按第 4 步校验附件。
 4. 对外发布前检查依赖许可。授权后在 alicefelitsa/VTool 创建正式 GitHub Release，例如标签 v0.2.13，上传同一轮生成的完整包 VTool-0.2.13-win-x64.zip 和可选增量包 VTool-0.2.13-win-x64-delta.zip。保持附件原名，确认 [GitHub 发布资产](https://docs.github.com/en/rest/releases/assets) 返回有效的 sha256 摘要及大小。预发布版、草稿及源码压缩包不参与更新。首个支持在线更新的版本是 0.2.0，旧版本需先手动升级。
 
 引擎调用入口为 Engine 的 IProcessor.Inspect 和 IProcessor.Run。桌面程序可接收本地文件路径启动。完整 CLI 和 HTTP API 暂未开放。维护流程见 [AGENTS.md](AGENTS.md)。
