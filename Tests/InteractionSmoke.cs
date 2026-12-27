@@ -467,7 +467,7 @@ public partial class MainWindow
         Check(assets.Count==0&&Placeholder.IsVisible,"clear assets");
         Nav.SelectedIndex=1;
         ResetPage(this,new());
-        Check(!Fast.IsEnabled && CopyStatus.Text.Contains("添加视频"),"copy needs input");
+        Check(Fast.Visibility==Visibility.Collapsed && !Fast.IsEnabled && CopyStatus.Text.Contains("添加视频"),"copy needs input");
         var pcm=Path.Combine(folder,"pcm.mkv");
         var mpeg=Path.Combine(folder,"mpeg.mkv");
         using(var proc=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ffmpeg")
@@ -483,12 +483,12 @@ public partial class MainWindow
         await Import([first.Path,copy]);
         Check(SliceCount.IsVisible && SliceCount.Text=="已选 1 / 2 项","first import selection");
         Files.SelectAll();
-        Check(Fast.IsEnabled && CopyStatus.Text.Contains("2 个支持") && Fast.IsChecked==false,"compatible batch");
+        Check(Fast.IsVisible && Fast.IsEnabled && CopyStatus.Text.Contains("2 个支持") && Fast.IsChecked==false,"compatible batch");
         Fast.IsChecked=true;RefreshOptions();
         await Import([pcm,mpeg]);
         Check(Fast.IsEnabled && SliceCount.Text=="已选 2 / 4 项","unselected import does not block");
         Files.SelectAll();
-        Check(!Fast.IsEnabled && CopyStatus.Text.Contains("共 4 个视频，2 个支持") && CopyStatus.Text.Contains("AAC-LC"),"mixed batch");
+        Check(Fast.Visibility==Visibility.Collapsed && !Fast.IsEnabled && CopyStatus.Text.Contains("共 4 个视频，2 个支持") && CopyStatus.Text.Contains("AAC-LC"),"mixed batch");
         Files.SelectedIndex=3;
         Check(CopyStatus.Text.Contains("MPEG4") && DisableCopy.IsVisible,"selected video reason");
         Enqueue(AddQueueButton,new());
@@ -496,7 +496,7 @@ public partial class MainWindow
         DisableCopyClick(this,new());
         Check(!Fast.IsEnabled && Fast.IsChecked==false && EncodeBox.IsVisible,"explicit encode");
         Check(SliceCount.Text=="已选 1 / 4 项","single selection scope");
-        Check(!Fast.IsEnabled && CopyStatus.Text.Contains("MPEG4"),"incompatible selected");
+        Check(Fast.Visibility==Visibility.Collapsed && !Fast.IsEnabled && CopyStatus.Text.Contains("MPEG4"),"incompatible selected");
         Enqueue(AddQueueButton,new());
         Check(queue.Single().Job.Files.Single()==mpeg,"queue selected encode");
         Files.UnselectAll();
@@ -507,7 +507,7 @@ public partial class MainWindow
         Check(Fast.IsEnabled && SliceCount.Text=="已选 1 / 4 项","compatible selected");
         Fast.IsChecked=true;RefreshOptions();
         Files.SelectedItems.Add(assets[2]);
-        Check(!Fast.IsEnabled && CopyStatus.Text.Contains("AAC-LC"),"multi change same preview");
+        Check(Fast.Visibility==Visibility.Collapsed && !Fast.IsEnabled && CopyStatus.Text.Contains("AAC-LC"),"multi change same preview");
         Files.SelectedItems.Remove(assets[2]);
         Files.SelectedItems.Add(assets[0]);
         Check(Fast.IsEnabled && SliceCount.Text=="已选 2 / 4 项","multi compatible");
@@ -532,9 +532,9 @@ public partial class MainWindow
         Files.SelectAll();
         AudioRule.SelectedIndex=2;
         HlsFormat.SelectedIndex=1;
-        Check(Fast.IsEnabled && CopyStatus.Text.Contains("3 个支持"),"fmp4 omit incompatible audio");
+        Check(Fast.IsVisible && Fast.IsEnabled && CopyStatus.Text.Contains("3 个支持"),"fmp4 omit incompatible audio");
         AudioRule.SelectedIndex=0;
-        Check(!Fast.IsEnabled && CopyStatus.Text.Contains("pcm.mkv"),"audio recheck");
+        Check(Fast.Visibility==Visibility.Collapsed && !Fast.IsEnabled && CopyStatus.Text.Contains("pcm.mkv"),"audio recheck");
         SliceType.SelectedIndex=1;
         for(int i=0;i<200 && probingCopy;i++) await Task.Delay(50);
         Check(!probingCopy && Fast.IsVisible==Fast.IsEnabled && (Fast.IsVisible || CopyStatus.IsVisible),"ordinary split checks the selected streams");

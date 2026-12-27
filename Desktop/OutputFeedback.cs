@@ -163,12 +163,11 @@ public partial class MainWindow
                 ShowIt(CopyBox,false);
             }
         }
-        ShowIt(Fast,hls || available);
+        ShowIt(Fast, available);
         DisableCopy.Content=hls ? "关闭直切，改用转码" : "改用转码";
         ShowIt(CopyStatus, hls || message.Length > 0);
         CopyStatus.Text = message;
         Fast.IsEnabled = available;
-        Fast.Opacity = available ? 1 : .48;
         // Keep an explicit copy request intact until the user opts into encoding.
         ShowIt(DisableCopy, !available && Fast.IsChecked == true && importsActive == 0 && (!hls || Files.SelectedItems.Count > 0));
     }

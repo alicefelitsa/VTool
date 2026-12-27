@@ -173,7 +173,7 @@ public partial class MainWindow
                         Files.SelectAll();
                         if(tab==1)
                         {
-                            if(!Fast.IsVisible || Fast.IsEnabled) throw new Exception("WMV HLS direct");
+                            if(Fast.Visibility!=Visibility.Collapsed || Fast.IsEnabled) throw new Exception("WMV HLS direct");
                             await RunNewJob();
                             SliceType.SelectedIndex=1;
                         }
@@ -276,6 +276,51 @@ public partial class MainWindow
                 {
                     // Input fixture: 21 seconds, constant 25 fps and one AAC track.
                     Nav.SelectedIndex=1;
+                    void ExpectDirect(bool show)
+                    {
+                        if(Fast.Visibility!=(show ? Visibility.Visible : Visibility.Collapsed) || Fast.IsEnabled!=show)
+                            throw new Exception("直切显示异常 "+CopyStatus.Text);
+                    }
+                    ExpectDirect(true);
+                    Files.UnselectAll();
+                    ExpectDirect(false);
+                    Files.SelectedIndex=0;
+                    Fast.IsChecked=true;
+                    RefreshOptions();
+                    Burn.IsChecked=true;
+                    ExpectDirect(false);
+                    if(!DisableCopy.IsVisible) throw new Exception("缺少切回转码操作");
+                    Enqueue(AddQueueButton,new());
+                    if(queue.Count!=0 || Fast.IsChecked!=true) throw new Exception("直切意外入队或转码");
+                    Burn.IsChecked=false;
+                    ExpectDirect(true);
+                    var pcmPath=Path.Combine(folder,"pcm.mkv");
+                    using(var make=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ffmpeg")
+                    {
+                        UseShellExecute=false, CreateNoWindow=true,
+                        ArgumentList={"-nostdin","-v","error","-i",assets[0].Path,"-t","1","-c:v","copy","-c:a","pcm_s16le",pcmPath}
+                    })!)
+                    {
+                        await make.WaitForExitAsync();
+                        if(make.ExitCode!=0) throw new Exception("生成 PCM 测试片失败");
+                    }
+                    await Import([pcmPath]);
+                    ExpectDirect(true);
+                    Files.SelectAll();
+                    ExpectDirect(false);
+                    if(!CopyStatus.Text.Contains("AAC-LC")) throw new Exception("缺少音轨提示");
+                    AudioRule.SelectedIndex=2;
+                    ExpectDirect(true);
+                    HlsFormat.SelectedIndex=1;
+                    AudioRule.SelectedIndex=0;
+                    ExpectDirect(false);
+                    Files.SelectedIndex=1;
+                    ExpectDirect(false);
+                    DisableCopyClick(this,new());
+                    if(!EncodeBox.IsVisible || Fast.IsChecked==true) throw new Exception("切回转码失败");
+                    Files.SelectedIndex=0;
+                    ExpectDirect(true);
+                    ResetPage(this,new());
                     Output.Text=folder;
                     Enqueue(StartButton,new());
                     while(running)await Task.Delay(100);
