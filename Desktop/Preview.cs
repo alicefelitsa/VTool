@@ -19,15 +19,28 @@ public partial class MainWindow
 
     void SetupPreview()
     {
-        PreviewFrame.MouseLeftButtonDown += (_, _) =>
+        bool tabNavigation = false;
+        // Mouse selection leaves the ListBoxItem focused even on pages without a player.
+        Nav.PreviewKeyDown += (_, e) =>
         {
-            if (Files.SelectedItem is Asset && !CropEditor.IsVisible) PlayButton.Focus();
+            if (!tabNavigation && Keyboard.Modifiers == ModifierKeys.None && e.Key is Key.Up or Key.Down)
+                e.Handled = true;
+        };
+        PreviewMouseDown += (_, _) =>
+        {
+            tabNavigation = false;
+            // Clicking non-focusable background normally leaves the text caret active.
+            if (PlayerPanel.IsVisible && !CropEditor.IsVisible && Files.SelectedItem is Asset &&
+                Keyboard.FocusedElement is TextBox { IsMouseOver: false })
+                PlayButton.Focus();
         };
         PreviewKeyDown += (_, e) =>
         {
+            if (e.Key == Key.Tab) tabNavigation = true;
             if (e.Handled || Keyboard.Modifiers != ModifierKeys.None || !PlayerPanel.IsVisible ||
                 CropEditor.IsVisible || Files.SelectedItem is not Asset ||
-                !(PlayerPanel.IsKeyboardFocusWithin || IsKeyboardFocused)) return;
+                Keyboard.FocusedElement is TextBox or ComboBoxItem or ComboBox { IsDropDownOpen: true } ||
+                (tabNavigation && !PlayerPanel.IsKeyboardFocusWithin && !IsKeyboardFocused)) return;
             switch (e.Key)
             {
                 case Key.Space:

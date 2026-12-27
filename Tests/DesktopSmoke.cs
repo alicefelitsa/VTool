@@ -231,20 +231,29 @@ public partial class MainWindow
                     }
                     Volume.Value=0;
                     Seek.Value=Seek.Maximum-1.5;
-                    Verify(Press(PlayButton,Key.Space),"空格启动未处理");
+                    Verify(Press(Files,Key.Space),"选中素材后空格启动未处理");
                     await WaitUntil(()=>player.State==LibVLCSharp.Shared.VLCState.Ended);
                     Verify(Press(Seek,Key.Space),"空格重播未处理");
                     await Task.Delay(850);
                     Verify(player.IsPlaying && player.Time<2000,"从中间播放结束后重播没回到开头 "+player.Time);
-                    Verify(Press(Seek,Key.Space),"空格暂停未处理");
+                    Verify(Press(ResetEncodeButton,Key.Space),"点击设置区后空格暂停未处理");
                     await WaitUntil(()=>player.State==LibVLCSharp.Shared.VLCState.Paused);
                     long position=player.Time;
                     Verify(Press(Seek,Key.Space,true),"未拦截空格长按");
                     await Task.Delay(350);
                     Verify(!player.IsPlaying && Math.Abs(player.Time-position)<100,"长按空格重复切换");
-                    Verify(!Press(ExportName,Key.Space) && !Press(Files,Key.Space) && !Press(Format,Key.Space),"空格抢占输入");
-                    Verify(Press(Volume,Key.Space),"空格继续未处理");
+                    Verify(!Press(ExportName,Key.Space),"空格抢占输入");
+                    Press(ExportName,Key.Tab);
+                    Verify(!Press(Files,Key.Space) && !Press(Format,Key.Space),"空格抢占 Tab 导航");
+                    var sideItem=(ListBoxItem)Nav.Items[3];
+                    sideItem.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,0,MouseButton.Left)
+                        { RoutedEvent=Mouse.PreviewMouseDownEvent });
+                    Nav.SelectedIndex=3;
+                    Verify(Press(sideItem,Key.Up) && Volume.Value==5 && Nav.SelectedIndex==3,"侧栏抢占音量增加");
+                    Verify(Press(sideItem,Key.Down) && Volume.Value==0 && Nav.SelectedIndex==3,"侧栏抢占音量减少");
+                    Verify(Press(sideItem,Key.Space),"侧栏焦点下空格继续未处理");
                     await WaitUntil(()=>player.IsPlaying && player.Time>position+250);
+                    Nav.SelectedIndex=0;
                     await WaitUntil(()=>player.State==LibVLCSharp.Shared.VLCState.Ended);
                     Seek.Value=1; CommitSeek();
                     await Task.Delay(900);
@@ -260,15 +269,22 @@ public partial class MainWindow
                         control.RaiseEvent(args);
                         return args.Handled;
                     }
-                    Verify(Press(PlayButton,Key.Up) && Volume.Value==5,"方向键音量增加失败");
+                    Verify(Press(Files,Key.Up) && Volume.Value==5,"素材列表焦点下音量增加失败");
                     Verify(Press(PlayButton,Key.Down) && Volume.Value==0,"方向键音量减少失败");
                     Verify(Press(PlayButton,Key.Left) && Seek.Value==0,"快退下限失败");
                     Verify(Press(PlayButton,Key.Right) && Seek.Value==5,"快进失败");
                     await Task.Delay(900);
                     Verify(Math.Abs(player.Time-5000)<300 && !player.IsPlaying,"暂停定位异常 "+player.Time);
-                    Verify(!Press(ExportName,Key.Left) && !Press(Files,Key.Up) && !Press(Format,Key.Down),"方向键抢占输入");
+                    Verify(!Press(ExportName,Key.Left),"方向键抢占输入");
+                    Format.IsDropDownOpen=true;
+                    Verify(!Press(Format,Key.Down) && !Press(Format,Key.Space),"抢占下拉菜单");
+                    Format.IsDropDownOpen=false;
+                    Press(Format,Key.Tab);
+                    Verify(!Press(Files,Key.Up),"方向键抢占 Tab 导航");
+                    Verify(!Press((ListBoxItem)Nav.Items[0],Key.Down),"侧栏 Tab 导航被阻止");
                     playTone=_=>{};
                     Nav.SelectedIndex=4;
+                    Verify(!Press(Tasks,Key.Space),"队列页误播放");
                     Entry Add(string name) {
                         var item=new Entry(new VideoEngine.Job { Files=[assets[0].Path], Output=Path.Combine(folder,name),
                             Mode=VideoEngine.Mode.Split,Slice=VideoEngine.Slice.HlsTs,Fast=true });
