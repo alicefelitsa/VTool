@@ -658,6 +658,8 @@ public partial class MainWindow
                 Capture("queue");
                 var entry=queue.Last();
                 if(entry.State!="已完成")throw new Exception(entry.Info);
+                if(!entry.Info.Contains("解码 →") || !entry.Info.Contains(entry.Result))
+                    throw new Exception("队列缺少处理路径或输出位置 " + entry.Info);
                 var src=await processor.Inspect(entry.Result);
                 if(Math.Abs(src.Duration-2)>.15)throw new Exception("时间裁剪失败");
                 await InteractionSmoke(folder);

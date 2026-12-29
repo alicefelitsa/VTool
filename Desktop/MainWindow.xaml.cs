@@ -638,11 +638,18 @@ public partial class MainWindow : Window
                 using var token = new CancellationTokenSource(); current = token;
                 var watch = Stopwatch.StartNew();
                 var estimate = new TaskEstimate();
+                string pipeline = "";
                 try
                 {
                     var outputs = await processor.RunTask(entry.Job, new Progress<Update>(u =>
                     {
                         if (entry.State != "处理中" || current != token) return;
+                        if (u.Diagnostic.Length > 0) Log.Warning("{Status} {Detail}", u.Status, u.Diagnostic);
+                        if (u.Pipeline.Length > 0 && pipeline != u.Pipeline)
+                        {
+                            pipeline = u.Pipeline;
+                            Log.Information("视频处理路径 {Pipeline}", pipeline);
+                        }
                         entry.Fraction = u.Fraction;
                         var elapsed = watch.Elapsed.TotalSeconds;
                         entry.Info = $"{u.Fraction:P1}    {u.Status}    已用 {TaskEstimate.Duration(elapsed)}    {estimate.Remaining(elapsed, u.Fraction)}";
@@ -651,6 +658,7 @@ public partial class MainWindow : Window
                     entry.Result = outputs[0];
                     entry.State = "已完成"; entry.Fraction = 1;
                     entry.Info = outputs.Length == 1 ? entry.Result : $"共 {outputs.Length} 个视频 · {entry.Result}";
+                    if (pipeline.Length > 0) entry.Info = pipeline + " · " + entry.Info;
                 }
                 catch (OperationCanceledException) { entry.State = closing ? "等待中" : "已取消"; entry.Info = "重新处理将从头开始"; entry.Fraction = 0; }
                 catch (Exception ex) { batchFailed = true; entry.State = "失败"; entry.Info = ex.Message; Log.Error(ex, "任务失败 {Name}", entry.Name); }

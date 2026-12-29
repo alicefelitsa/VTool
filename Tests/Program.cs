@@ -20,11 +20,17 @@ var j = new Job { Files = [video], Output = root, Device = "cpu", Fallback = fal
 var split = j with { Mode = Mode.Split, Parameter = "1" };
 var mix = j with { Mode = Mode.Compose, Files = [video, other] };
 int fail = 0;
-async Task Test(string name, Job task, Func<Source, bool>? check = null, int n = 1)
+async Task Test(string name, Job task, Func<Source, bool>? check = null, int n = 1, string? expected = null)
 {
     try
     {
-        var dir = await e.Run(task);
+        var trace = new TraceProgress();
+        var dir = await e.Run(task, trace);
+        if (expected != null)
+        {
+            Console.WriteLine(name + " " + trace.Last);
+            if (!trace.Last.Contains(expected)) throw new Exception("unexpected processing path");
+        }
         var files = Directory.GetFiles(dir, "*.*", SearchOption.AllDirectories).Where(x => (x.EndsWith(".mp4") && !x.EndsWith("init.mp4")) || x.EndsWith(".mkv") || x == Path.Combine(dir, "index.m3u8")).ToArray();
         if (files.Length != n) throw new Exception("文件数量 " + files.Length);
         foreach (var file in files)
@@ -97,6 +103,37 @@ if (await Processor.Supports("h264", "qsv"))
     await Test("qsv HLS", split with { Slice = Slice.HlsTs, Device = "qsv", Heights = [180, 360] });
     await Test("qsv split", split with { Device = "qsv" }, null, 4);
 }
+if (Adapters.Intel([new(0, 0x8086, "UHD", 128), new(1, 0x10de, "NVIDIA", 24000),
+    new(2, 0x8086, "Arc A770", 16000)]).First().Index != 2) throw new Exception("Arc selection");
+foreach (var (device, frames, scale) in new[] { ("nvenc", "cuda", "scale_cuda"), ("amf", "d3d11", "scale_d3d11"), ("qsv", "qsv", "scale_qsv") })
+{
+    var gpu = Processor.Accelerator.For(device)!;
+    if (gpu.Decode.Last() != frames || !gpu.Scale(input.Video, 180).StartsWith(scale + "=320:180:format=nv12"))
+        throw new Exception("invalid GPU args");
+    var hw = j with { Device = device };
+    if (!await Processor.Supports("h264", device))
+    {
+        await Test(device + " unavailable", hw with { Fallback = true }, expected: "CPU 解码 → libx264");
+        continue;
+    }
+    string path = gpu.Device + " 解码 → h264_" + device;
+    if (device == "qsv" && !await Processor.Supports("h264", "nvenc"))
+    {
+        await Test("auto QSV", hw with { Device = "auto" }, expected: path);
+        await Test("cached QSV", hw with { Device = "auto" }, expected: path);
+    }
+    await Test(device + " original", hw, s => s.Video.Width == 640 && s.Duration > 3.9, expected: path);
+    await Test(device + " resized", hw with { Heights = [180] }, s => s.Video.Width == 320 && s.Video.Height == 180, expected: path + " · GPU 缩放");
+    await Test(device + " crop", hw with { Mode = Mode.Trim, Crop = "0,0,480,240" }, s => s.Video.Width == 480, expected: path);
+    await Test(device + " burn", hw with { Burn = true, External = sub }, expected: path);
+    await Test(device + " join", mix with { Device = device, Layout = Layout.Join }, s => s.Duration > 7.9, expected: path);
+    await Test(device + " AES", hw with { Mode = Mode.Split, Slice = Slice.HlsTs, Heights = [180], Encrypt = true }, expected: path + " · GPU 缩放");
+    var sw = Path.Combine(root, device + "-software.mkv");
+    FF("-i", video, "-c:v", "ffv1", "-an", sw);
+    await Test(device + " software input", hw with { Files = [sw], Heights = [180] },
+        s => s.Video.Height == 180 && s.Duration > 3.9, expected: "CPU 解码 → h264_" + device + " · GPU 缩放");
+    await Test(device + " copy", hw with { Fast = true }, expected: "copy");
+}
 string cancelRoot = Path.Combine(root, Guid.NewGuid().ToString("N"));
 using var cts = new CancellationTokenSource();
 try
@@ -113,4 +150,10 @@ return fail;
 class CancelProgress(CancellationTokenSource source) : IProgress<Update>
 {
     public void Report(Update update) => source.Cancel();
+}
+
+class TraceProgress : IProgress<Update>
+{
+    public string Last = "";
+    public void Report(Update update) => Last = update.Status;
 }

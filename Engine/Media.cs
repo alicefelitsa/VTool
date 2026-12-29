@@ -60,7 +60,11 @@ public record Job
     public int Percent { get; init; } = 25;
     public int Position { get; init; } = 3;
 }
-public record Update(double Fraction, string Status);
+public record Update(double Fraction, string Status)
+{
+    public string Pipeline { get; init; } = "";
+    public string Diagnostic { get; init; } = "";
+}
 public interface IProcessor
 {
     Task<Source> Inspect(string file, CancellationToken ct = default);
@@ -127,6 +131,10 @@ public partial class Processor : IProcessor
                 throw new IOException("输出磁盘空间不足，请更换输出目录或释放空间。");
             if (err.Contains("corrupt input", StringComparison.OrdinalIgnoreCase) || err.Contains("Invalid data found", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("文件损坏或数据不完整。\n" + err);
+            if (tool == "ffmpeg" && new[] { "hwaccel", "hwdownload", "hwupload", "device creation", "device setup",
+                "scale_qsv", "scale_cuda", "scale_d3d11", "hardware device", "cuda", "d3d11", "hardware frame" }
+                .Any(term => err.Contains(term, StringComparison.OrdinalIgnoreCase)))
+                throw new PipelineFailure(err);
             if (tool == "ffmpeg" && (err.Contains("encoder", StringComparison.OrdinalIgnoreCase) ||
                 err.Contains("_qsv") || err.Contains("_amf") || err.Contains("_nvenc") || err.Contains("MFX")))
                 throw new EncoderFailure(err);
@@ -179,13 +187,20 @@ public partial class Processor : IProcessor
     static string Encoder(string codec, string device) => device == "cpu" ? codec switch { "hevc" => "libx265", "av1" => "libsvtav1", _ => "libx264" } : codec + "_" + device;
     public static async Task<bool> Supports(string codec, string device)
     {
-        using var timeout = new CancellationTokenSource(12000);
+        if (device == "qsv" && await FindQsv(codec, default) != null) return true;
+        return await ProbeEncoder(codec, device, [], default);
+    }
+
+    static async Task<bool> ProbeEncoder(string codec, string device, string[] setup, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(12));
         try
         {
-            await Execute("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "color=s=320x240", "-frames:v", "2", "-c:v", Encoder(codec, device), "-f", "null", "-"], timeout.Token);
+            await Execute("ffmpeg", ["-v", "error", .. setup, "-f", "lavfi", "-i", "color=s=320x240", "-frames:v", "2", "-c:v", Encoder(codec, device), "-f", "null", "-"], timeout.Token);
             return true;
         }
-        catch { return false; }
+        catch when (!ct.IsCancellationRequested) { return false; }
     }
 
     static Track[] SelectTracks(IEnumerable<Track> source, string rule)
@@ -326,6 +341,7 @@ public partial class Processor : IProcessor
         var source = await Inspect(job.Files[0], ct);
         Check(source.Tracks.Any(t => t.Type == "video"), "未找到视频流");
         CheckContainer(job, source);
+        Accelerator? selected = null;
         string device = job.Device;
         if (job.Fast) device = "cpu";
         if (device == "auto" && preferred.TryGetValue(job.Codec, out var cached)) device = cached;
@@ -335,7 +351,12 @@ public partial class Processor : IProcessor
             foreach (string candidate in new[] { "nvenc", "qsv", "amf" })
             {
                 ct.ThrowIfCancellationRequested();
-                if (await Supports(job.Codec, candidate)) { device = candidate; break; }
+                if (candidate == "qsv") selected = await FindQsv(job.Codec, ct);
+                if (selected != null || await ProbeEncoder(job.Codec, candidate, [], ct))
+                {
+                    device = candidate;
+                    break;
+                }
             }
         }
         Check(source.Duration > 0 && double.IsFinite(source.Duration), "视频时长无效");
@@ -346,13 +367,31 @@ public partial class Processor : IProcessor
         {
             try
             {
-                await Render(job, source, device, dir, progress, ct);
-                if (!job.Fast && job.Device == "auto") preferred[job.Codec] = device;
+                if (device == "qsv") selected ??= await FindQsv(job.Codec, ct);
+                var gpu = selected ?? Accelerator.For(device);
+                var stage = Pipeline.Accelerated;
+                while (true)
+                {
+                    try
+                    {
+                        await Render(job, source, device, dir, progress, ct, gpu, stage);
+                        break;
+                    }
+                    catch (PipelineFailure ex) when (gpu != null && !ct.IsCancellationRequested)
+                    {
+                        stage++;
+                        if (stage > Pipeline.CpuInput) gpu = null;
+                        progress?.Report(new(0, "调整硬件处理路径，保留硬件编码") { Diagnostic = ex.Message });
+                        Directory.Delete(dir, true);
+                        Directory.CreateDirectory(dir);
+                    }
+                }
+                if (device != "cpu" && job.Device == "auto") preferred[job.Codec] = device;
             }
-            catch (EncoderFailure) when (device != "cpu" && job.Fallback && !ct.IsCancellationRequested)
+            catch (IOException e) when ((e is EncoderFailure or PipelineFailure) && device != "cpu" && job.Fallback && !ct.IsCancellationRequested)
             {
                 preferred.TryRemove(job.Codec, out _);
-                progress?.Report(new(0, "硬件处理失败，切换 CPU"));
+                progress?.Report(new(0, "硬件处理失败，切换 CPU") { Diagnostic = e.Message });
                 Directory.Delete(dir, true);
                 Directory.CreateDirectory(dir);
                 await Render(job, source, "cpu", dir, progress, ct);

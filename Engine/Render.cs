@@ -26,7 +26,8 @@ public partial class Processor
         return values;
     }
 
-    async Task Render(Job j, Source src, string dev, string dir, IProgress<Update>? progress, CancellationToken ct)
+    async Task Render(Job j, Source src, string dev, string dir, IProgress<Update>? progress, CancellationToken ct,
+        Accelerator? gpu = null, Pipeline stage = Pipeline.Accelerated)
     {
         bool split = j.Mode == Mode.Split, trim = j.Mode == Mode.Trim, compose = j.Mode == Mode.Compose;
         bool hls = split && j.Slice is Slice.HlsTs or Slice.HlsMp4;
@@ -143,6 +144,15 @@ public partial class Processor
                 if (j.External != "") await Rendition("SUBTITLES", subs.Length, "und", j.External, 0);
             }
         }
+        var hardware = new bool[sources.Count];
+        if (gpu != null && stage != Pipeline.CpuInput)
+            for (int k = 0; k < sources.Count; k++)
+                hardware[k] = await gpu.CanDecode(sources[k], ct);
+        string Download(int k) => hardware[k] ? Accelerator.Download(sources[k].Video) + "," : "";
+        bool simple = stage == Pipeline.Accelerated && gpu != null && !join && !mix && !overlay &&
+            !text && !j.Burn && (!trim || j.Crop == "") && (src.Video.PixelFormat == "yuv420p" || !hardware[0]) &&
+            !src.Video.Rotated && (src.Video.Width | src.Video.Height) % 2 == 0 &&
+            Math.Abs(src.Video.DisplayAspect * src.Video.Height - src.Video.Width) < .01;
         for (int i = 0; i < heights.Length; i++)
         {
             int height = heights[i], w = src.Video.Width / 2 * 2, h = src.Video.Height / 2 * 2;
@@ -158,7 +168,12 @@ public partial class Processor
                 args.AddRange(["-max_error_rate","0"]);
             }
             if (j.Fast && start > 0) args.AddRange(["-ss", Num(start)]);
-            foreach (var s in sources) args.AddRange(["-i", s.Path]);
+            if (gpu != null) args.AddRange(gpu.Setup);
+            for (int k = 0; k < sources.Count; k++)
+            {
+                if (hardware[k]) args.AddRange(gpu!.Decode);
+                args.AddRange(["-i", sources[k].Path]);
+            }
             if (overlay || audioOnly) args.AddRange(["-i", j.Extra]);
             if (j.External != "" && !j.Burn && !hls) args.AddRange(["-i", j.External]);
             if (!j.Fast && start > 0) args.AddRange(["-ss", Num(start)]);
@@ -178,7 +193,7 @@ public partial class Processor
                 for (int k = 0; k < sources.Count; k++)
                 {
                     var s = sources[k];
-                    graph.Append($"[{k}:{s.Video.Index}]scale={w}:{h}:force_original_aspect_ratio=decrease:reset_sar=1:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{k}];");
+                    graph.Append($"[{k}:{s.Video.Index}]{Download(k)}scale={w}:{h}:force_original_aspect_ratio=decrease:reset_sar=1:force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,fps={fps},format=yuv420p,setpts=PTS-STARTPTS[v{k}];");
                     pins += $"[v{k}]";
                     if (join && joinSound)
                     {
@@ -196,10 +211,14 @@ public partial class Processor
             string x = j.Position % 2 == 0 ? "12" : "W-w-12", y = j.Position < 2 ? "12" : "H-h-12";
             if (overlay)
             {
-                filters.Add($"[1:v:0]scale={Math.Max(2, w * j.Percent / 200 * 2)}:-2[logo];[{video}][logo]overlay={x}:{y}:eof_action={(j.Layout == Layout.Pip ? "pass" : "repeat")}[combined]");
+                filters.Add($"[1:v:0]scale={Math.Max(2, w * j.Percent / 200 * 2)}:-2[logo];[{video}]{Download(0)}null[base];[base][logo]overlay={x}:{y}:eof_action={(j.Layout == Layout.Pip ? "pass" : "repeat")}[combined]");
                 video = "[combined]";
             }
             var vf = new List<string>();
+            bool gpuScale = simple && height > 0 && height != h;
+            bool directFrames = simple && (hardware[0] || gpuScale);
+            if (!directFrames && !join && !mix && !overlay && hardware[0])
+                vf.Add(Accelerator.Download(src.Video));
             if (text) vf.Add($"drawtext=fontfile='C\\:/Windows/Fonts/msyh.ttc':textfile=label.txt:expansion=none:fontcolor=white:borderw=2:fontsize={Math.Max(12, h * j.Percent / 500)}:x={x.Replace("W-w", "w-text_w")}:y={y.Replace("H-h", "h-text_h")}");
             if (trim && j.Crop != "")
             {
@@ -210,8 +229,16 @@ public partial class Processor
             if (!j.Fast)
             {
                 int outputHeight = height == 0 ? canvasLimit : height;
-                vf.Add(outputHeight > 0 ? $"scale=-2:{outputHeight}" : "scale=trunc(iw/2)*2:trunc(ih/2)*2");
-                vf.Add("format=yuv420p");
+                if (directFrames)
+                {
+                    if (!hardware[0]) vf.Add("format=nv12,hwupload");
+                    vf.Add(gpuScale ? gpu!.Scale(src.Video, outputHeight) : "null");
+                }
+                else
+                {
+                    vf.Add(outputHeight > 0 ? $"scale=-2:{outputHeight}" : "scale=trunc(iw/2)*2:trunc(ih/2)*2");
+                    vf.Add("format=yuv420p");
+                }
                 filters.Add((video.StartsWith('[') ? video : "[" + video + "]") + string.Join(',', vf) + "[out]");
                 video = "[out]";
                 args.AddRange(["-filter_complex", string.Join(';', filters)]);
@@ -274,13 +301,28 @@ public partial class Processor
                 if (j.Format is "mp4" or "mov") args.AddRange(["-movflags", "+faststart"]);
                 args.Add(variant + "." + j.Format);
             }
+            string decoder = !hardware.Any(x => x) ? "CPU" : gpu!.Device + (hardware.All(x => x) ? "" : "+CPU");
+            string card = gpu?.Name is { Length: > 0 } name ? name + " · " : "";
+            string pipeline = j.Fast ? "copy" : $"{card}{decoder} 解码 → {enc}";
+            string detail = pipeline + (gpuScale ? " · GPU 缩放" : "") + " · " + variant;
             double fraction = 0;
-            progress?.Report(new((double)i / heights.Length, enc + " · " + variant));
-            await Execute("ffmpeg", args, ct, wd, line =>
+            progress?.Report(new((double)i / heights.Length, detail) { Pipeline = pipeline });
+            try
             {
-                if (line.StartsWith("out_time_us=") && double.TryParse(line[12..], Inv, out double us)) fraction = Math.Clamp(us / 1e6 / length, 0, 1);
-                if (line.StartsWith("speed=")) progress?.Report(new((i + fraction) / heights.Length, $"{enc} · {variant} · {line[6..].Trim()}"));
-            });
+                await Execute("ffmpeg", args, ct, wd, line =>
+                {
+                    if (line.StartsWith("out_time_us=") && double.TryParse(line[12..], Inv, out double us)) fraction = Math.Clamp(us / 1e6 / length, 0, 1);
+                    if (line.StartsWith("speed=")) progress?.Report(new((i + fraction) / heights.Length,
+                        $"{detail} · {line[6..].Trim()}") { Pipeline = pipeline });
+                });
+            }
+            catch (IOException ex) when ((hardware.Any(x => x) || gpuScale) &&
+                (ex is EncoderFailure || ex.Message.Contains("Impossible to convert between the formats") ||
+                 ex.Message.Contains("Error reinitializing filters")))
+            {
+                // A hardware frame negotiation failure can be reported by the encoder.
+                throw new PipelineFailure(ex.Message);
+            }
             if (checkWmv && j.Mode==Mode.Encode && j.Format=="mp4")
             {
                 var result = await Inspect(Path.Combine(wd,variant+".mp4"),ct);

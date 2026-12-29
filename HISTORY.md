@@ -267,3 +267,12 @@
 - Desktop/OutputFeedback 仅在原始尺寸外加圆括号，例如「原始(1920×1080)」。保留乘号、批量说明与输出逻辑。同步 README 及 Tests/SourceRateSmoke。
 - Windows 本机 Release 零警告错误。1080p 与 720p 生成片验证四页、混合尺寸切换、裁剪及合成标注通过。三份 MP4 和双档 HLS 完整解码通过。未变更更新功能，未复测升级。
 - 正式版公开附件 SHA-256 及大小匹配，运行目录 834 个文件与正式包一致，单实例响应正常。已清理本轮测试文件、本地旧包及增量包。
+
+### [v0.2.35](https://github.com/alicefelitsa/VTool/releases/tag/v0.2.35) · 导出硬件加速与多显卡选择
+
+2026-12-29
+
+- 用户反馈 A770 机器仅看到 CPU 工作。旧版主要加速编码，未指定 Intel 适配器且会缓存 CPU 结果，尚不能据此确定该机根因。Engine 新增 DXGI 枚举，QSV 按专用显存降序尝试实际编码，自动选择仅缓存成功的硬件。
+- Engine/Acceleration、Media、Render 使用实际素材试解码，接入 CUDA、QSV、D3D11 硬解及缩放，匹配 NVENC、QSV、AMF。按需回到 CPU 滤镜和解码，保留硬件编码，编码失败按设置回退。Desktop 队列显示处理路径并记录回退，README 同步。无损复制、原画直切不走转码。
+- Windows 10、Intel UHD 770、FFmpeg 8.1.2，Verify.ps1 基础、回归、矩阵、细节和 WPF 桌面通过。测试中指定 hwupload 帧池会导致 D3D11 纹理创建失败，改用默认池。调整设备探测及诊断后 Release 构建零警告错误，基础 48 项通过，含自动及缓存选卡、QSV 硬解缩放编码、CPU 解码配 GPU 缩放、裁剪、字幕、拼接、加密 HLS、复制、取消和解码验证。
+- Arc A770 仅模拟多卡排序，NVIDIA 和 AMD 已检查参数和无设备回退，未在这些显卡及 Windows 11 实测。未涉及更新逻辑，未做升级测试。
