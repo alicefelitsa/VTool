@@ -20,8 +20,15 @@ public partial class MainWindow
             for(int i=0;i<4;i++)
             {
                 Nav.SelectedIndex=i;
-                Check(Bitrate.Text==(i==2?"":(1000+i).ToString()),"restore page "+i);
+                Check(Bitrate.Text=="" && QualityId==AutoQuality && Format.SelectedIndex==0 &&
+                    Codec.SelectedIndex==0 && Fps.SelectedIndex==0 && SizeTarget.SelectedIndex==0 &&
+                    SelectedHeights().SequenceEqual([0]) && Fallback.IsChecked==true &&
+                    AudioRule.SelectedIndex==0 && SubRule.SelectedIndex==0 && ExportName.Text=="" &&
+                    preferredDevice=="auto" && !Fast.IsChecked.GetValueOrDefault(),"restore page "+i);
             }
+            Check(Output.Text==Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),"VTool"),"default output");
+            Check(queue.Single().Job.Crop=="40,60,640,360" && queue.Single().Job.Output==folder,"queue survives restart");
+            Check(HlsSeconds.Text=="6" && Extra.Text=="" && Crop.Text=="","restart specific fields");
             return;
         }
         var a=assets.Single();
@@ -139,6 +146,14 @@ public partial class MainWindow
         Nav.SelectedIndex=0;
         await incoming;
         Check(!CropEditor.IsVisible && cropRequest==null && Crop.Text=="","discard stale frame on navigation");
-        ClearQueueIfConfirmed(_=>true);
+        SaveSettings();
+        Check(store.Load<string>("outputDirectory")==null && pages.Keys.All(k=>store.Load<PageOptions>("page."+k)==null),
+            "no persisted edits");
+        // Simulate both legacy layouts before the second cold start.
+        foreach(var page in pages.Keys) store.Save("page."+page,new PageOptions{Quality=1,Rate="800",Device="cpu",Heights=[480]});
+        store.Save("prefs",new Job {Files=[],Output=folder,Bitrate=1234});
+        store.Save("device","cpu");
+        store.Save("targetPercent",50);
+        store.Save("outputDirectory",folder);
     }
 }

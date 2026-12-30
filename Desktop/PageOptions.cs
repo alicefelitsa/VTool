@@ -7,7 +7,7 @@ namespace Studio;
 public partial class MainWindow
 {
     const int AutoQuality = 4;
-    // Preserve saved IDs (18/22/28/32/auto) even though auto is first in the menu.
+    // Map preset IDs (18/22/28/32/auto) even though auto is first in the menu.
     int QualityId
     {
         get => Quality.SelectedIndex == 0 ? AutoQuality : Quality.SelectedIndex - 1;
@@ -37,7 +37,8 @@ public partial class MainWindow
         public bool Burn { get; init; }
     }
 
-    readonly Dictionary<Mode, PageOptions> pages = [];
+    // Edits live only for the current window. Queued jobs have their own snapshots.
+    readonly Dictionary<Mode, PageOptions> pages = Enum.GetValues<Mode>().ToDictionary(m => m, _ => new PageOptions());
     bool applyingPage;
     int detectionId;
     string preferredDevice="auto";
@@ -54,36 +55,6 @@ public partial class MainWindow
         Target=SizeTarget.SelectedIndex, Rate=Bitrate.Text, Audio=AudioRule.SelectedIndex, Subs=SubRule.SelectedIndex,
         AudioIds=CheckedIds(AudioTracks), SubIds=CheckedIds(SubTracks), External=External.Text, Burn=Burn.IsChecked==true
     };
-
-    void LoadPages()
-    {
-        preferredDevice=store.Load<string>("device") ?? "auto";
-        foreach (var page in Enum.GetValues<Mode>())
-        {
-            var saved=store.Load<PageOptions>("page."+page);
-            saved ??= page==Mode.Encode ? CapturePage() with { Device=preferredDevice } : new PageOptions();
-            // Older versions saved standard even on untouched pages. Keep the earlier split migration independent.
-            if (saved.Quality==1 && !store.Load<bool>(page==Mode.Split ? "splitAutoDefault" : "sourceRateDefault"))
-                saved=saved with { Quality=AutoQuality };
-            pages[page]=saved;
-        }
-        ApplyPage(pages[Mode.Encode]);
-    }
-
-    void SavePages()
-    {
-        pages[mode]=CapturePage();
-        foreach (var (page,p) in pages)
-        {
-            // Do not carry stream numbers or subtitle files over to unrelated media on restart.
-            store.Save("page."+page,p with {
-                Audio=p.Audio==5 ? 0 : p.Audio, Subs=p.Subs==5 ? 0 : p.Subs,
-                Name="", AudioIds=[], SubIds=[], External="", Burn=false, Fast=false
-            });
-        }
-        store.Save("splitAutoDefault",true);
-        store.Save("sourceRateDefault",true);
-    }
 
     void EnsureHeightSelected()
     {

@@ -87,9 +87,9 @@ public partial class MainWindow : Window
         foreach (int n in new[] { 0, 2160, 1440, 1080, 720, 480 })
             Sizes.Children.Add(new CheckBox { Tag = n, Content = n == 0 ? "原始" : n + "p", IsChecked = n == 0 });
         Output.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "VTool");
-        Restore();
+        dark = store.Load<bool>("dark");
         SetupOutputFeedback();
-        LoadPages();
+        ApplyPage(pages[mode]);
         ApplyTheme();
         Nav.SelectedIndex = 0;
         foreach (var selector in new System.Windows.Controls.Primitives.Selector[] { Nav, SliceType, HlsFormat, SliceMode, LayoutMode, AudioRule, SubRule })
@@ -192,25 +192,11 @@ public partial class MainWindow : Window
     }
     void SaveSettings()
     {
-        SavePages();
-        store.Save("outputDirectory",Output.Text);
         store.Save("dark", dark);
         store.Save("preview", new Playback((int)Volume.Value, muted, ForceSoftware.IsChecked != true));
         store.Save("sidebarHidden", Sidebar.Visibility == Visibility.Collapsed);
     }
     int[] SelectedHeights() => Sizes.Children.Cast<CheckBox>().Where(c => c.IsChecked == true).Select(c => (int)c.Tag).ToArray();
-    void Restore()
-    {
-        dark = store.Load<bool>("dark");
-        if (store.Load<string>("outputDirectory") is string output) { Output.Text=output; return; }
-        if (store.Load<Job>("prefs") is not Job p) return;
-        Output.Text = p.Output; Codec.SelectedIndex = Array.IndexOf(codecs, p.Codec); Format.SelectedIndex = Array.IndexOf(formats, p.Format);
-        QualityId = p.Quality; Fps.SelectedIndex = p.Fps;
-        AudioRule.SelectedIndex = p.Audio == "5" ? 0 : int.Parse(p.Audio);
-        SubRule.SelectedIndex = p.Subs == "5" ? 0 : int.Parse(p.Subs);
-        Bitrate.Text = p.Bitrate == 0 ? "" : p.Bitrate.ToString(); Fallback.IsChecked = p.Fallback;
-        foreach (CheckBox c in Sizes.Children) c.IsChecked = p.Heights.Contains((int)c.Tag);
-    }
     async Task Detect(string? requested=null)
     {
         string codec = codecs[Codec.SelectedIndex];

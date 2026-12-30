@@ -277,3 +277,10 @@
 - Windows 10、Intel UHD 770、FFmpeg 8.1.2，Verify.ps1 基础、回归、矩阵、细节和 WPF 桌面通过。测试中指定 hwupload 帧池会导致 D3D11 纹理创建失败，改用默认池。调整设备探测及诊断后 Release 构建零警告错误，基础 48 项通过，含自动及缓存选卡、QSV 硬解缩放编码、CPU 解码配 GPU 缩放、裁剪、字幕、拼接、加密 HLS、复制、取消和解码验证。
 - Arc A770 仅模拟多卡排序，NVIDIA 和 AMD 已检查参数和无设备回退，未在这些显卡及 Windows 11 实测。未涉及更新逻辑，未做升级测试。
 - 4ec3fdf 已发布为最新稳定版，完整包与增量包的大小、SHA-256 和版本标签核验通过。运行目录 834 项与正式包一致，单实例响应正常。本轮测试目录、本地旧包和增量包已永久清理。
+
+### [v0.2.36](https://github.com/alicefelitsa/VTool/releases/tag/v0.2.36) · 重启恢复默认处理参数
+
+2026-12-31
+
+- 旧版入队和退出时保存各页处理参数，再次启动后沿用上次操作。Desktop/MainWindow、PageOptions、OutputFeedback 改为只在当前窗口保留四页编辑内容，启动时使用默认参数及系统视频目录下的 VTool 文件夹。不再读写旧参数键，保留原数据库、队列任务快照、界面和播放偏好。同步 README。
+- Windows 10 本机 Release 零警告错误。Tests/CropSmoke 隔离启动两次，验证旧配置被忽略、四页独立、重启默认值及队列参数不变。Tests/SourceRateSmoke 验证原片码率、分辨率和批量任务，生成的转码、裁剪、合成 MP4 和 HLS 全部解码通过。核对新状态库不含处理参数及输出目录键。未测 Windows 11，更新流程未变，跳过升级实测。

@@ -54,7 +54,7 @@ public partial class MainWindow
     void SetupOutputFeedback()
     {
         Init(SizeTarget, targets.Select(n => n == 0 ? "不限制" : $"压缩至原片的 {n}%").ToArray());
-        SizeTarget.SelectedIndex = Math.Max(0, Array.IndexOf(targets, store.Load<int>("targetPercent")));
+        SizeTarget.SelectedIndex = 0;
         Format.SelectionChanged += (_,_) => { if (!applyingPage) CopyFormat.SelectedIndex=Format.SelectedIndex; };
         CopyFormat.SelectionChanged += (_,_) => { if (!applyingPage) Format.SelectedIndex=CopyFormat.SelectedIndex; };
         foreach (var selector in new Selector[] { SizeTarget, Quality, Format, CopyFormat, Codec })

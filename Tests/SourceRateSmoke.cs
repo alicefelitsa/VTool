@@ -15,15 +15,6 @@ public partial class MainWindow
         Check(ReferenceLevel(1080,4000)=="26" && ReferenceLevel(1080,5200)=="22" &&
               ReferenceLevel(1080,8000)=="≤18" && ReferenceLevel(1080,1000)=="≥32","reference levels");
         Check(UseSourceRate && pages.Values.All(p=>p.Quality==AutoQuality),"new defaults");
-        foreach(var page in Enum.GetValues<Mode>()) store.Save("page."+page,new PageOptions{Quality=1});
-        LoadPages();
-        Check(pages.Values.All(p=>p.Quality==AutoQuality),"migrate all");
-        store.Save("page.Split",new PageOptions{Quality=0});
-        LoadPages();
-        Check(pages[Mode.Split].Quality==0,"preserve high quality");
-        store.Save("page.Split",new PageOptions{Quality=1});
-        LoadPages();
-        Check(pages[Mode.Split].Quality==AutoQuality,"migrate standard");
         Nav.SelectedIndex=1;
         Check(Quality.SelectedIndex==0 && Quality.SelectedItem==sourceRateOption,"auto first");
         for(int i=0;i<4;i++)
@@ -47,9 +38,7 @@ public partial class MainWindow
         }
         foreach(var page in pages.Keys.ToArray()) pages[page]=pages[page] with {Quality=1};
         QualityId=1;
-        SavePages();
         Nav.SelectedIndex=0;
-        LoadPages();
         Check(pages.Values.All(p=>p.Quality==1),"remember explicit standard");
         var sizes=Sizes.Children.Cast<CheckBox>().ToDictionary(c=>(int)c.Tag);
         Check(sizes.Keys.SequenceEqual([0,2160,1440,1080,720,480]),"output height choices");
@@ -70,19 +59,6 @@ public partial class MainWindow
             Check(VisibleSizes().SequenceEqual(sizes.Keys.Where(h=>h<limit)),"unique resolutions "+limit);
         }
         UpdateHeightChoices();
-        foreach(int removed in new[]{4320,360,240,2160,1440,1080})
-        foreach(int[] legacy in new int[][] { [removed], [removed,720] })
-        {
-            foreach(var page in Enum.GetValues<Mode>()) store.Save("page."+page,new PageOptions{Heights=legacy});
-            LoadPages();
-            foreach(int tab in new[]{0,1,2,3,0})
-            {
-                Nav.SelectedIndex=tab;
-                Check(SelectedHeights().SequenceEqual([legacy.Length==1 ? 0 : 720]),"legacy heights "+mode);
-            }
-        }
-        foreach(var page in Enum.GetValues<Mode>()) store.Save("page."+page,new PageOptions{Heights=[]});
-        LoadPages();
         foreach(int tab in new[]{0,1,2,3})
         {
             Nav.SelectedIndex=tab;
@@ -103,9 +79,7 @@ public partial class MainWindow
             sizes[0].IsChecked=false;
         }
         Nav.SelectedIndex=0;
-        SavePages();
-        ResetPage(this,new());
-        LoadPages();
+        Check(SelectedHeights().SequenceEqual([720]),"session heights");
         foreach(int tab in new[]{1,2,3,0})
         {
             Nav.SelectedIndex=tab;
