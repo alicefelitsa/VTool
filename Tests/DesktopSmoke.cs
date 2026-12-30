@@ -217,6 +217,40 @@ public partial class MainWindow
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS copy warning, audio selection, MKV copy, MP4 encode");
                     Close();return;
                 }
+                if(Environment.GetEnvironmentVariable("VTOOL_CODEC_TEST")=="1"){
+                    void VerifyCodecs(string expected)
+                    {
+                        UpdateLayout();
+                        if(SourceCodecs.Text!=expected || SourceCodecs.IsVisible!=(expected!="") ||
+                            expected!="" && (SourceCodecs.ActualWidth<SourceCodecs.DesiredSize.Width-13 || Status.ActualWidth<50))
+                            throw new Exception($"编码栏异常 {SourceCodecs.Text} / {expected}");
+                    }
+                    var root=Path.GetDirectoryName(assets.Single().Path)!;
+                    await Import([Path.Combine(root,"multi.mkv"),Path.Combine(root,"silent.mp4")]);
+                    for(int i=0;i<4;i++){
+                        Nav.SelectedIndex=i;
+                        Files.SelectedIndex=0;
+                        VerifyCodecs("视频 H.264  ·  音频 AAC");
+                        Files.SelectedIndex=1;
+                        VerifyCodecs("视频 H.265  ·  音频 AAC / MP3");
+                        if(SourceCodecs.ToolTip is not string tip || !tip.Contains("音轨 3  AAC"))
+                            throw new Exception("缺少音轨明细");
+                        Files.SelectedIndex=2;
+                        VerifyCodecs("视频 MPEG-4  ·  音频 无音轨");
+                    }
+                    Width=MinWidth;Height=MinHeight;
+                    Files.SelectedIndex=1;
+                    foreach(bool night in new[]{false,true}){
+                        if(dark!=night) ThemeClick(this,new());
+                        await Task.Delay(250);
+                        VerifyCodecs("视频 H.265  ·  音频 AAC / MP3");
+                        Capture(night?"dark":"light");
+                    }
+                    assets.Clear();
+                    VerifyCodecs("");
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS codecs");
+                    Close();return;
+                }
                 if(Environment.GetEnvironmentVariable("VTOOL_RATE_TEST")=="1"){
                     await SourceRateSmoke(folder,Capture);
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS source rate and crop controls");

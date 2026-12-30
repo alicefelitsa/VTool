@@ -396,6 +396,31 @@ public partial class MainWindow : Window
         AssetUp.IsEnabled = count == 1 && Files.SelectedIndex > 0;
         AssetDown.IsEnabled = count == 1 && Files.SelectedIndex < assets.Count - 1;
     }
+    void ShowSourceCodecs(Source? source)
+    {
+        static string Label(string codec) => codec switch
+        {
+            "h264" => "H.264", "hevc" => "H.265", "aac_latm" => "AAC (LATM)",
+            "ac3" => "AC-3", "eac3" => "E-AC-3", "mpeg4" => "MPEG-4",
+            "" or "unknown" => "未知", _ => codec.ToUpperInvariant()
+        };
+
+        ShowIt(SourceCodecs, source != null);
+        if (source == null)
+        {
+            SourceCodecs.Text = "";
+            SourceCodecs.ToolTip = null;
+            return;
+        }
+
+        var video = Label(source.Video.Codec);
+        var audio = source.Audio.Select(t => Label(t.Codec)).ToArray();
+        var summary = audio.Length == 0 ? "无音轨" : string.Join(" / ", audio.Distinct());
+        SourceCodecs.Text = $"视频 {video}  ·  音频 {summary}";
+        SourceCodecs.ToolTip = string.Join(Environment.NewLine, new[] { $"原片视频编码  {video}" }
+            .Concat(audio.Select((codec, i) => $"音轨 {i + 1}  {codec}")));
+    }
+
     void SelectFile()
     {
         EndCrop();
@@ -405,6 +430,7 @@ public partial class MainWindow : Window
         pendingPausedSeek = null;
         seekDelay.Stop(); timer.Stop(); player.Stop(); ShowIt(View, false); ShowIt(Placeholder, true); Seek.Value = 0; Clock.Text = "00:00:00 / 00:00:00"; SetPlaying(false);
         AudioTracks.Children.Clear(); SubTracks.Children.Clear();
+        ShowSourceCodecs(previewAsset?.Source);
         if (Files.SelectedItem is not Asset a) { UpdateRateHint(); return; }
         Seek.Maximum = a.Source.Duration;
         foreach (var t in a.Source.Audio.Concat(a.Source.Subs))
