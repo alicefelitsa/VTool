@@ -15,6 +15,7 @@ public partial class MainWindow
             if(!ok) throw new Exception(label+" · "+CropHint.Text);
             File.AppendAllText(marker,"PASS "+label+"\n");
         }
+        var lastOutput=Path.Combine(folder,"上次输出 目录");
         if(File.Exists(marker))
         {
             for(int i=0;i<4;i++)
@@ -26,11 +27,12 @@ public partial class MainWindow
                     AudioRule.SelectedIndex==0 && SubRule.SelectedIndex==0 && ExportName.Text=="" &&
                     preferredDevice=="auto" && !Fast.IsChecked.GetValueOrDefault(),"restore page "+i);
             }
-            Check(Output.Text==Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),"VTool"),"default output");
+            Check(Output.Text==lastOutput,"last output after restart");
             Check(queue.Single().Job.Crop=="40,60,640,360" && queue.Single().Job.Output==folder,"queue survives restart");
             Check(HlsSeconds.Text=="6" && Extra.Text=="" && Crop.Text=="","restart specific fields");
             return;
         }
+        Check(Output.Text==Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),"VTool"),"default output");
         var a=assets.Single();
         Output.Text=folder;
         foreach (string invalid in new[]{"../x","CON","x:ads","a.","LPT1.txt"})
@@ -147,13 +149,16 @@ public partial class MainWindow
         await incoming;
         Check(!CropEditor.IsVisible && cropRequest==null && Crop.Text=="","discard stale frame on navigation");
         SaveSettings();
-        Check(store.Load<string>("outputDirectory")==null && pages.Keys.All(k=>store.Load<PageOptions>("page."+k)==null),
-            "no persisted edits");
+        Check(store.Load<string>("outputDirectory")==folder && pages.Keys.All(k=>store.Load<PageOptions>("page."+k)==null),
+            "only output persisted");
+        Output.Text="";
+        SaveSettings();
+        Check(store.Load<string>("outputDirectory")==folder,"empty input preserves last output");
         // Simulate both legacy layouts before the second cold start.
         foreach(var page in pages.Keys) store.Save("page."+page,new PageOptions{Quality=1,Rate="800",Device="cpu",Heights=[480]});
         store.Save("prefs",new Job {Files=[],Output=folder,Bitrate=1234});
         store.Save("device","cpu");
         store.Save("targetPercent",50);
-        store.Save("outputDirectory",folder);
+        Output.Text=Directory.CreateDirectory(lastOutput).FullName;
     }
 }

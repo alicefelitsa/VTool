@@ -86,7 +86,9 @@ public partial class MainWindow : Window
         Init(SubRule, "不保留内嵌字幕", "全部字幕", "第一条字幕", "中文字幕", "英文字幕", "按流编号勾选");
         foreach (int n in new[] { 0, 2160, 1440, 1080, 720, 480 })
             Sizes.Children.Add(new CheckBox { Tag = n, Content = n == 0 ? "原始" : n + "p", IsChecked = n == 0 });
-        Output.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "VTool");
+        var output = store.Load<string>("outputDirectory");
+        Output.Text = output != null && Path.IsPathFullyQualified(output)
+            ? output : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "VTool");
         dark = store.Load<bool>("dark");
         SetupOutputFeedback();
         ApplyPage(pages[mode]);
@@ -192,6 +194,7 @@ public partial class MainWindow : Window
     }
     void SaveSettings()
     {
+        if (Path.IsPathFullyQualified(Output.Text)) store.Save("outputDirectory", Output.Text);
         store.Save("dark", dark);
         store.Save("preview", new Playback((int)Volume.Value, muted, ForceSoftware.IsChecked != true));
         store.Save("sidebarHidden", Sidebar.Visibility == Visibility.Collapsed);
