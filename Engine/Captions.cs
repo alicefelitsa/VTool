@@ -85,7 +85,10 @@ public partial class Processor
                 if (previous == text || (original != null && original.Text.Length >= 3 &&
                     text.Length > original.Text.Length && text.EndsWith(original.Text,StringComparison.Ordinal) && confidence >= .8))
                 {
-                    if (original == null) cues.Add(new(start,end,text));
+                    if (original == null)
+                    {
+                        if (!CaptionTiming.IsReplyEcho(cues,start,end,text)) cues.Add(new(start,end,text));
+                    }
                     else cues[cues.IndexOf(original)] = original with {Text=text, Start=Math.Max(from,start-650)};
                     break;
                 }
@@ -151,22 +154,15 @@ public partial class Processor
                     });
             }
             bool japanese = opt.DetectSpeech && languageHint=="ja";
-            bool light = japanese && !opt.Turbo;
-            // Base can loop on noise during temperature fallback. Use a bounded
-            // search for speech and an independent pass for sparse clips.
             bool sparse = japanese && src.Duration > 60 && probe.LastSpeech > 0 && probe.LastSpeech < src.Duration*350;
-            // Base mishears more words if adjacent sentences are padded into
-            // each other. Keep the ordinary gate for speech-heavy recordings.
-            bool dense = light && !sparse && probe.FrequentSpeech(src.Duration);
-            string[] search = light && !dense ? ["-nf","-bs","3"] : [];
-            var vad = !japanese || dense ? normal : sparse ? Vad("0.008","450","380") : Vad("0.035","650","480");
-            var timing = new CaptionTiming(japanese ? probe.FirstSpeech : 0);
+            var vad = !japanese ? normal : sparse ? Vad("0.008","450","380") : Vad("0.035","650","480");
+            var timing = japanese ? new CaptionTiming(probe.FirstSpeech,probe) : new CaptionTiming();
             string[] detection = opt.DetectSpeech
                 ? ["-ojf", "-ml", "1000", ..vad, "-mc", "0"]
                 : ["-oj", "-np"];
             Report(.06, opt.DetectSpeech ? "检测人声并识别对白" : "本地识别对白");
             await Execute(whisper, ["-m",model,"-f","audio.wav","-l",languageHint,
-                "-t",threads,"-of","speech",..detection,..search],ct,dir,
+                "-t",threads,"-of","speech",..detection],ct,dir,
                 line =>
                 {
                     if (line.StartsWith('[') && line.Length>13 && TimeSpan.TryParse(line[1..13],Inv,out var t) && src.Duration>0)
@@ -196,22 +192,20 @@ public partial class Processor
             Check(cues.Count>0,"没有识别到有效对白，请检查音轨和语言，或关闭人声检测重试。");
             if (japanese)
             {
-                if (light) CaptionTiming.CleanBase(cues,probe.FirstSpeech);
-                else cues.RemoveAll(c=>CaptionTiming.Vocalization(c.Text));
+                cues.RemoveAll(c=>CaptionTiming.Vocalization(c.Text));
                 Report(.51,"复核短句");
                 await RecoverReplies(dir,model,timing,cues,ct);
                 if (sparse && timing.LastSpeech > probe.LastSpeech + 10000)
                 {
                     Report(.52,"复核稀疏对白");
                     await Execute(whisper, ["-m",model,"-f","audio.wav","-l","ja","-t",threads,
-                        "-mc","0","-np","-ojf","-of","continuous",..search],ct,dir);
+                        "-mc","0","-np","-ojf","-of","continuous"],ct,dir);
                     using var continuous = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(dir,"continuous.json"),ct));
                     CaptionTiming.FillGaps(cues, continuous.RootElement.GetProperty("transcription"), (long)(src.Duration*1000));
                 }
                 // Padding in the sensitive pass can merge a brief answer with
                 // the question. Recheck only empty nearby spans from normal VAD.
                 await RecoverReplies(dir,model,probe,cues,ct,nearbyOnly:true);
-                if (light) CaptionTiming.CleanBase(cues);
                 Check(cues.Count>0,"没有识别到有效对白，请检查音轨或语言。");
                 timing.FinishUtterance(cues,(long)(src.Duration*1000));
             }

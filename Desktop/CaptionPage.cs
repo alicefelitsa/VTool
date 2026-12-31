@@ -24,9 +24,8 @@ public partial class MainWindow
         Init(CaptionFormat, "外挂字幕 · SRT", "可开关字幕 · 仅 MKV", "烧录到画面 · 仅视频");
         CaptionFormat.SelectionChanged += (_, _) => RefreshCaptionOutput();
         RefreshCaptionOutput();
-        Init(RecognitionModel, "高精度 · Whisper Turbo", "轻量 · Whisper Base");
         Init(SpeechTrack, "第 1 条音轨");
-        foreach (var box in new[]{Spoken, TranslateTo, CaptionContent, RecognitionModel})
+        foreach (var box in new[]{Spoken, TranslateTo, CaptionContent})
             box.SelectionChanged += (_, _) => RefreshModelInfo();
         DetectSpeech.Checked += (_, _) => RefreshModelInfo();
         DetectSpeech.Unchecked += (_, _) => RefreshModelInfo();
@@ -60,7 +59,7 @@ public partial class MainWindow
     }
 
     CaptionOptions CaptionSettings() => new(Spoken.SelectedIndex == 0 ? "auto" : Languages[Spoken.SelectedIndex-1],
-        RecognitionModel.SelectedIndex == 0, (CaptionText)CaptionContent.SelectedIndex,
+        (CaptionText)CaptionContent.SelectedIndex,
         (CaptionOutput)CaptionFormat.SelectedIndex, Audio: SpeechTrack.SelectedIndex,
         Target: Languages[TranslateTo.SelectedIndex], DetectSpeech: DetectSpeech.IsChecked == true,
         JapaneseModel: JapaneseModel.IsChecked == true);
@@ -79,7 +78,7 @@ public partial class MainWindow
 
     void ResetCaptions(object sender, RoutedEventArgs e)
     {
-        foreach (var box in new[]{Spoken,TranslateTo,CaptionContent,CaptionFormat,SpeechTrack,RecognitionModel})
+        foreach (var box in new[]{Spoken,TranslateTo,CaptionContent,CaptionFormat,SpeechTrack})
             box.SelectedIndex = 0;
         DetectSpeech.IsChecked = true;
         JapaneseModel.IsChecked = true;
@@ -90,9 +89,6 @@ public partial class MainWindow
 
     void RefreshModelInfo()
     {
-        bool cantonese = Spoken.SelectedIndex == Array.IndexOf(Languages, "yue")+1;
-        RecognitionModel.IsEnabled = !cantonese;
-        if (cantonese) RecognitionModel.SelectedIndex = 0;
         var settings = CaptionSettings();
         TranslateTo.IsEnabled = settings.Text != CaptionText.Original;
         bool japanese = TranslateTo.IsEnabled && settings.Target == "zh" && settings.Language is "auto" or "ja";

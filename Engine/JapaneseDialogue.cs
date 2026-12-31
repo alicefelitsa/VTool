@@ -38,6 +38,10 @@ internal sealed class JapaneseLocalization(IReadOnlyList<Cue> source)
             if (recent.TryGetValue(key,out var prior) && index>prior.Index &&
                 index-prior.Index<=2 && source[index].Start-source[prior.Index].End<=2200)
                 result=prior.Text;
+            else if (index>0 && source[index].Start-source[index-1].End<=1000 &&
+                Regex.IsMatch(key,@"^あ[ぁあー~～]*、") &&
+                recent.TryGetValue(key[(key.IndexOf('、')+1)..],out var answer) && answer.Index==index-1)
+                result=(result.StartsWith("啊，",StringComparison.Ordinal)?"啊，":"")+answer.Text;
             recent[key]=(index,result);
         }
         return result;
@@ -82,6 +86,40 @@ internal sealed class JapaneseLocalization(IReadOnlyList<Cue> source)
         if (compact.Contains("張っています") && Regex.IsMatch(compact,"腰|肩|筋肉"))
             translation=Regex.Replace(translation,@"^它贴在(腰部|肩部|肌肉)(?:的位置)?吧","您$1这一带有点紧绷");
         if (compact is "かしこまりました" or "承知しました") return "好的，明白了。";
+        // A long run of vowel tokens may precede real words on the same cue.
+        // Suppress the repeated Chinese filler without truncating the words.
+        if (Regex.IsMatch(compact,@"^[あぁー]{6,}[ぁ-ヺ一-鿿]"))
+            translation=Regex.Replace(translation,@"^[啊阿呀哈哇，、~～…—\s]{5,}(?=[一-鿿])","啊，");
+        if (Regex.IsMatch(compact,@"^この(?:辺|あたり)に(?:壺|ツボ|つぼ)があるんです(?:よ)?$"))
+        {
+            var context=Previous(index,12,90000);
+            if (Regex.IsMatch(context,"ほぐ|凝り|マッサージ|指圧") && !Regex.IsMatch(context,"陶器|花瓶|骨董|焼き物"))
+                return "这一带有个穴位。";
+        }
+        if (compact=="敏感ちゃんなんですね") return "原来您这么敏感啊。";
+        // Keep product terms and quantities together. Avoid rewriting other
+        // items in comparisons or turning a relative price into a markup.
+        if (compact.Contains("マスカラ") && !Regex.IsMatch(compact,"アイシャド|アイメイク|アイライナー|マスカラ以外"))
+        {
+            if (compact.Contains("ウォータープルーフのマスカラ"))
+                translation=Regex.Replace(translation,@"(?:水润型|防水[型的]?|耐水性)?眼影","防水睫毛膏");
+            else translation=translation.Replace("眼影","睫毛膏");
+        }
+        if (compact.StartsWith("次は") && Regex.IsMatch(compact,"これは|次はこの|次はこちら"))
+            translation=Regex.Replace(translation,@"^下次(使用的是|是|介绍的是)","接下来$1");
+        if (Regex.IsMatch(compact,@"をお持ちし(?:てる|ている|ました|ます)(?:んで|ので)?$"))
+            translation=Regex.Replace(translation,@"^(?:您|你)(?:拥有|带来|带有|有)(?:了)?(?!没|点|些|空)","我带来了");
+        var multiple=Regex.Match(compact,@"^(?:だいたい|約)?("+Num+@")倍(?:ぐらい|くらい)?の値段(?:がつきます|になります|です)(?:ので|から)?$");
+        if (multiple.Success)
+        {
+            bool approx=Regex.IsMatch(compact,"だいたい|約|ぐらい|くらい");
+            return $"价格{(approx?"大概":"")}是现在的{multiple.Groups[1].Value}倍。";
+        }
+        if (Regex.IsMatch(compact,@"ずるいんじゃない(?:かしら|の)?$"))
+            translation=translation.Replace("不道德","不公平");
+        if (Regex.IsMatch(compact,@"^(?:ちょっと)?何(?:を)?飛ばして(?:る|ん)のよ汚い(?:わ|まで)?$") &&
+            Regex.IsMatch(Previous(index,3,15000),"水|飛び散|おしっこ|ジュース|泥"))
+            return "喂，你把什么溅过来了？真脏。";
         var months = Months.Match(line);
         if (months.Success)
         {
@@ -121,11 +159,31 @@ internal sealed class JapaneseLocalization(IReadOnlyList<Cue> source)
         var address = Address.Match(compact);
         if (address.Success && translation.Contains("さん"))
             return (address.Groups["lead"].Value=="ほら" ? "你看，" : "")+address.Groups["name"].Value+"。";
+        if (address.Success && translation.TrimEnd('，','。','！')==address.Groups["name"].Value+"同学" &&
+            !Regex.IsMatch(Previous(index,3,15000),"学校|先生|授業|学生|生徒|クラス"))
+            return address.Groups["name"].Value+"，";
+        if (compact.Contains("さん") && translation.Contains("さん"))
+            translation=Regex.Replace(translation,@"(?<=[一-鿿])さん(?=[一-鿿，。！？、]|$)","");
         if (compact is "今ご在宅でしょうか" or "ご在宅ですか" && Previous(index,1,3500).Contains("いらっしゃいます"))
             return "现在在家吗？";
         if (Regex.IsMatch(compact,@"^(ちょっと)?買い物に?行ってて$")) return "出去买东西了。";
+        if (compact.Contains("うちの会社"))
+            translation=translation.Replace("我家公司","我们公司");
         if (compact.Contains("うちのやつ") && Regex.IsMatch(Previous(index,5,30000),"奥様|奥さん|ご主人"))
-            translation=translation.Replace("那个家伙","我家那位").Replace("我家的人","我家那位");
+            translation=translation.Replace("已经有人","我家那位").Replace("那个家伙","我家那位").Replace("我家的人","我家那位");
+        if (Regex.IsMatch(compact,@"^(?:ちょっと|まだ)?戻って(?:こ|来)なくて$"))
+            return "还没回来。";
+        if (Regex.IsMatch(compact,@"^(?:また)?(?:後で|あとで)伺おうと思って$") &&
+            Regex.IsMatch(Previous(index,10,45000),"お宅|ご主人|奥様|留守|戻って"))
+            return "我想晚点再来拜访。";
+        if (compact.Contains("行っとけばよかった") || compact.Contains("行っておけばよかった"))
+            translation=Regex.Replace(translation,@"^还不如去(.+?)呢[。！]?$","早知道就先去$1了。");
+        if (Regex.IsMatch(compact,@"^(?:うちの|私の)?娘が(?:今)?手(?:が|を)?[離放]せなくて$"))
+            return "我女儿现在抽不开身。";
+        if (Regex.IsMatch(compact,@"^(?:ちょっと)?(?:お姉さん|お兄さん)?後ろ(?:を)?向いて(?:もらう|ください|もらえますか)$"))
+            return "麻烦转过身去。";
+        if (Regex.IsMatch(compact,@"^(?:できれば)?(?:内密|大密)にして(?:いただけません(?:でしょう)?か|ください)$"))
+            return compact.StartsWith("できれば",StringComparison.Ordinal) ? "可以的话，能请您保密吗？" : "请您保密。";
         if (compact.Contains("ご主人") && !compact.Contains("私の"))
             translation=translation.Replace("你们的丈夫","您先生").Replace("那位主人","那位先生");
         if (compact.Contains("ご主人もぜひ") && compact.Contains("みてください"))
@@ -156,8 +214,14 @@ internal sealed class JapaneseLocalization(IReadOnlyList<Cue> source)
             if (suffix.Success && compact.EndsWith(suffix.Groups[1].Value+"さん",StringComparison.Ordinal))
                 translation=translation.Remove(suffix.Groups[2].Index,2);
         }
+        if (Regex.IsMatch(compact,@"^お?洗濯物(?:なら|に|は|のことは)言って(?:くだされば|くれれば)よかったのに$"))
+            return "洗衣服的事，您跟我说一声就好了。";
+        if (Regex.IsMatch(compact,@"^軽蔑したり(?:とか)?そんなことないんです(?:よ)?$") &&
+            Previous(index,1,2500).Contains("嫌いになったり"))
+            return "也没有看不起您的意思。";
         return compact switch
         {
+            "あのその" => "那个……这个……",
             "また営業に来てください" => "欢迎下次再来推销。",
             "お姉さん" when index+1<source.Count && Recall.IsMatch(source[index+1].Text.TrimEnd('?','？')) => "请问，",
             "ごめんなさい許してください" => "对不起，请原谅我。",

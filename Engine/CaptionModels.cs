@@ -5,13 +5,12 @@ namespace VideoEngine;
 
 public enum CaptionText { Translated, Bilingual, Original }
 public enum CaptionOutput { Srt, Soft, Burn }
-public record CaptionOptions(string Language = "auto", bool Accurate = true,
+public record CaptionOptions(string Language = "auto",
     CaptionText Text = CaptionText.Translated, CaptionOutput Output = CaptionOutput.Srt,
     bool Cpu = true, int Audio = 0, string Target = "zh", bool DetectSpeech = true, bool JapaneseModel = true)
 {
     public bool NeedsTranslation(string language) => Text != CaptionText.Original && language != Target;
     internal bool UseHy => JapaneseModel && Language == "ja" && Target == "zh";
-    public bool Turbo => Accurate || Language == "yue";
 }
 
 public sealed class CaptionModels(string? root = null)
@@ -37,10 +36,7 @@ public sealed class CaptionModels(string? root = null)
     static readonly Part Llama = new("llama.zip", 31262702,
         "https://github.com/ggml-org/llama.cpp/releases/download/b13855/llama-b13855-bin-win-vulkan-x64.zip",
         "21c34440b00369f9e0022d297b641e194ad84aca1f2c4d0d19e9cb0bd2edac45");
-    static readonly Part Standard = new("base.bin", 147951465,
-        "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin",
-        "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe");
-    static readonly Part Accurate = new("turbo.bin", 574041195,
+    static readonly Part Turbo = new("turbo.bin", 574041195,
         "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
         "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2");
     static readonly Part Translation = new("translate.gguf", 1117320736,
@@ -54,8 +50,7 @@ public sealed class CaptionModels(string? root = null)
     static Part[] Required(CaptionOptions options, bool translate)
     {
         if (translate) return [Llama, options.UseHy ? Hy : Translation];
-        var model = options.Turbo ? Accurate : Standard;
-        return options.DetectSpeech ? [Whisper, model, Vad] : [Whisper, model];
+        return options.DetectSpeech ? [Whisper, Turbo, Vad] : [Whisper, Turbo];
     }
 
     public long Missing(CaptionOptions options, bool translate) =>

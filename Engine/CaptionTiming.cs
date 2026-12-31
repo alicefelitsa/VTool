@@ -7,11 +7,9 @@ namespace VideoEngine;
 
 // whisper.cpp b5907 reports cue times on the original timeline but token times
 // on the compacted speech timeline. Never estimate a split from text length.
-internal sealed class CaptionTiming(long reliableStart = 0)
+internal sealed class CaptionTiming(long reliableStart = 0, CaptionTiming? normal = null)
 {
     public long FirstSpeech => spans.Count == 0 ? 0 : spans[0].Start;
-    public bool FrequentSpeech(double seconds) =>
-        seconds>0 && spans.Sum(s=>s.End-s.Start)>=seconds*300;
     public long LastSpeech => spans.Count == 0 ? 0 : spans[^1].End;
     readonly record struct Span(long Start, long End, long CompactStart, long CompactEnd);
     readonly List<Span> spans = [];
@@ -151,33 +149,17 @@ internal sealed class CaptionTiming(long reliableStart = 0)
         }
     }
 
+    // Both padded windows can hear the answer on the edge of a neighbouring
+    // cue. Reject only inferred insertions, never merge actual repeated speech.
+    internal static bool IsReplyEcho(IEnumerable<Cue> cues, long start, long end, string text)
+    {
+        static string Key(string s) => s.TrimEnd('。','、','!','！','…',' ');
+        return cues.Any(c => c.End >= start-300 && c.Start <= end+300 && Key(c.Text)==Key(text));
+    }
+
     internal static bool Vocalization(string text) =>
         Regex.IsMatch(text,@"^[あぁうぅんー~～。、…!！ ]+$") &&
         !Regex.IsMatch(text,@"^うう?ん[ー~～。、…!！ ]*$");
-
-    // Base often emits stage directions or loops on a sustained vowel. Keep
-    // normal replies and any words following a long run of identical sounds.
-    internal static void CleanBase(List<Cue> cues, long firstSpeech=0)
-    {
-        int write=0;
-        for (int i=0; i<cues.Count; i++)
-        {
-            var cue=cues[i];
-            // A lone caption far ahead of the first normal VAD hit is often
-            // generated from instrumental music. Preserve groups of dialogue.
-            if (cue.End+10000<firstSpeech && (i==0 || cue.Start-cues[i-1].End>10000) &&
-                (i+1==cues.Count || cues[i+1].Start-cue.End>10000)) continue;
-            string text=Regex.Replace(cue.Text,@"(?:[あぁうぅおぉえぇんはハアー～〜][、,。\s]*){6,}"," ").Trim();
-            if (text.Length==0 || Vocalization(text) ||
-                Regex.IsMatch(text,@"^(?:[（(\[【](?:笑い?声?|拍手|音楽|BGM|無音|歓声|ため息|効果音)[）)\]】]|[♪♫・…。、\s])+[。！!]*$") ||
-                Regex.IsMatch(text,@"^(.{1,12})\1{4,}[。！!]*$")) continue;
-            if (write>=2 && cues[write-1].Text==text && cues[write-2].Text==text &&
-                cue.Start-cues[write-1].End<1500 && cues[write-1].Start-cues[write-2].End<1500)
-                continue;
-            cues[write++]=cue with {Text=text};
-        }
-        cues.RemoveRange(write,cues.Count-write);
-    }
 
     // Repeated calls are especially prone to timing drift on compacted audio.
     // Only replace a run if the independent pass also heard it repeatedly.
@@ -311,6 +293,22 @@ internal sealed class CaptionTiming(long reliableStart = 0)
             if (right-left < 1800 || left<=start || right>=end) continue;
             bool trailing = start-spans[current].Start >= 500 && end-right >= 500 &&
                 end-right >= (left-Math.Max(start,spans[i-1].Start))/2;
+            // Padding can join a short answer to the end of its question.
+            // If the independent, stricter pass confirms a separate answer
+            // before a long gap, don't move it onto a much shorter noise hit.
+            if (trailing && normal != null && i==current+1 && i==last && right-left>=3000)
+            {
+                var early=normal.spans.FirstOrDefault(s => s.Start>=start-200 && s.Start<left &&
+                    Math.Min(left,s.End)-Math.Max(start,s.Start)>=800);
+                if (early.End>0)
+                {
+                    long before=Math.Min(left,early.End)-Math.Max(start,early.Start);
+                    long after=normal.spans.Where(s=>s.Start<end && s.End>right)
+                        .Sum(s=>Math.Min(s.End,end)-Math.Max(s.Start,right));
+                    if (before>=2*after)
+                        return new(Math.Max(start,early.Start),left+250,cue.Text);
+                }
+            }
             if (!trailing && left-start >= end-right) { end = left+250; break; }
             start = right;
         }

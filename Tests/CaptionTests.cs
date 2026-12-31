@@ -33,32 +33,22 @@ static class CaptionTests
         finally { folder.Delete(true); }
     }
 
-    static void BaseDialogue()
+    static void LegacyCaptions()
     {
-        var lines=new List<Cue>
-        {
-            new(0,800,"（笑い声）"),new(800,1800,"(音楽)"),new(1800,3000,"ああああああああ"),
-            new(3000,3700,"うん"),new(3900,4700,"ううん"),new(4800,6200,"あ、あ、あ、あ、あ、あ、待って"),
-            new(6400,7600,"一緒に笑って"),new(9100,10200,"もう一度"),new(10200,11000,"もう一度"),
-            new(11100,12000,"もう一度"),new(18500,19200,"もう一度")
-        };
-        CaptionTiming.CleanBase(lines);
-        if (!lines.Select(c=>c.Text).SequenceEqual(new[]{"うん","ううん","待って","一緒に笑って","もう一度","もう一度","もう一度"}) ||
-            lines[2].Start!=4800 || lines[^1].Start!=18500) throw new Exception("Base noise filtering");
-        var intro=new List<Cue>{new(0,5000,"noise"),new(42000,44100,"こんにちは"),new(49100,50500,"はい")};
-        CaptionTiming.CleanBase(intro,49000);
-        if (intro.Count!=2 || intro[0].Start!=42000) throw new Exception("isolated intro");
-        var speech=new CaptionTiming();
-        speech.Observe("whisper_vad: vad_segment_info: orig_start: 0.00, orig_end: 3.00, vad_start: 0.00, vad_end: 3.00");
-        if (!speech.FrequentSpeech(10) || speech.FrequentSpeech(11) || speech.FrequentSpeech(0))
-            throw new Exception("speech density");
-        var kept=lines.ToArray();
-        CaptionTiming.CleanBase(lines);
-        if (!lines.SequenceEqual(kept)) throw new Exception("Base second pass removed speech");
-        var light=new CaptionOptions(Accurate:false,Language:"ja");
-        if (light.Turbo || !light.DetectSpeech || !light.UseHy || !(light with {Language="yue"}).Turbo)
-            throw new Exception("Base speech model selection");
-        Console.WriteLine("PASS Base noise, replies, repetition and model selection");
+        // A queued task from the two-model UI must keep every other setting.
+        var queued=System.Text.Json.JsonSerializer.Deserialize<Job>("""
+            {"Files":["clip.mp4"],"Output":"out","Captions":{"Language":"ja","Accurate":false,
+            "Turbo":false,"Audio":1,"Target":"en","Text":1,"Output":1,"DetectSpeech":false,"JapaneseModel":false}}
+            """);
+        var opt=new CaptionOptions("ja",CaptionText.Bilingual,CaptionOutput.Soft,Audio:1,
+            Target:"en",DetectSpeech:false,JapaneseModel:false);
+        if (queued?.Captions!=opt || System.Text.Json.JsonSerializer.Serialize(queued).Contains("Accurate"))
+            throw new Exception("legacy caption job");
+        var models=new CaptionModels(Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")));
+        if (models.Missing(opt,false)!=9168428L+574041195 ||
+            models.Missing(new(Language:"yue"),false)!=models.Missing(opt,false)+885098)
+            throw new Exception("Turbo download size");
+        Console.WriteLine("PASS legacy queue and Turbo model");
     }
 
     static void JapaneseSpeech()
@@ -101,6 +91,45 @@ static class CaptionTests
             Zh("ご主人もぜひ試してみてください",tr:"请让你们的丈夫也试试。")!="您也可以试试。" ||
             Zh("お姉さん")!="原译" || Zh("どうしたんですか？")!="怎么了？")
             throw new Exception("Japanese contextual translation");
+        if (Zh("ウォータープルーフのマスカラが取れる",tr:"去除水润型眼影。")!="去除防水睫毛膏。" ||
+            Zh("アイシャドウとマスカラ",tr:"眼影和睫毛膏")!="眼影和睫毛膏" ||
+            Zh("だいたい5倍ぐらいの値段になります")!="价格大概是现在的5倍。" ||
+            Zh("4倍の値段です")!="价格是现在的4倍。" || Zh("3倍の値段じゃない")!="原译" ||
+            Zh("資料をお持ちしました",tr:"您带来了资料。")!="我带来了资料。" ||
+            Zh("お持ちしましょうか",tr:"我来拿吧？")!="我来拿吧？" ||
+            Zh("ちょっと戻ってこなくて")!="还没回来。" || Zh("戻ってきてください")!="原译" ||
+            Zh("また後で伺おうと思って","お宅に来ました")!="我想晚点再来拜访。" ||
+            Zh("また後で伺おうと思って")!="原译" || Zh("うちの娘が、今、手離せなくて")!="我女儿现在抽不开身。" ||
+            Zh("後ろ向いてください")!="麻烦转过身去。" || Zh("できれば内密にしていただけませんか")!="可以的话，能请您保密吗？")
+            throw new Exception("Japanese product terms, relative amounts, speaker and polite requests");
+        if (Zh("山本さんは来た",tr:"山本さん来了。")!="山本来了。" ||
+            Zh("帰る前に行っておけばよかった",tr:"还不如去公园呢")!="早知道就先去公园了。" ||
+            Zh("これはマスカラです",tr:"这是睫毛膏。")!="这是睫毛膏。" ||
+            Zh("うちの会社です",tr:"这是我家公司。")!="这是我们公司。" ||
+            Zh("次はこれは美容液です",tr:"下次是精华液。")!="接下来是精华液。" ||
+            Zh("うちのやつが戻った","奥様",tr:"那个家伙回来了")!="我家那位回来了")
+            throw new Exception("Japanese address, tense and household");
+        if (Zh("それはずるいんじゃない？",tr:"这不道德吧？")!="这不公平吧？" ||
+            Zh("それは不道徳",tr:"这不道德吧？")!="这不道德吧？" ||
+            Zh("何飛ばしてんのよ汚いわ","水")!="喂，你把什么溅过来了？真脏。" ||
+            Zh("何飛ばしてんのよ汚いわ","紙飛行機")!="原译" ||
+            new JapaneseLocalization([new(100,900,"待って"),new(900,1400,"ああ、待って")])
+                .Localize(1,"啊，请等。")!="啊，请等。")
+            throw new Exception("informal phrasing outside context");
+        var repeat=new JapaneseLocalization([new(100,900,"待って"),new(900,1400,"ああ、待って"),new(9000,11000,"ああ、待って")]);
+        repeat.Localize(0,"等等。");
+        if (repeat.Localize(1,"啊，正在等待。")!="啊，等等。" || repeat.Localize(2,"啊，请等。")!="啊，请等。")
+            throw new Exception("interjection on repeated call");
+        if (Zh("山田さん、",tr:"山田同学，")!="山田，" || Zh("山田さん、","学校",tr:"山田同学，")!="山田同学，" ||
+            Zh("洗濯物なら言ってくれればよかったのに")!="洗衣服的事，您跟我说一声就好了。" ||
+            Zh("軽蔑したりとかそんなことないんですよ","嫌いになったり")!="也没有看不起您的意思。" ||
+            Zh("軽蔑したりとかそんなことないんですよ")!="原译" || Zh("あの、その…")!="那个……这个……")
+            throw new Exception("address and conversational fragments");
+        if (Zh("この辺に壺があるんですよ","肩をほぐして")!="这一带有个穴位。" ||
+            Zh("この辺に壺があるんですよ","マッサージ、陶器")!="原译" ||
+            Zh("あああああああすごい",tr:"啊啊啊啊啊啊，真厉害")!="啊，真厉害" ||
+            Zh("すごい",tr:"啊啊啊啊啊啊，真厉害")!="啊啊啊啊啊啊，真厉害")
+            throw new Exception("context for homophones and long vocalizations");
         var tail=new CaptionTiming();
         tail.Observe("whisper_vad: vad_segment_info: orig_start: 1.00, orig_end: 2.00, vad_start: 0.00, vad_end: 1.00");
         tail.Observe("whisper_vad: vad_segment_info: orig_start: 4.00, orig_end: 8.00, vad_start: 1.10, vad_end: 5.10");
@@ -123,7 +152,7 @@ static class CaptionTests
     public static int Timing()
     {
         JapaneseSpeech();
-        BaseDialogue();
+        LegacyCaptions();
         var timing = new CaptionTiming();
         timing.Observe("whisper_vad: vad_segment_info: orig_start: 49.25, orig_end: 50.75, vad_start: 0.00, vad_end: 1.50");
         timing.Observe("whisper_vad: vad_segment_info: orig_start: 57.16, orig_end: 58.50, vad_start: 1.60, vad_end: 2.94");
@@ -151,10 +180,31 @@ static class CaptionTests
             Processor.NeedsJapaneseRetry("こんにちは","你好。")) throw new Exception("translation choice");
         var delayed = timing.Align(new(50000,57800,"失礼します"), japanese.RootElement,"ja").Single();
         if (delayed.Start!=57160) throw new Exception("short phrase after silence");
+        Cue AcrossPause(bool strongLate)
+        {
+            void Observe(CaptionTiming pass,string a,string b) =>
+                pass.Observe($"whisper_vad: vad_segment_info: orig_start: {a}, orig_end: {b}, vad_start: 0.00, vad_end: 1.00");
+            var strict=new CaptionTiming();
+            Observe(strict,"2.10","3.30");
+            Observe(strict,"10.00",strongLate?"11.00":"10.55");
+            var sensitive=new CaptionTiming(0,strict);
+            Observe(sensitive,"1.10","3.70");
+            Observe(sensitive,"9.90","11.00");
+            return sensitive.Align(new(2000,11000,"分かりました"),japanese.RootElement,"ja").Single();
+        }
+        if (AcrossPause(false)!=new Cue(2100,3950,"分かりました") || AcrossPause(true).Start!=9900)
+            throw new Exception("short reply before a long pause");
         var skipped = new CaptionTiming();
         skipped.Observe("whisper_vad: vad_segment_info: orig_start: 1.00, orig_end: 2.00, vad_start: 0.00, vad_end: 1.00");
         skipped.Observe("whisper_vad: vad_segment_info: orig_start: 3.00, orig_end: 3.60, vad_start: 1.10, vad_end: 1.70");
         skipped.Observe("whisper_vad: vad_segment_info: orig_start: 6.00, orig_end: 7.00, vad_start: 1.80, vad_end: 2.80");
+        var replies=new List<Cue>{new(1000,1170,"はい。"),new(3800,4550,"いいえ！")};
+        if (!CaptionTiming.IsReplyEcho(replies,1260,1980,"はい") ||
+            !CaptionTiming.IsReplyEcho(replies,2800,3600,"いいえ") ||
+            CaptionTiming.IsReplyEcho(replies,1260,1980,"いいえ") ||
+            CaptionTiming.IsReplyEcho(replies,2000,2700,"はい") ||
+            CaptionTiming.IsReplyEcho(replies,1260,1980,"はい？"))
+            throw new Exception("reply padding repeated an existing answer");
         var gap = new List<Cue>{new(1000,2000,"a"),new(6000,7000,"b")};
         if (skipped.Replies(gap).Single() != (3000L,3600L,(Cue?)null)) throw new Exception("missed response");
         if (skipped.Replies(gap,true).Single().Start!=3000 ||
@@ -216,10 +266,10 @@ static class CaptionTests
         await Test("yue_hant_hk",new(Language:"yue",Text:CaptionText.Bilingual,Cpu:true));
         await Test("ja_jp",new(Text:CaptionText.Bilingual));
         await Test("ja_jp",new(Text:CaptionText.Bilingual,Output:CaptionOutput.Burn));
-        await Test("english",new(Accurate:false,Text:CaptionText.Original));
+        await Test("english",new(Text:CaptionText.Original));
         await Test("chinese",new(Target:"en",Cpu:true));
-        await Test("english",new(Accurate:false,Target:"ja"));
-        await Test("chinese",new(Accurate:false,Language:"zh",Target:"yue"));
+        await Test("english",new(Target:"ja"));
+        await Test("chinese",new(Language:"zh",Target:"yue"));
         Console.WriteLine("PASS captions");
         return 0;
     }
@@ -239,9 +289,9 @@ static class CaptionTests
                 return Task.FromResult(false);
             }
         };
-        var minimal = new CaptionOptions(Accurate:false, Text:CaptionText.Original);
+        var minimal = new CaptionOptions(Text:CaptionText.Original);
         if (minimal.NeedsTranslation("ja") || new CaptionOptions().NeedsTranslation("zh") ||
-            models.Missing(minimal,false) >= models.Missing(new(),false) || !(minimal with {Language="yue"}).Turbo)
+            models.Missing(minimal,false) != models.Missing(new(),false))
             throw new Exception("model selection");
         try { await engine.RunTask(sample); throw new Exception("missing confirmation"); }
         catch (InvalidOperationException ex) when (ex.Message.Contains("模型")) { }
@@ -251,7 +301,7 @@ static class CaptionTests
         if (requests != 1) throw new Exception("invalid input must not prompt");
         Directory.CreateDirectory(home);
         File.Copy(Path.Combine(root,"vad.bin"), Path.Combine(home,"vad.bin"));
-        File.Copy(Path.Combine(root,"base.bin"), Path.Combine(home,"base.bin"));
+        File.Copy(Path.Combine(root,"turbo.bin"), Path.Combine(home,"turbo.bin"));
         string zip = Path.Combine(home,"whisper.zip");
         File.Copy(Path.Combine(root,"whisper.zip"),zip);
         using (var file = File.OpenWrite(zip)) file.WriteByte(0);

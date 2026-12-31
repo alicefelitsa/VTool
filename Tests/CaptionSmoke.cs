@@ -38,7 +38,7 @@ public partial class MainWindow
         JapaneseModel.IsChecked = false;
         Check(!CaptionSettings().JapaneseModel && !ModelInfo.Text.Contains("日译中"), "generic model");
         Spoken.SelectedItem = "粤语";
-        Check(!RecognitionModel.IsEnabled && CaptionSettings().Language=="yue", "Cantonese");
+        Check(FindName("RecognitionModel")==null && CaptionSettings().Language=="yue", "Cantonese");
         CaptionContent.SelectedIndex = 2;
         Check(!TranslateTo.IsEnabled && !ModelInfo.Text.Contains("翻译"), "original");
         DetectSpeech.IsChecked = false;
@@ -47,7 +47,6 @@ public partial class MainWindow
         Check(CaptionSettings().DetectSpeech && CaptionSettings().JapaneseModel, "model reset");
         await Import([Path.Combine(root,"chinese.mp4")]);
         Output.Text = folder;
-        RecognitionModel.SelectedIndex = 1;
         CaptionContent.SelectedIndex = 2;
         if (Environment.GetEnvironmentVariable("VTOOL_BURN_TEST") == "1")
         {

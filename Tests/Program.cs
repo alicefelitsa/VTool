@@ -5,7 +5,6 @@ CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 if (args is ["caption-models", var cache])
 {
     var models = new CaptionModels(cache);
-    await models.Install(new(Accurate:false),false,Console.WriteLine,default);
     foreach (var translate in new[] {false,true})
         await models.Install(new(),translate,Console.WriteLine,default);
     await models.Install(new(Language:"ja"),true,Console.WriteLine,default);
