@@ -33,6 +33,34 @@ static class CaptionTests
         finally { folder.Delete(true); }
     }
 
+    static void BaseDialogue()
+    {
+        var lines=new List<Cue>
+        {
+            new(0,800,"（笑い声）"),new(800,1800,"(音楽)"),new(1800,3000,"ああああああああ"),
+            new(3000,3700,"うん"),new(3900,4700,"ううん"),new(4800,6200,"あ、あ、あ、あ、あ、あ、待って"),
+            new(6400,7600,"一緒に笑って"),new(9100,10200,"もう一度"),new(10200,11000,"もう一度"),
+            new(11100,12000,"もう一度"),new(18500,19200,"もう一度")
+        };
+        CaptionTiming.CleanBase(lines);
+        if (!lines.Select(c=>c.Text).SequenceEqual(new[]{"うん","ううん","待って","一緒に笑って","もう一度","もう一度","もう一度"}) ||
+            lines[2].Start!=4800 || lines[^1].Start!=18500) throw new Exception("Base noise filtering");
+        var intro=new List<Cue>{new(0,5000,"noise"),new(42000,44100,"こんにちは"),new(49100,50500,"はい")};
+        CaptionTiming.CleanBase(intro,49000);
+        if (intro.Count!=2 || intro[0].Start!=42000) throw new Exception("isolated intro");
+        var speech=new CaptionTiming();
+        speech.Observe("whisper_vad: vad_segment_info: orig_start: 0.00, orig_end: 3.00, vad_start: 0.00, vad_end: 3.00");
+        if (!speech.FrequentSpeech(10) || speech.FrequentSpeech(11) || speech.FrequentSpeech(0))
+            throw new Exception("speech density");
+        var kept=lines.ToArray();
+        CaptionTiming.CleanBase(lines);
+        if (!lines.SequenceEqual(kept)) throw new Exception("Base second pass removed speech");
+        var light=new CaptionOptions(Accurate:false,Language:"ja");
+        if (light.Turbo || !light.DetectSpeech || !light.UseHy || !(light with {Language="yue"}).Turbo)
+            throw new Exception("Base speech model selection");
+        Console.WriteLine("PASS Base noise, replies, repetition and model selection");
+    }
+
     static void JapaneseSpeech()
     {
         var intro=new CaptionTiming(18000);
@@ -95,6 +123,7 @@ static class CaptionTests
     public static int Timing()
     {
         JapaneseSpeech();
+        BaseDialogue();
         var timing = new CaptionTiming();
         timing.Observe("whisper_vad: vad_segment_info: orig_start: 49.25, orig_end: 50.75, vad_start: 0.00, vad_end: 1.50");
         timing.Observe("whisper_vad: vad_segment_info: orig_start: 57.16, orig_end: 58.50, vad_start: 1.60, vad_end: 2.94");

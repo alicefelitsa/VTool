@@ -10,6 +10,8 @@ namespace VideoEngine;
 internal sealed class CaptionTiming(long reliableStart = 0)
 {
     public long FirstSpeech => spans.Count == 0 ? 0 : spans[0].Start;
+    public bool FrequentSpeech(double seconds) =>
+        seconds>0 && spans.Sum(s=>s.End-s.Start)>=seconds*300;
     public long LastSpeech => spans.Count == 0 ? 0 : spans[^1].End;
     readonly record struct Span(long Start, long End, long CompactStart, long CompactEnd);
     readonly List<Span> spans = [];
@@ -152,6 +154,30 @@ internal sealed class CaptionTiming(long reliableStart = 0)
     internal static bool Vocalization(string text) =>
         Regex.IsMatch(text,@"^[あぁうぅんー~～。、…!！ ]+$") &&
         !Regex.IsMatch(text,@"^うう?ん[ー~～。、…!！ ]*$");
+
+    // Base often emits stage directions or loops on a sustained vowel. Keep
+    // normal replies and any words following a long run of identical sounds.
+    internal static void CleanBase(List<Cue> cues, long firstSpeech=0)
+    {
+        int write=0;
+        for (int i=0; i<cues.Count; i++)
+        {
+            var cue=cues[i];
+            // A lone caption far ahead of the first normal VAD hit is often
+            // generated from instrumental music. Preserve groups of dialogue.
+            if (cue.End+10000<firstSpeech && (i==0 || cue.Start-cues[i-1].End>10000) &&
+                (i+1==cues.Count || cues[i+1].Start-cue.End>10000)) continue;
+            string text=Regex.Replace(cue.Text,@"(?:[あぁうぅおぉえぇんはハアー～〜][、,。\s]*){6,}"," ").Trim();
+            if (text.Length==0 || Vocalization(text) ||
+                Regex.IsMatch(text,@"^(?:[（(\[【](?:笑い?声?|拍手|音楽|BGM|無音|歓声|ため息|効果音)[）)\]】]|[♪♫・…。、\s])+[。！!]*$") ||
+                Regex.IsMatch(text,@"^(.{1,12})\1{4,}[。！!]*$")) continue;
+            if (write>=2 && cues[write-1].Text==text && cues[write-2].Text==text &&
+                cue.Start-cues[write-1].End<1500 && cues[write-1].Start-cues[write-2].End<1500)
+                continue;
+            cues[write++]=cue with {Text=text};
+        }
+        cues.RemoveRange(write,cues.Count-write);
+    }
 
     // Repeated calls are especially prone to timing drift on compacted audio.
     // Only replace a run if the independent pass also heard it repeatedly.
