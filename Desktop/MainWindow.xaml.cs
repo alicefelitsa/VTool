@@ -701,7 +701,9 @@ public partial class MainWindow : Window
                     }), token.Token);
                     entry.Result = outputs[0];
                     entry.State = "已完成"; entry.Fraction = 1;
-                    entry.Info = outputs.Length == 1 ? entry.Result : entry.Job.Captions != null ? $"SRT + {outputs.Length-1} 个视频 · {outputs[1]}" : $"共 {outputs.Length} 个视频 · {entry.Result}";
+                    entry.Info = outputs.Length == 1 ? entry.Result :
+                        entry.Job.Captions?.Output == CaptionOutput.Soft ? $"SRT + MKV · {outputs[1]}" :
+                        $"共 {outputs.Length} 个视频 · {entry.Result}";
                     if (pipeline.Length > 0) entry.Info = pipeline + " · " + entry.Info;
                 }
                 catch (OperationCanceledException) { entry.State = closing ? "等待中" : "已取消"; entry.Info = "重新处理将从头开始"; entry.Fraction = 0; }

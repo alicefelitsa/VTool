@@ -45,9 +45,9 @@ public class Entry(Job job) : INotifyPropertyChanged
                 var language = Processor.Languages.GetValueOrDefault(opt.Language,"自动识别");
                 var text = opt.Text == CaptionText.Original ? "原文" :
                     Processor.TargetName(opt.Target) + (opt.Text == CaptionText.Bilingual ? "双语" : "");
-                prefix = $"{language} → {text}   ·   音轨 {opt.Audio+1}   ·   SRT";
-                if (opt.Output != CaptionOutput.Burn) return prefix + (opt.Output == CaptionOutput.Soft ? " + MKV" : "");
-                prefix += " + 烧录 ";
+                prefix = $"{language} → {text}   ·   音轨 {opt.Audio+1}   ·   ";
+                if (opt.Output != CaptionOutput.Burn) return prefix + (opt.Output == CaptionOutput.Soft ? "SRT + MKV" : "SRT");
+                prefix += "烧录 ";
             }
             bool hls = Job.Mode == Mode.Split && Job.Slice is Slice.HlsTs or Slice.HlsMp4;
             string format = hls ? "HLS" : Job.Format.ToUpperInvariant();

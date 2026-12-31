@@ -14,7 +14,16 @@ static class CaptionTests
         Job Create(string name, CaptionOptions opt) => new() {Files=[Path.Combine(root,name+".mp4")],Output=dest,Captions=opt};
         async Task Test(string name,CaptionOptions opt)
         {
+            var existing = Directory.GetFiles(dest,"*.srt").Order().ToArray();
             var files = await engine.RunTask(Create(name,opt),new Reporter());
+            if (opt.Output == CaptionOutput.Burn)
+            {
+                if (files.Length != 1 || !files[0].EndsWith(".mp4") ||
+                    !existing.SequenceEqual(Directory.GetFiles(dest,"*.srt").Order())) throw new Exception("burn outputs");
+                var video = await engine.Inspect(files[0]);
+                if (!video.Audio.Any() || video.Subs.Any()) throw new Exception("burn tracks");
+                return;
+            }
             var cues = Cue.Read(files[0]);
             if(cues.Length==0 || cues.Any(c=>c.Start>=c.End || c.Text.Length==0)) throw new Exception("invalid SRT");
             var text=string.Join(" ",cues.Select(c=>c.Text));
@@ -35,6 +44,7 @@ static class CaptionTests
         await Test("english",new());
         await Test("chinese",new(Output:CaptionOutput.Soft));
         await Test("yue_hant_hk",new(Language:"yue",Text:CaptionText.Bilingual,Cpu:true));
+        await Test("ja_jp",new(Text:CaptionText.Bilingual));
         await Test("ja_jp",new(Text:CaptionText.Bilingual,Output:CaptionOutput.Burn));
         await Test("english",new(Accurate:false,Text:CaptionText.Original));
         await Test("chinese",new(Target:"en",Cpu:true));

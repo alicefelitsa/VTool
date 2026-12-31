@@ -135,13 +135,24 @@ public partial class Processor
             else if(opt.Text!=CaptionText.Original)
                 for(int i=0;i<cues.Count;i++) cues[i]=cues[i] with {Text=NormalizeCaption(cues[i].Text,opt.Target)};
 
+            var embed = new Progress<Update>(u => progress?.Report(u with { Fraction = .9 + .1 * u.Fraction }));
+            var subtitleText = Cue.Serialize(cues);
+            if (opt.Output == CaptionOutput.Burn)
+            {
+                // Keep the generated subtitle inside the job workspace, including on failure or cancellation.
+                Report(.9, "烧录字幕");
+                var scratch = Path.Combine(dir, "burn.srt");
+                await File.WriteAllTextAsync(scratch, subtitleText, new UTF8Encoding(true), ct);
+                return await EmbedCaptions(job, scratch, opt.Output, embed, ct);
+            }
+
             Report(.9,"写入字幕");
             var label=Path.GetFileNameWithoutExtension(src.Path);
             var temp=Path.Combine(dest,$".vtool-{Guid.NewGuid():N}.partial");
             string srt;
             try
             {
-                await File.WriteAllTextAsync(temp,Cue.Serialize(cues),new UTF8Encoding(true),ct);
+                await File.WriteAllTextAsync(temp,subtitleText,new UTF8Encoding(true),ct);
                 for(int index=0;;index++)
                 {
                     ct.ThrowIfCancellationRequested();
@@ -154,7 +165,6 @@ public partial class Processor
             if(opt.Output==CaptionOutput.Srt) return [srt];
             try
             {
-                var embed = new Progress<Update>(u => progress?.Report(u with { Fraction = .9 + .1 * u.Fraction }));
                 var outputs = await EmbedCaptions(job, srt, opt.Output, embed, ct);
                 return [srt,..outputs];
             }

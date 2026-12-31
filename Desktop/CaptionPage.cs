@@ -21,7 +21,7 @@ public partial class MainWindow
         Init(Spoken, ["自动识别", .. Processor.Languages.Values]);
         Init(TranslateTo, Languages.Select(Processor.TargetName).ToArray());
         Init(CaptionContent, "译文", "双语 · 译文在上", "仅原文");
-        Init(CaptionFormat, "外挂字幕 · SRT", "可开关字幕 · MKV + SRT", "烧录到画面 · 视频 + SRT");
+        Init(CaptionFormat, "外挂字幕 · SRT", "可开关字幕 · MKV + SRT", "烧录到画面 · 仅视频");
         CaptionFormat.SelectionChanged += (_, _) => RefreshCaptionOutput();
         RefreshCaptionOutput();
         Init(RecognitionModel, "高精度 · Whisper Turbo", "轻量 · Whisper Base");
@@ -65,7 +65,7 @@ public partial class MainWindow
         bool burn = CaptionFormat.SelectedIndex == (int)CaptionOutput.Burn;
         ShowIt(CaptionOutputHost, burn);
         CaptionOutputHint.Text = burn
-            ? "字幕将固定在画面上，保留全部音轨。每个视频另存一份 SRT。"
+            ? "字幕固定在画面上，保留全部音轨，仅输出视频。"
             : "处理列表中全部视频，每个视频单独生成 SRT。";
     }
 
@@ -108,7 +108,7 @@ public partial class MainWindow
         RefreshModelInfo();
         var a = previewAsset;
         var recent = a == null ? null : queue.LastOrDefault(t => t.Job.Captions != null && t.State == "已完成" &&
-            PathKey(t.Job.Files[0]) == a.Key && File.Exists(t.Result));
+            PathKey(t.Job.Files[0]) == a.Key && t.Result.EndsWith(".srt", StringComparison.OrdinalIgnoreCase) && File.Exists(t.Result));
         if (a != null && recent != null && !editedDrafts.Contains(a.Key) && drafts.GetValueOrDefault(a.Key).Path != recent.Result)
         {
             try { drafts[a.Key] = (recent.Result, Cue.Read(recent.Result)); }
@@ -119,7 +119,7 @@ public partial class MainWindow
         CuePicker.ItemsSource = cues.Select((c,i) => $"{i+1}   ·   {c.Range}").ToArray();
         CuePicker.SelectedIndex = cues.Length == 0 ? -1 : 0;
         ShowIt(CueEditor, cues.Length > 0);
-        EditHint.Text = cues.Length == 0 ? "生成后回到这里校对，或打开已有的 SRT 字幕。" :
+        EditHint.Text = cues.Length == 0 ? "生成外挂字幕后可在这里校对，也可以打开已有的 SRT。" :
             Path.GetFileName(draft.Path) + (recent != null && draft.Path != recent.Result ? " · 已保留当前校对稿" : "");
         EditHint.ToolTip = draft.Path;
     }

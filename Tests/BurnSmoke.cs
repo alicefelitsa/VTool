@@ -9,12 +9,18 @@ public partial class MainWindow
     async Task BurnSmoke(string folder, Action<string> capture)
     {
         void Check(bool ok, string what) { if (!ok) throw new Exception("AI burn " + what); }
+        var original = Path.Combine(folder, "english.srt");
         async Task Finish()
         {
             for (int i=0;i<650 && running;i++) await Task.Delay(100);
             Check(!running && queue.All(t=>t.State=="已完成" && File.Exists(t.Result)), string.Join("\n",queue.Select(q=>q.Info)));
+            Check(queue.All(t=>!t.Settings.Contains("SRT") && !t.Info.Contains("SRT") &&
+                Path.GetExtension(t.Result)=="."+t.Job.Format), "queue result");
+            Check(Directory.GetFiles(folder,"*.srt").SequenceEqual(new[]{original}) &&
+                File.ReadAllText(original)=="existing subtitle", "sidecar protection");
             File.AppendAllLines(Path.Combine(folder,"jobs.txt"),queue.Select(q=>q.Settings+" "+q.Info));
         }
+        File.WriteAllText(original, "existing subtitle");
         var lower = Sizes.Children.Cast<CheckBox>().Single(box => (int)box.Tag == 480);
         Nav.SelectedIndex = 0;
         Bitrate.Text = "2100";
@@ -42,6 +48,8 @@ public partial class MainWindow
         QueueCaptions(StartCaptions,new());
         await Finish();
         Nav.SelectedIndex = CaptionTab;
+        Check(!CueEditor.IsVisible && !CaptionOutputHint.Text.Contains("SRT") &&
+            !CaptionFormat.Text.Contains("SRT"), "video only");
         Format.SelectedIndex = 3;
         Codec.SelectedIndex = 2;
         QueueCaptions(AddCaptions,new());
