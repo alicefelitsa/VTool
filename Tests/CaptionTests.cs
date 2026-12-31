@@ -128,7 +128,11 @@ static class CaptionTests
         skipped.Observe("whisper_vad: vad_segment_info: orig_start: 6.00, orig_end: 7.00, vad_start: 1.80, vad_end: 2.80");
         var gap = new List<Cue>{new(1000,2000,"a"),new(6000,7000,"b")};
         if (skipped.Replies(gap).Single() != (3000L,3600L,(Cue?)null)) throw new Exception("missed response");
+        if (skipped.Replies(gap,true).Single().Start!=3000 ||
+            new JapaneseLocalization([new(3000,3600,"少し")]).Localize(0,"稍微")!="有一点。")
+            throw new Exception("normal sensitivity reply");
         gap.Insert(1,new(3000,3700,"c"));
+        if (skipped.Replies(gap,true).Any()) throw new Exception("already covered by sensitive pass");
         if (skipped.Replies(gap).Any()) throw new Exception("duplicate recovery");
         if (Processor.JapaneseDialogue("失礼します。","我先走了。")!="打扰了。" ||
             Processor.JapaneseDialogue("失礼しますか？","原译")!="原译" ||

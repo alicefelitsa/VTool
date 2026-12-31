@@ -162,6 +162,7 @@ internal sealed class JapaneseLocalization(IReadOnlyList<Cue> source)
             "お姉さん" when index+1<source.Count && Recall.IsMatch(source[index+1].Text.TrimEnd('?','？')) => "请问，",
             "ごめんなさい許してください" => "对不起，请原谅我。",
             "この前のお詫びに" => "为了给上次的事赔个不是，",
+            "少し" or "ちょっとだけ" => "有一点。",
             "しょっちゅうです" => "经常这样。",
             "どうも初めまして" => "您好，初次见面。",
             "本当に申し訳ありません" or "本当申し訳ありません" => "实在对不起。",

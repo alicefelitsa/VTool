@@ -52,9 +52,9 @@ public partial class Processor
 
     // Second pass for isolated, very short Japanese replies. Decode a little real
     // context on both sides, not the unrelated dialogue adjacent after VAD.
-    internal static async Task RecoverReplies(string dir, string model, CaptionTiming timing, List<Cue> cues, CancellationToken ct)
+    internal static async Task RecoverReplies(string dir, string model, CaptionTiming timing, List<Cue> cues, CancellationToken ct, bool nearbyOnly = false)
     {
-        foreach (var (start,end,original) in timing.Replies(cues).ToArray())
+        foreach (var (start,end,original) in timing.Replies(cues,nearbyOnly).ToArray())
         {
             string? previous = null;
             foreach (int pad in new[] { 1150, 800 })
@@ -71,8 +71,14 @@ public partial class Processor
                 if (items.GetArrayLength()!=1) break;
                 var item = items[0];
                 string text = item.GetProperty("text").GetString()!.Trim().TrimEnd('。','!','！','、');
+                if (nearbyOnly)
+                {
+                    text=text.TrimEnd('…');
+                    if (CaptionTiming.Vocalization(text)) break;
+                }
                 double confidence = item.GetProperty("tokens").EnumerateArray()
-                    .Where(t=>!t.GetProperty("text").GetString()!.StartsWith("[_"))
+                    .Where(t=>!t.GetProperty("text").GetString()!.StartsWith("[_") &&
+                        (!nearbyOnly || t.GetProperty("text").GetString()!.Any(char.IsLetterOrDigit)))
                     .Select(t=>t.GetProperty("p").GetDouble()).DefaultIfEmpty().Average();
                 if (confidence < .70 || text.Length is < 1 or > 20 || !Regex.IsMatch(text,"[ぁ-ゟァ-ヺ一-鿿]") ||
                     text.Contains("ご視聴") || text == original?.Text) break;
@@ -195,6 +201,9 @@ public partial class Processor
                     using var continuous = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(dir,"continuous.json"),ct));
                     CaptionTiming.FillGaps(cues, continuous.RootElement.GetProperty("transcription"), (long)(src.Duration*1000));
                 }
+                // Padding in the sensitive pass can merge a brief answer with
+                // the question. Recheck only empty nearby spans from normal VAD.
+                await RecoverReplies(dir,model,probe,cues,ct,nearbyOnly:true);
                 timing.FinishUtterance(cues,(long)(src.Duration*1000));
             }
             if (opt.DetectSpeech) CaptionTiming.SetReadingTimes(cues, (long)(src.Duration*1000));

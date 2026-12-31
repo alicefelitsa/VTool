@@ -127,7 +127,7 @@ internal sealed class CaptionTiming(long reliableStart = 0)
         yield return Fit(new(start, end, raw[from..].Trim()),last);
     }
 
-    internal IEnumerable<(long Start,long End,Cue? Original)> Replies(List<Cue> cues)
+    internal IEnumerable<(long Start,long End,Cue? Original)> Replies(List<Cue> cues, bool nearbyOnly = false)
     {
         int j = 0;
         for (int i=1; i+1<spans.Count; i++)
@@ -136,6 +136,7 @@ internal sealed class CaptionTiming(long reliableStart = 0)
             if (s.End-s.Start is < 450 or > 1000) continue;
             while (j<cues.Count && cues[j].End<=s.Start) j++;
             if (j==0 || j>=cues.Count) continue;
+            if (nearbyOnly && (cues[j].Start<s.End || s.Start-cues[j-1].End>3500)) continue;
             if (cues[j].Start>=s.End)
             {
                 if (s.Start-spans[i-1].End >= 500 && spans[i+1].Start-s.End >= 1000)
