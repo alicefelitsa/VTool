@@ -54,13 +54,40 @@ public partial class MainWindow
         slider.UpdateLayout();
     }
 
+    void CheckScrollBounds(Action<bool,string> check)
+    {
+        var viewer=((DockPanel)Options.Child).Children.OfType<ScrollViewer>().Single();
+        var bar=(ScrollBar)viewer.Template.FindName("PART_VerticalScrollBar",viewer);
+        var track=(Track)bar.Template.FindName("PART_Track",bar);
+        check(bar.IsVisible && viewer.ScrollableHeight>0,"settings scrollbar visible");
+        foreach(bool bottom in new[]{false,true})
+        {
+            viewer.ScrollToVerticalOffset(bottom ? viewer.ScrollableHeight : 0);
+            UpdateLayout();
+            var page=bottom ? track.DecreaseRepeatButton : track.IncreaseRepeatButton;
+            var middle=page.TranslatePoint(new Point(page.ActualWidth/2,page.ActualHeight/2),bar);
+            check(bar.InputHitTest(middle) is DependencyObject hit && page.IsAncestorOf(hit),"scrollbar paging");
+            check(page.Opacity>0 && bar.InputHitTest(new Point(.5,middle.Y))==null &&
+                bar.InputHitTest(new Point(bar.ActualWidth-.5,middle.Y))==null,"only visible scrollbar track");
+            var thumb=track.Thumb;
+            var grip=thumb.TranslatePoint(new Point(thumb.ActualWidth/2,thumb.ActualHeight/2),bar);
+            check(bar.InputHitTest(grip) is DependencyObject target && thumb.IsAncestorOf(target),"scrollbar thumb");
+            double before=viewer.VerticalOffset;
+            ((RoutedCommand)page.Command).Execute(null,page);
+            UpdateLayout();
+            check(bottom ? viewer.VerticalOffset<before : viewer.VerticalOffset>before,"scrollbar page command");
+        }
+        viewer.ScrollToTop();
+        UpdateLayout();
+    }
+
     static void CheckControlBounds(DependencyObject root, Action<bool,string> check)
     {
         // Probe from each parent so even scrolled fields are tested in their layout coordinates.
         for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
         {
             var child=VisualTreeHelper.GetChild(root,i);
-            if(child is not UIElement { IsVisible:true, IsEnabled:true } element)continue;
+            if(child is not UIElement { IsVisible:true } element)continue;
             if(element is not (Button or TextBox or ComboBox or ToggleButton { Name:"ForceSoftware" }))
             {
                 CheckControlBounds(child,check);
@@ -74,7 +101,12 @@ public partial class MainWindow
             var w=control.ActualWidth;
             var h=control.ActualHeight;
             var id=control.GetType().Name+" "+control.Name;
-            check(Hit(w/2,h/2) && Hit(w-5,h/2),id+" inside");
+            if(!control.IsEnabled)
+            {
+                check(!Hit(w/2,h/2),id+" disabled");
+                continue;
+            }
+            check(Hit(w/2,h/2) && Hit(w-(control.Name=="PickVideo" ? 12 : 5),h/2),id+" inside");
             check(!Hit(-1,h/2) && !Hit(w+1,h/2) && !Hit(w/2,-1) && !Hit(w/2,h+1),id+" outside");
             const double p=1.25;
             check(!Hit(p,p) && !Hit(w-p,p) && !Hit(p,h-p) && !Hit(w-p,h-p),id+" corners");

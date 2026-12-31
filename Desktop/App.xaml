@@ -174,13 +174,16 @@
         </Setter.Value>
       </Setter>
     </Style>
+    <ControlTemplate x:Key="ScrollPage" TargetType="RepeatButton">
+      <Border Width="5" CornerRadius="2.5" Background="{DynamicResource Line}" Opacity="0.55"/>
+    </ControlTemplate>
     <Style TargetType="ScrollBar">
       <Setter Property="Width" Value="9"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="ScrollBar">
             <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="Vertical" Margin="2,2,1,2">
-              <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0"/></Track.DecreaseRepeatButton>
+              <Track.DecreaseRepeatButton><RepeatButton Command="ScrollBar.PageUpCommand" Template="{StaticResource ScrollPage}"/></Track.DecreaseRepeatButton>
               <Track.Thumb>
                 <Thumb>
                   <Thumb.Template><ControlTemplate TargetType="Thumb">
@@ -188,7 +191,7 @@
                   </ControlTemplate></Thumb.Template>
                 </Thumb>
               </Track.Thumb>
-              <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0"/></Track.IncreaseRepeatButton>
+              <Track.IncreaseRepeatButton><RepeatButton Command="ScrollBar.PageDownCommand" Template="{StaticResource ScrollPage}"/></Track.IncreaseRepeatButton>
             </Track>
           </ControlTemplate>
         </Setter.Value>

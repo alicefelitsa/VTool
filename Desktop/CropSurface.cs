@@ -10,10 +10,13 @@ public sealed class CropSurface : FrameworkElement
     static readonly Brush shade = new SolidColorBrush(Color.FromArgb(155, 0, 0, 0));
     static readonly Pen guide = new(new SolidColorBrush(Color.FromArgb(125,255,255,255)), 1);
     static readonly Pen outline = new(Brushes.White, 1.5);
+    static readonly Pen handlePen = new(Brushes.DodgerBlue, 2);
+    const double HandleRadius = 5;
     ImageSource? frame;
     double aspect;
     CropArea full, initial;
     Point origin;
+    Point? press;
     int handle;
     public CropArea Area { get; private set; }
     public double Ratio { get; set; }
@@ -71,14 +74,23 @@ public sealed class CropSurface : FrameworkElement
             dc.DrawLine(guide,new(r.Left,y),new(r.Right,y));
         }
         dc.DrawRectangle(null,outline,r);
-        foreach (var c in Corners(r)) dc.DrawEllipse(Brushes.White,new Pen(Brushes.DodgerBlue,2),c,5,5);
+        foreach (var c in Corners(r)) dc.DrawEllipse(Brushes.White,handlePen,c,HandleRadius,HandleRadius);
     }
 
     int Hit(Point point)
     {
         var r = Selection;
-        int corner = Array.FindIndex(Corners(r), c => (point-c).Length < 12);
-        if (corner >= 0) return corner;
+        var corners = Corners(r);
+        int corner = -1;
+        double nearest = HandleRadius + handlePen.Thickness/2;
+        for(int i=0;i<corners.Length;i++)
+        {
+            double distance=(point-corners[i]).Length;
+            if(distance>nearest) continue;
+            nearest=distance;
+            corner=i;
+        }
+        if(corner>=0) return corner;
         return r.Contains(point) && Area != full && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? 4 : 5;
     }
 
@@ -94,12 +106,20 @@ public sealed class CropSurface : FrameworkElement
     internal void BeginDrag(Point point)
     {
         initial=Area;
+        press=point;
         handle=Hit(point);
         origin=handle<4 ? Corners(Selection)[(handle+2)%4] : point;
     }
 
     internal void Drag(Point point)
     {
+        if (press is Point start)
+        {
+            var delta=point-start;
+            if (Math.Abs(delta.X)<SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(delta.Y)<SystemParameters.MinimumVerticalDragDistance) return;
+            press=null;
+        }
         var p=Picture;
         double sx=full.Width/p.Width, sy=full.Height/p.Height;
         if(handle==4)
@@ -138,7 +158,11 @@ public sealed class CropSurface : FrameworkElement
     protected override void OnMouseMove(MouseEventArgs e)
     {
         var point=e.GetPosition(this);
-        if(IsMouseCaptured) Drag(point);
+        if(IsMouseCaptured)
+        {
+            if(e.LeftButton==MouseButtonState.Pressed) Drag(point);
+            else ReleaseMouseCapture();
+        }
         else Cursor=Hit(point) switch { 0 or 2=>Cursors.SizeNWSE, 1 or 3=>Cursors.SizeNESW, 4=>Cursors.SizeAll, _=>Cursors.Cross };
     }
 

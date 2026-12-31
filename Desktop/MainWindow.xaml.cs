@@ -452,9 +452,10 @@ public partial class MainWindow : Window
         seekDelay.Stop(); timer.Stop(); player.Stop(); ShowIt(View, false); ShowIt(Placeholder, true); Seek.Value = 0; Clock.Text = "00:00:00 / 00:00:00"; SetPlaying(false);
         AudioTracks.Children.Clear(); SubTracks.Children.Clear();
         ShowSourceCodecs(previewAsset?.Source);
+        Seek.Maximum = previewAsset?.Source.Duration ?? 0;
+        Seek.IsEnabled = Seek.Maximum > 0;
         if (Nav.SelectedIndex == CaptionTab) RefreshCaptions();
         if (Files.SelectedItem is not Asset a) { UpdateRateHint(); return; }
-        Seek.Maximum = a.Source.Duration;
         foreach (var t in a.Source.Audio.Concat(a.Source.Subs))
         {
             var box = new CheckBox { Content = t.ToString(), Tag = t.Index, ToolTip = t.ToString() };

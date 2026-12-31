@@ -130,7 +130,8 @@
             <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
             <Button Content="播放" Tag="&#xE768;" Style="{StaticResource BlueAction}" Click="Play" x:Name="PlayButton" Padding="10,5"
                     ToolTip="空格 播放或暂停　← → 快退或快进 5 秒　↑ ↓ 调整音量 5%"/>
-            <Slider Grid.Column="1" x:Name="Seek" VerticalAlignment="Center" IsMoveToPointEnabled="True" Margin="5,0,12,0" />
+            <Slider Grid.Column="1" x:Name="Seek" VerticalAlignment="Center" IsMoveToPointEnabled="True" Margin="5,0,12,0"
+                    Minimum="0" Maximum="0" IsEnabled="False"/>
             <TextBlock x:Name="Clock" Grid.Column="2" FontFamily="Consolas" VerticalAlignment="Center" Text="00:00:00 / 00:00:00" />
             <StackPanel Grid.Column="3" x:Name="AudioControls" Orientation="Horizontal" HorizontalAlignment="Right">
               <Button x:Name="MuteButton" Style="{StaticResource Tool}" Click="ToggleMute" Padding="7,5" FontFamily="Segoe MDL2 Assets" FontSize="15" Margin="4,0,0,0" AutomationProperties.Name="预览静音"/>
@@ -181,7 +182,8 @@
             </Border.Style>
             <Grid>
               <StackPanel x:Name="Placeholder" VerticalAlignment="Center" HorizontalAlignment="Center">
-                <Button Click="AddFiles" Style="{StaticResource Tool}" ToolTip="选择视频" HorizontalAlignment="Center" Padding="6">
+                <Button x:Name="PickVideo" Click="AddFiles" Style="{StaticResource Tool}" Background="{x:Null}"
+                        ToolTip="选择视频" AutomationProperties.Name="选择视频" HorizontalAlignment="Center" Padding="6">
                   <Canvas Width="66" Height="54">
                     <Border Width="53" Height="39" CornerRadius="8" Background="{DynamicResource Tint}" BorderBrush="{DynamicResource Thumb}" BorderThickness="1" Canvas.Left="3" Canvas.Top="4" RenderTransformOrigin="0.5,0.5">
                       <Border.RenderTransform><RotateTransform Angle="-10"/></Border.RenderTransform>

@@ -93,8 +93,21 @@ public partial class MainWindow
         Crop.Clear();
         Rect p=CropEditor.Picture;
         Point At(double x,double y)=>new(p.X+p.Width*x,p.Y+p.Height*y);
+        var full=CropEditor.Area;
+        var center=At(.5,.5);
+        CropEditor.BeginDrag(center);
+        CropEditor.Drag(center+new Vector(1,1));
+        Check(CropEditor.Area==full && Crop.Text=="","ignore click jitter");
+        Check(CropEditor.InputHitTest(At(-.02,.5))==null && CropEditor.InputHitTest(At(.5,-.02))==null,
+            "ignore letterboxing");
         CropEditor.BeginDrag(At(.25,.25));CropEditor.Drag(At(.75,.75));
         Check(Crop.Text=="180,120,360,240","drag");
+        CropEditor.BeginDrag(At(.25,.25)+new Vector(8,3));
+        CropEditor.Drag(At(.25,.25)+new Vector(18,13));
+        Check(CropEditor.Area.X>180 && CropEditor.Area.Width==360 && CropEditor.Area.Height==240,
+            "outside corner moves without resizing");
+        Crop.Clear();
+        CropEditor.BeginDrag(At(.25,.25));CropEditor.Drag(At(.75,.75));
         CropEditor.BeginDrag(At(.5,.5));CropEditor.Drag(At(.95,.95));
         Check(Crop.Text=="360,240,360,240","bounded move");
         CropEditor.BeginDrag(At(.5,.5));CropEditor.Drag(At(.25,.25));

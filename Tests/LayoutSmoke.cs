@@ -71,6 +71,7 @@ public partial class MainWindow
                     string id=$"{theme}-{(small?"min":"normal")}-{pages[page]}";
                     CheckControlBounds(Shell,Check);
                     if(page==4) CheckQueueHitArea(Check);
+                    if(layoutOnly && page==1 && small) CheckScrollBounds(Check);
                     if(layoutOnly && page is >0 and <4) CheckAlternateBounds(page,Check);
                     if(page<4)
                     {

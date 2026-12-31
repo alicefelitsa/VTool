@@ -456,6 +456,14 @@ public partial class MainWindow
                                 throw new Exception($"Expected {hex}, got {brush}");
                         }
                         if(!Placeholder.IsVisible || View.IsVisible)throw new Exception("Expected empty player");
+                        UpdateLayout();
+                        var picker=PickVideo;
+                        if(picker.InputHitTest(new Point(picker.ActualWidth/2,picker.ActualHeight/2))==null ||
+                            picker.InputHitTest(new Point(picker.ActualWidth-10,9))!=null ||
+                            picker.InputHitTest(new Point(9,picker.ActualHeight-9))!=null)
+                            throw new Exception("选择视频图标外的空白触发导入");
+                        if(Seek.IsEnabled || Seek.Maximum!=0 || Seek.Value!=0)
+                            throw new Exception("清空素材后进度条仍可操作");
                         ColorIs(Sidebar.Background,night?"#1B1B1C":"#FAFAFA");
                         if(!ReferenceEquals(PreviewFrame.Background,Sidebar.Background))
                             throw new Exception("空预览与侧栏背景不一致");
