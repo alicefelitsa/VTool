@@ -147,7 +147,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Slider">
-            <Grid Background="Transparent">
+            <Grid>
               <Border Height="3" CornerRadius="1.5" Background="{DynamicResource Line}"/>
               <Track x:Name="PART_Track">
                 <Track.DecreaseRepeatButton>
@@ -166,7 +166,8 @@
                     </Thumb.Template>
                   </Thumb>
                 </Track.Thumb>
-                <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Opacity="0"/></Track.IncreaseRepeatButton>
+                <!-- The visible rail handles move-to-point clicks, not the invisible track area. -->
+                <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Opacity="0" IsHitTestVisible="False"/></Track.IncreaseRepeatButton>
               </Track>
             </Grid>
           </ControlTemplate>

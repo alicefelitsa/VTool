@@ -50,7 +50,20 @@ public partial class MainWindow
                 CheckHitArea(DetectSpeech);
                 CheckHitArea(JapaneseModel);
                 CheckControlBounds(CaptionPanel,Check);
-                if(layoutOnly) CheckCaptionAndDialogBounds(small,Check);
+                if(layoutOnly)
+                {
+                    CheckListBounds(Nav,Check);
+                    assets.Add(new Asset(assets[0].Source));
+                    UpdateLayout();
+                    CheckListBounds(Files,Check);
+                    assets.RemoveAt(assets.Count-1);
+                    UpdateLayout();
+                    updating=true; // Exercise the slider without starting the seek timer.
+                    try { CheckSliderBounds(Seek,Check); }
+                    finally { updating=false; }
+                    CheckSliderBounds(Volume,Check);
+                    CheckCaptionAndDialogBounds(small,Check);
+                }
                 for(int page=0;page<5;page++)
                 {
                     Nav.SelectedIndex=page==4 ? QueueTab : page;

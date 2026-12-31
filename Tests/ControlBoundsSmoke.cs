@@ -8,6 +8,52 @@ namespace Studio;
 
 public partial class MainWindow
 {
+    static void CheckListBounds(ListBox list, Action<bool,string> check)
+    {
+        DependencyObject? RowAt(double x,double y) => list.InputHitTest(new Point(x,y)) is DependencyObject hit
+            ? ItemsControl.ContainerFromElement(list,hit) : null;
+        double last=0;
+        for(int i=0;i<list.Items.Count;i++)
+        {
+            var item=(ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(i);
+            var row=(Border)item.Template.FindName("Row",item);
+            var rect=new Rect(row.TranslatePoint(new Point(),list),row.RenderSize);
+            double x=rect.Left+rect.Width/2, y=rect.Top+rect.Height/2;
+            check(RowAt(x,y)==item && RowAt(rect.Right-5,y)==item,list.Name+" row "+i);
+            check(RowAt(x,(last+rect.Top)/2)==null && RowAt(rect.Right-1,rect.Top+1)==null,
+                list.Name+" gap and corner "+i);
+            last=rect.Bottom;
+        }
+        check(list.ActualHeight>last && RowAt(20,(last+list.ActualHeight)/2)==null,list.Name+" below rows");
+    }
+
+    static void CheckSliderBounds(Slider slider, Action<bool,string> check)
+    {
+        var track=(Track)slider.Template.FindName("PART_Track",slider);
+        var thumb=track.Thumb;
+        bool Hits(double x,double y) => slider.InputHitTest(new Point(x,y))!=null;
+        var mid=slider.ActualHeight/2;
+        var width=slider.ActualWidth;
+        var saved=slider.Value;
+        foreach(double fraction in new[]{0,.5,1})
+        {
+            slider.Value=slider.Maximum*fraction;
+            slider.UpdateLayout();
+            var center=thumb.TranslatePoint(new Point(thumb.ActualWidth/2,thumb.ActualHeight/2),slider);
+            check(slider.IsMoveToPointEnabled && Hits(2,mid) && Hits(width-2,mid),slider.Name+" track ends");
+            check(slider.InputHitTest(center) is DependencyObject hit && thumb.IsAncestorOf(hit) &&
+                Hits(center.X,center.Y-4) && Hits(center.X,center.Y+4),slider.Name+" thumb");
+            check(!Hits(center.X,center.Y-8) && !Hits(center.X,center.Y+8),slider.Name+" above and below thumb");
+            foreach(double x in new[]{width*.25,width*.75})
+                check(Hits(x,mid) && !Hits(x,mid-4) && !Hits(x,mid+4),slider.Name+" track without whitespace");
+            var before=slider.Value;
+            thumb.RaiseEvent(new DragDeltaEventArgs(fraction==1 ? -8 : 8,0){ RoutedEvent=Thumb.DragDeltaEvent });
+            check(fraction==1 ? slider.Value<before : slider.Value>before,slider.Name+" drag");
+        }
+        slider.Value=saved;
+        slider.UpdateLayout();
+    }
+
     static void CheckControlBounds(DependencyObject root, Action<bool,string> check)
     {
         // Probe from each parent so even scrolled fields are tested in their layout coordinates.
