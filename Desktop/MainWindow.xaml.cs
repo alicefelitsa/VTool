@@ -38,7 +38,8 @@ public partial class MainWindow : Window
     static readonly string[] labels = ["自动选择", "CPU 软件编码", "NVIDIA NVENC", "Intel QSV", "AMD AMF"];
     static readonly string[] codecs = ["h264", "hevc", "av1"];
     static readonly string[] formats = ["mp4", "mkv", "mov", "ts"];
-    static readonly string[] titles = ["视频转码", "视频切片", "视频裁剪", "视频合成", "任务队列"];
+    const int CaptionTab = 4, QueueTab = 5;
+    static readonly string[] titles = ["视频转码", "视频切片", "视频裁剪", "视频合成", "AI 字幕", "任务队列"];
     readonly Dictionary<string, string[]> support = [];
     string[] available = ["auto", "cpu"];
     Mode mode;
@@ -50,6 +51,11 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+#if DESKTOP_SMOKE
+        if (Environment.GetEnvironmentVariable("VTOOL_CAPTION_TEST") is string cache)
+            processor = new() { Models = new CaptionModels(cache) };
+#endif
+        SetupCaptions();
         ConfigureWindow();
         SetSidebar(!store.Load<bool>("sidebarHidden"));
         Log.Logger = new LoggerConfiguration().WriteTo.File(Path.Combine(Storage.Home, "vtool-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 7).CreateLogger();
@@ -189,7 +195,7 @@ public partial class MainWindow : Window
                 return;
             }
             addedTimer.Stop(); seekDelay.Stop(); RememberWindow(); signals.Stop(); lifetime.Cancel(); timer.Stop(); SaveSettings(); SaveQueue(); store.Dispose();
-            View.MediaPlayer = null; player.Stop(); player.Dispose(); vlc.Dispose(); Log.CloseAndFlush();
+            View.MediaPlayer = null; player.Stop(); player.Dispose(); vlc.Dispose(); ClearCuePreviews(); Log.CloseAndFlush();
         };
     }
     void SaveSettings()
@@ -232,9 +238,13 @@ public partial class MainWindow : Window
         if (n < 0 || applyingPage) return;
         if (n != 2) EndCrop();
         TitleText.Text = titles[n];
-        ShowIt(Imports, n != 4);
-        ShowIt(QueuePage, n == 4); ShowIt(Work, n != 4); ShowIt(Options, n != 4);
-        if (n == 4) { if (player.IsPlaying) player.Pause(); return; }
+        ShowIt(Imports, n != QueueTab);
+        ShowIt(QueuePage, n == QueueTab);
+        ShowIt(Work, n != QueueTab);
+        ShowIt(Options, n < CaptionTab);
+        ShowIt(CaptionPanel, n == CaptionTab);
+        if (n == QueueTab) { if (player.IsPlaying) player.Pause(); return; }
+        if (n == CaptionTab) { UpdateAssetActions(); RefreshCaptions(); return; }
         if ((int)mode != n)
         {
             pages[mode]=CapturePage();
@@ -351,8 +361,8 @@ public partial class MainWindow : Window
     }
     async Task Import(string[] paths, bool restoring = false)
     {
-        if (Nav.SelectedIndex == 4) Nav.SelectedIndex = 0;
-        bool unique = !restoring && mode != Mode.Compose;
+        if (Nav.SelectedIndex == QueueTab) Nav.SelectedIndex = 0;
+        bool unique = !restoring && (Nav.SelectedIndex == CaptionTab || mode != Mode.Compose);
         int failed = 0, skipped = 0;
         importsActive++;
         UpdateCopyStatus();
@@ -388,8 +398,8 @@ public partial class MainWindow : Window
     void UpdateAssetActions()
     {
         int count = Files.SelectedItems.Count;
-        FileCount.Text = mode == Mode.Split ? "素材列表" : $"素材列表   {assets.Count}";
-        ShowIt(SliceCount, mode == Mode.Split);
+        FileCount.Text = Nav.SelectedIndex == (int)Mode.Split ? "素材列表" : $"素材列表   {assets.Count}";
+        ShowIt(SliceCount, Nav.SelectedIndex == (int)Mode.Split);
         SliceCount.Text = $"已选 {count} / {assets.Count} 项";
         RemoveAssets.Content = count > 1 ? $"移除选中 ({count})" : "移除";
         RemoveAssets.IsEnabled = count > 0;
@@ -431,6 +441,7 @@ public partial class MainWindow : Window
         seekDelay.Stop(); timer.Stop(); player.Stop(); ShowIt(View, false); ShowIt(Placeholder, true); Seek.Value = 0; Clock.Text = "00:00:00 / 00:00:00"; SetPlaying(false);
         AudioTracks.Children.Clear(); SubTracks.Children.Clear();
         ShowSourceCodecs(previewAsset?.Source);
+        if (Nav.SelectedIndex == CaptionTab) RefreshCaptions();
         if (Files.SelectedItem is not Asset a) { UpdateRateHint(); return; }
         Seek.Maximum = a.Source.Duration;
         foreach (var t in a.Source.Audio.Concat(a.Source.Subs))
@@ -592,24 +603,28 @@ public partial class MainWindow : Window
                 Status.Text = RateHint.Text = ex.Message;
                 return;
             }
-            var keys = ActiveJobKeys();
-            var additions = pending.Where(item => keys.Add(JobKey(item))).ToArray();
-            foreach (var item in additions) queue.Add(new(item));
-            if (additions.Length > 0) SaveQueue();
-            SaveSettings();
-            int skipped = pending.Length - additions.Length;
-            Status.Text = additions.Length == 0 ? "任务已在队列中，无需重复添加。" :
-                $"已加入 {additions.Length} 项" + (skipped > 0 ? $"，已跳过 {skipped} 项重复任务" :
-                $"   ·   {queue.Count(q => q.State == "等待中")} 项等待处理");
-            ConfirmAdded(additions.Length, skipped > 0 && sender == StartButton ? Status.Text : "");
-            if (sender == StartButton)
-            {
-                var scope = mode == Mode.Split ? pending.Select(JobKey).ToHashSet(StringComparer.Ordinal) : null;
-                Nav.SelectedIndex = 4;
-                RunQueue(scope);
-            }
+            SubmitJobs(pending, sender == StartButton);
         }
         catch (Exception ex) { Error(ex); }
+    }
+    void SubmitJobs(Job[] pending, bool start, bool captions = false)
+    {
+        var keys = ActiveJobKeys();
+        var additions = pending.Where(item => keys.Add(JobKey(item))).ToArray();
+        foreach (var item in additions) queue.Add(new(item));
+        if (additions.Length > 0) SaveQueue();
+        SaveSettings();
+        int skipped = pending.Length - additions.Length;
+        Status.Text = additions.Length == 0 ? "任务已在队列中，无需重复添加。" :
+            $"已加入 {additions.Length} 项" + (skipped > 0 ? $"，已跳过 {skipped} 项重复任务" :
+            $"   ·   {queue.Count(q => q.State == "等待中")} 项等待处理");
+        if (!captions) ConfirmAdded(additions.Length, skipped > 0 && start ? Status.Text : "");
+        if (start)
+        {
+            var scope = captions || mode == Mode.Split ? pending.Select(JobKey).ToHashSet(StringComparer.Ordinal) : null;
+            Nav.SelectedIndex = QueueTab;
+            RunQueue(scope);
+        }
     }
     void SaveQueue()
     {
@@ -630,6 +645,7 @@ public partial class MainWindow : Window
         paused = false; RefreshQueueBadge();
         if (running) return;
         running = true;
+        declinedModels.Clear();
         bool notify = false;
         Entry? following = null;
         try
@@ -672,7 +688,7 @@ public partial class MainWindow : Window
                     }), token.Token);
                     entry.Result = outputs[0];
                     entry.State = "已完成"; entry.Fraction = 1;
-                    entry.Info = outputs.Length == 1 ? entry.Result : $"共 {outputs.Length} 个视频 · {entry.Result}";
+                    entry.Info = outputs.Length == 1 ? entry.Result : entry.Job.Captions != null ? $"SRT + 视频 · {outputs[1]}" : $"共 {outputs.Length} 个视频 · {entry.Result}";
                     if (pipeline.Length > 0) entry.Info = pipeline + " · " + entry.Info;
                 }
                 catch (OperationCanceledException) { entry.State = closing ? "等待中" : "已取消"; entry.Info = "重新处理将从头开始"; entry.Fraction = 0; }

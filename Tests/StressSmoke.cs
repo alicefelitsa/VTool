@@ -52,7 +52,7 @@ public partial class MainWindow
             throw new Exception("批量裁剪未应用相同素材的目标码率");
         Note($"70% target: {first.Bitrate} kbps");
         queue.Insert(0,new Entry(first with{Files=[Path.Combine(root,"已移除.mp4")]}));
-        Nav.SelectedIndex=4;
+        Nav.SelectedIndex=QueueTab;
         StartQueue(this,new());
         Pause(this,new());
         while(running)await Task.Delay(100);

@@ -454,6 +454,7 @@ public partial class MainWindow
 
     void RefreshQueueBadge()
     {
+        StartCaptions.IsEnabled = !running;
         UpdateSliceActions();
         int waiting = queue.Count(item => item.State == "等待中");
         QueueCount.Text = waiting > 99 ? "99+" : waiting.ToString();

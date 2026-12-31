@@ -4,7 +4,7 @@ namespace Studio;
 
 public partial class PromptDialog : Window
 {
-    public PromptDialog(string title, string message, string? action = null, string icon = "\uE946")
+    public PromptDialog(string title, string message, string? action = null, string icon = "\uE946", bool destructive = true)
     {
         InitializeComponent();
         Title = Heading.Text = title;
@@ -15,7 +15,7 @@ public partial class PromptDialog : Window
             CancelButton.Visibility = Visibility.Collapsed;
             ConfirmButton.IsDefault = ConfirmButton.IsCancel = true;
         }
-        else
+        else if (destructive)
         {
             Badge.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "RedSoft");
             Glyph.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "RedInk");
@@ -25,6 +25,7 @@ public partial class PromptDialog : Window
             ConfirmButton.Content = action;
             ConfirmButton.Tag = icon;
         }
+        else ConfirmButton.Content = action;
         Loaded += (_, _) => (action == null ? ConfirmButton : CancelButton).Focus();
     }
 

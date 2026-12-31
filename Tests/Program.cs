@@ -2,6 +2,15 @@ using VideoEngine;
 using System.Diagnostics;
 using System.Globalization;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+if (args is ["caption-models", var cache])
+{
+    var models = new CaptionModels(cache);
+    await models.Install(new(Accurate:false),false,Console.WriteLine,default);
+    foreach (var translate in new[] {false,true})
+        await models.Install(new(),translate,Console.WriteLine,default);
+    return 0;
+}
+if (args is ["captions", var samples]) return await CaptionTests.Run(samples);
 if (args.Length > 0) return await Acceptance.Run(args);
 var root = Directory.CreateDirectory(Path.GetFullPath("work/验证 素材")).FullName;
 string video = Path.Combine(root, "双音轨.mkv"), sub = Path.Combine(root, "字幕.srt"), other = Path.Combine(root, "静音.mp4"), png = Path.Combine(root, "图标.png");

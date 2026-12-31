@@ -217,6 +217,10 @@ public partial class MainWindow
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS copy warning, audio selection, MKV copy, MP4 encode");
                     Close();return;
                 }
+                if(Environment.GetEnvironmentVariable("VTOOL_CAPTION_TEST")!=null){
+                    await CaptionSmoke(folder,Capture);
+                    Close();return;
+                }
                 if(Environment.GetEnvironmentVariable("VTOOL_CODEC_TEST")=="1"){
                     void VerifyCodecs(string expected)
                     {
@@ -398,7 +402,7 @@ public partial class MainWindow
                     Verify(Press(MuteButton,Key.Up) && Volume.Value==100 && !muted,"音量上限");
                     Volume.Value=0;
                     playTone=_=>{};
-                    Nav.SelectedIndex=4;
+                    Nav.SelectedIndex=QueueTab;
                     Verify(!Press(Tasks,Key.Space),"队列页误播放");
                     Entry Add(string name) {
                         var item=new Entry(new VideoEngine.Job { Files=[assets[0].Path], Output=Path.Combine(folder,name),

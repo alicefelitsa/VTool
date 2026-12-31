@@ -26,6 +26,7 @@ public enum Layout { Join, Intro, Pip, Watermark, Horizontal, Vertical, Grid, Au
 public enum Slice { Duration, Count, Times, Size, Chapter, HlsTs, HlsMp4 }
 public record Job
 {
+    public CaptionOptions? Captions { get; init; }
     public required string[] Files { get; init; }
     public string OutputName { get; init; } = "";
     public required string Output { get; init; }
@@ -326,11 +327,11 @@ public partial class Processor : IProcessor
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> preferred = new();
 
     public async Task<string> Run(Job job, IProgress<Update>? progress = null, CancellationToken ct = default)
-        => (await RunCore(job, false, progress, ct))[0];
+        => job.Captions != null ? Path.GetDirectoryName((await RunTask(job,progress,ct))[0])! : (await RunCore(job, false, progress, ct))[0];
 
     // The existing engine API returns a dedicated directory. Desktop jobs need the actual file paths.
     public Task<string[]> RunTask(Job job, IProgress<Update>? progress = null, CancellationToken ct = default)
-        => RunCore(job, true, progress, ct);
+        => job.Captions is { } options ? GenerateCaptions(job, options, progress, ct) : RunCore(job, true, progress, ct);
 
     async Task<string[]> RunCore(Job job, bool direct, IProgress<Update>? progress, CancellationToken ct)
     {

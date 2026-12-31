@@ -371,7 +371,7 @@ public partial class MainWindow
                 Math.Abs(bounds.Top+bounds.Bottom-QueueBadge.ActualHeight)<=1, "round badge "+count);
         }
         RefreshQueueBadge();
-        Nav.SelectedIndex=4;Tasks.SelectedIndex=0;
+        Nav.SelectedIndex=QueueTab;Tasks.SelectedIndex=0;
         Check(RunAllButton.IsEnabled&&!RetryButton.IsEnabled&&RemoveButton.IsEnabled&&!EmptyQueue.IsVisible,"waiting actions");
         RemoveTask(this,new());
         Check(!QueueBadge.IsVisible&&!RemoveButton.IsEnabled&&!OpenButton.IsEnabled&&QueueHint.Text=="队列为空","remove feedback");
@@ -388,7 +388,7 @@ public partial class MainWindow
             "start reuses waiting job");
         Cancel(this,new());await WaitForQueue();
         Fast.IsChecked=false;RefreshOptions();
-        Nav.SelectedIndex=4;
+        Nav.SelectedIndex=QueueTab;
         Check(queue[0].State=="已取消"&&sounds.Count==0,"cancel job silently");
         Tasks.SelectedIndex=0;Retry(this,new());await WaitForQueue();
         Check(queue[0].State=="已完成"&&File.Exists(queue[0].Result),"retry job");
@@ -461,7 +461,7 @@ public partial class MainWindow
         Check(assets.Count==0 && Placeholder.IsVisible && !RemoveAssets.IsEnabled && queue.Count==12 &&
             queue[0].Job.Files.Contains(first.Path) && new[]{first.Path,copy,third,fourth}.All(File.Exists),"remove all keeps files and queue");
         await Import([first.Path]);
-        Nav.SelectedIndex=4;
+        Nav.SelectedIndex=QueueTab;
         queue[1].State="失败";queue[2].State="已取消";paused=true;RefreshQueueBadge();
         ClearQueueIfConfirmed(count=>count==12);
         Check(queue.Count==0 && !paused && !QueueBadge.IsVisible && !ClearQueueButton.IsEnabled &&

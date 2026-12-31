@@ -33,12 +33,20 @@ sealed class TaskEstimate
 public class Entry(Job job) : INotifyPropertyChanged
 {
     public Job Job { get; } = job;
-    public string Name => $"{new[] { "转码", "切片", "裁剪", "合成" }[(int)Job.Mode]}   ·   {Path.GetFileName(Job.Files[0])}";
+    public string Name => Job.Captions != null ? $"AI 字幕   ·   {Path.GetFileName(Job.Files[0])}" : $"{new[] { "转码", "切片", "裁剪", "合成" }[(int)Job.Mode]}   ·   {Path.GetFileName(Job.Files[0])}";
     [System.Text.Json.Serialization.JsonIgnore]
     public string Settings
     {
         get
         {
+            if (Job.Captions is { } opt)
+            {
+                var language = Processor.Languages.GetValueOrDefault(opt.Language,"自动识别");
+                var text = opt.Text == CaptionText.Original ? "原文" :
+                    Processor.TargetName(opt.Target) + (opt.Text == CaptionText.Bilingual ? "双语" : "");
+                var output = opt.Output switch { CaptionOutput.Burn => "SRT + MP4", CaptionOutput.Soft => "SRT + MKV", _ => "SRT" };
+                return $"{language} → {text}   ·   {output}   ·   音轨 {opt.Audio+1}";
+            }
             bool hls = Job.Mode == Mode.Split && Job.Slice is Slice.HlsTs or Slice.HlsMp4;
             string format = hls ? "HLS" : Job.Format.ToUpperInvariant();
             if (Job.Fast) return hls ? "HLS   ·   原画直切" : $"{format}   ·   无损复制";

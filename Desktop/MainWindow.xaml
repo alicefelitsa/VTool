@@ -67,6 +67,12 @@
           </ListBoxItem>
           <ListBoxItem Margin="0,2">
             <StackPanel Orientation="Horizontal" Margin="0,2">
+              <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE7F0;" FontSize="17" Margin="0,2,10,0"/>
+              <TextBlock Text="AI 字幕"/>
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem Margin="0,2">
+            <StackPanel Orientation="Horizontal" Margin="0,2">
               <TextBlock FontFamily="Segoe MDL2 Assets" Text="" FontSize="17" Margin="0,2,10,0" />
               <TextBlock Text="任务队列" VerticalAlignment="Center"/>
               <Grid x:Name="QueueBadge" Width="20" Height="20" VerticalAlignment="Center" Margin="6,0,0,0" Visibility="Collapsed">
@@ -450,6 +456,63 @@
                 <Button Content="浏览" Click="Browse" DockPanel.Dock="Right" Tag="External" Margin="8,0,0,0" />
                 <TextBox x:Name="External" Text="" />
               </DockPanel>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+    <Border Grid.Column="2" Grid.Row="1" x:Name="CaptionPanel" Style="{StaticResource Card}" Visibility="Collapsed" Padding="15" Margin="0,0,16,16">
+      <DockPanel>
+        <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,12,0,0">
+          <Button x:Name="AddCaptions" Margin="0,0,5,0" Content="加入队列" Tag="&#xE710;" Style="{StaticResource BlueAction}" Click="QueueCaptions"/>
+          <Button x:Name="StartCaptions" Margin="5,0,0,0" Content="开始处理" Tag="&#xE768;" Style="{StaticResource RunAction}" Click="QueueCaptions"/>
+        </UniformGrid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,0,4,0">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="重置" Click="ResetCaptions" Margin="0" Padding="9,4"/>
+              <TextBlock Style="{StaticResource Heading}" Text="识别与翻译"/>
+            </DockPanel>
+            <UniformGrid Columns="2">
+              <StackPanel Margin="0,0,5,0">
+                <TextBlock Style="{StaticResource Hint}" Text="视频语言"/>
+                <ComboBox x:Name="Spoken" AutomationProperties.Name="视频语言"/>
+              </StackPanel>
+              <StackPanel Margin="5,0,0,0">
+                <TextBlock Style="{StaticResource Hint}" Text="翻译为"/>
+                <ComboBox x:Name="TranslateTo" AutomationProperties.Name="翻译为"/>
+              </StackPanel>
+              <StackPanel Margin="0,0,5,0">
+                <TextBlock Style="{StaticResource Hint}" Text="字幕内容"/>
+                <ComboBox x:Name="CaptionContent" AutomationProperties.Name="字幕内容"/>
+              </StackPanel>
+              <StackPanel Margin="5,0,0,0">
+                <TextBlock Style="{StaticResource Hint}" Text="识别音轨"/>
+                <ComboBox x:Name="SpeechTrack" AutomationProperties.Name="识别音轨"/>
+              </StackPanel>
+            </UniformGrid>
+            <TextBlock Style="{StaticResource Hint}" Text="输出方式"/>
+            <ComboBox x:Name="CaptionFormat" AutomationProperties.Name="输出方式"/>
+            <TextBlock Style="{StaticResource Hint}" Text="处理列表中全部视频，每个视频单独生成 SRT。" TextWrapping="Wrap"/>
+            <Separator Margin="0,14,0,14"/>
+            <TextBlock Style="{StaticResource Heading}" Text="本地模型"/>
+            <TextBlock Style="{StaticResource Hint}" Text="语音识别"/>
+            <ComboBox x:Name="RecognitionModel" AutomationProperties.Name="语音识别"/>
+            <TextBlock Style="{StaticResource Hint}" x:Name="ModelInfo" TextWrapping="Wrap" LineHeight="19"/>
+            <Separator Margin="0,14,0,14"/>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="打开 SRT" Click="OpenCaptions" Margin="0" Padding="9,4"/>
+              <TextBlock Style="{StaticResource Heading}" Text="字幕校对"/>
+            </DockPanel>
+            <TextBlock Style="{StaticResource Hint}" x:Name="EditHint" TextWrapping="Wrap"/>
+            <StackPanel x:Name="CueEditor" Visibility="Collapsed">
+              <ComboBox x:Name="CuePicker" AutomationProperties.Name="选择字幕" Margin="0,6,0,0"/>
+              <TextBox x:Name="CueText" AutomationProperties.Name="编辑字幕" AcceptsReturn="True" TextWrapping="Wrap" Height="83"
+                       VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,8"/>
+              <UniformGrid Columns="2">
+                <Button Content="预览本句" Click="PreviewCue" Style="{StaticResource BlueAction}" Tag="&#xE768;" Margin="0,0,5,0"/>
+                <Button Content="保存副本" Click="SaveCues" Margin="5,0,0,0"/>
+              </UniformGrid>
             </StackPanel>
           </StackPanel>
         </ScrollViewer>

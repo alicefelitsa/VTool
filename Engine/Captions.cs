@@ -1,0 +1,215 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace VideoEngine;
+
+public record Cue(long Start, long End, string Text)
+{
+    public static string Stamp(long ms) => $"{ms/3600000:00}:{ms/60000%60:00}:{ms/1000%60:00},{ms%1000:000}";
+    public string Range => $"{Stamp(Start)} --> {Stamp(End)}";
+    public override string ToString() => $"{Stamp(Start)[..8]}   {Text.ReplaceLineEndings(" ")}";
+
+    public static Cue[] Read(string path)
+    {
+        var blocks = Regex.Split(File.ReadAllText(path).ReplaceLineEndings("\n").Trim(), @"\n[ \t]*\n+");
+        return blocks.Select(b =>
+        {
+            var lines = b.Split('\n');
+            var times = lines.Length >= 3 ? lines[1].Split("-->") : [];
+            if (times.Length != 2) throw new InvalidDataException("请打开 UTF-8 格式的 SRT 字幕。");
+            long Ms(string s) => (long)TimeSpan.ParseExact(s.Trim(), @"hh\:mm\:ss\,fff", null).TotalMilliseconds;
+            long start = Ms(times[0]), end = Ms(times[1]);
+            if (start >= end) throw new InvalidDataException("字幕结束时间应晚于开始时间。");
+            return new Cue(start, end, string.Join('\n', lines.Skip(2)));
+        }).ToArray();
+    }
+
+    public static string Serialize(IEnumerable<Cue> cues) => string.Join("\r\n", cues.Select((c, i) =>
+        $"{i+1}\r\n{c.Range}\r\n{c.Text.Trim().ReplaceLineEndings("\r\n")}\r\n"));
+}
+
+public partial class Processor
+{
+    public CaptionModels Models { get; init; } = new();
+    public Func<bool, long, Task<bool>>? ConfirmModelDownload { get; set; }
+    public static readonly IReadOnlyDictionary<string,string> Languages = new Dictionary<string,string>
+    {
+        ["zh"]="普通话", ["yue"]="粤语", ["en"]="英语", ["ja"]="日语", ["ko"]="韩语",
+        ["fr"]="法语", ["de"]="德语", ["es"]="西班牙语", ["it"]="意大利语", ["pt"]="葡萄牙语",
+        ["ru"]="俄语", ["th"]="泰语", ["vi"]="越南语", ["id"]="印度尼西亚语", ["ar"]="阿拉伯语"
+    };
+    public static string TargetName(string id) => id switch
+    {
+        "zh" => "简体中文", "yue" => "粤语口语（繁体）", _ => Languages[id]
+    };
+
+    async Task<string[]> GenerateCaptions(Job job, CaptionOptions opt, IProgress<Update>? progress, CancellationToken ct)
+    {
+        Check(job.Files.Length == 1 && (opt.Language == "auto" || Languages.ContainsKey(opt.Language))
+            && Languages.ContainsKey(opt.Target), "字幕任务参数无效。");
+        var src = await Inspect(job.Files[0], ct);
+        Check(src.Tracks.Any(t => t.Type == "video"), "未找到视频流。");
+        Check(src.Audio.Any(), "视频没有音轨，无法识别对白。");
+        Check(opt.Audio >= 0 && opt.Audio < src.Audio.Count(), "找不到指定音轨。");
+        string dest = Directory.CreateDirectory(job.Output).FullName;
+        string dir = Directory.CreateTempSubdirectory("VTool-captions-").FullName;
+        void Report(double fraction, string text) => progress?.Report(new(fraction, text));
+        async Task<string> Prepare(bool translation)
+        {
+            long bytes = Models.Missing(opt, translation);
+            double step = translation ? .52 : 0;
+            if (bytes > 0)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (ConfirmModelDownload == null || !await ConfirmModelDownload(translation, bytes))
+                    throw new InvalidOperationException("缺少所需的本地模型。可重试任务并确认下载。");
+                await Models.Install(opt, translation, s => Report(step, s), ct);
+            }
+            Report(step, "校验本地模型");
+            return await Models.Prepare(opt, translation, dir, ct);
+        }
+
+        try
+        {
+            var model = await Prepare(false);
+            Report(.02, "提取音轨");
+            await Execute("ffmpeg", ["-nostdin","-v","error","-i",src.Path,"-map","0:a:"+opt.Audio,
+                "-af","apad=pad_dur=1","-ar","16000","-ac","1","-c:a","pcm_s16le","audio.wav"],ct,dir);
+            Report(.06, "本地识别对白");
+            await Execute(Path.Combine(dir,"whisper","whisper-cli"), ["-m",model,"-f","audio.wav","-l",opt.Language,
+                "-t",Math.Clamp(Environment.ProcessorCount/2,1,8).ToString(),"-oj","-of","speech","-np"],ct,dir,
+                line =>
+                {
+                    if (line.StartsWith('[') && line.Length>13 && TimeSpan.TryParse(line[1..13],Inv,out var t) && src.Duration>0)
+                        Report(.06 + .45*Math.Min(t.TotalSeconds/src.Duration,1),"本地识别对白");
+                });
+            using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(dir,"speech.json"),ct));
+            var language = opt.Language=="auto" ? doc.RootElement.GetProperty("result").GetProperty("language").GetString()! : opt.Language;
+            var cues = new List<Cue>();
+            foreach (var item in doc.RootElement.GetProperty("transcription").EnumerateArray())
+            {
+                var time = item.GetProperty("offsets");
+                long start = time.GetProperty("from").GetInt64(), end = time.GetProperty("to").GetInt64();
+                if (src.Duration>0) end=Math.Min(end,(long)(src.Duration*1000));
+                var text = item.GetProperty("text").GetString()!.Trim();
+                if (text.Length == 0 || end <= start || text == "[BLANK_AUDIO]") continue;
+                // Join short trailing fragments before translating so they retain sentence context.
+                if (cues.Count > 0 && start - cues[^1].End is >= 0 and < 250 && end-start <= 1500 &&
+                    end-cues[^1].Start <= 8500 && !".!?。！？…".Contains(cues[^1].Text[^1]))
+                    cues[^1] = cues[^1] with { End = end, Text = cues[^1].Text + " " + text };
+                else cues.Add(new(start,end,text));
+            }
+            Check(cues.Count>0,"没有识别到有效对白，请检查音轨和语言。");
+            if (opt.NeedsTranslation(language))
+            {
+                string translator = await Prepare(true);
+                var useGpu = !opt.Cpu;
+                for(int i=0;i<cues.Count;)
+                {
+                    int count = Math.Min(12, cues.Count-i);
+                    Report(.54+.35*i/cues.Count,$"本地翻译 · {i} / {cues.Count}");
+                    var lines = cues.Skip(i).Take(count).Select(c=>c.Text).ToArray();
+                    string[] translated;
+                    try { translated = await Translate(dir,translator,lines,opt.Target,useGpu,ct); }
+                    catch(IOException) when(useGpu && !ct.IsCancellationRequested)
+                    {
+                        useGpu=false;
+                        Report(.54+.35*i/cues.Count,"显卡翻译不可用，改用 CPU");
+                        translated = await Translate(dir,translator,lines,opt.Target,false,ct);
+                    }
+                    for(int k=0;k<count;k++)
+                    {
+                        string value=NormalizeCaption(translated[k],opt.Target);
+                        if(opt.Text==CaptionText.Bilingual) value+="\n"+lines[k];
+                        cues[i+k]=cues[i+k] with {Text=value};
+                    }
+                    i+=count;
+                }
+            }
+            else if(opt.Text!=CaptionText.Original)
+                for(int i=0;i<cues.Count;i++) cues[i]=cues[i] with {Text=NormalizeCaption(cues[i].Text,opt.Target)};
+
+            Report(.9,"写入字幕");
+            var label=Path.GetFileNameWithoutExtension(src.Path);
+            var temp=Path.Combine(dest,$".vtool-{Guid.NewGuid():N}.partial");
+            string srt;
+            try
+            {
+                await File.WriteAllTextAsync(temp,Cue.Serialize(cues),new UTF8Encoding(true),ct);
+                for(int index=0;;index++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    srt=Path.Combine(dest,label+(index==0?"":$" ({index})")+".srt");
+                    try { File.Move(temp,srt); break; }
+                    catch(IOException) when(File.Exists(srt)) { }
+                }
+            }
+            finally { File.Delete(temp); }
+            if(opt.Output==CaptionOutput.Srt) return [srt];
+            try
+            {
+                var embed = new Progress<Update>(u => Report(.9 + .1 * u.Fraction, u.Status));
+                var outputs=await EmbedCaptions(src.Path,srt,dest,opt.Output,embed,ct);
+                return [srt,..outputs];
+            }
+            catch { File.Delete(srt); throw; }
+        }
+        finally
+        {
+            // Windows can briefly retain the inference DLLs after the child exits.
+            for (int attempt = 0; ; attempt++)
+            {
+                try { Directory.Delete(dir, true); break; }
+                catch (DirectoryNotFoundException) { break; }
+                catch (Exception ex) when (attempt < 6 && ex is IOException or UnauthorizedAccessException)
+                { await Task.Delay(150 << attempt); }
+            }
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet=System.Runtime.InteropServices.CharSet.Unicode, ExactSpelling=true)]
+    static extern int LCMapStringEx(string locale, uint flags, string source, int length,
+        [System.Runtime.InteropServices.Out] char[] target, int capacity, IntPtr version, IntPtr reserved, IntPtr sort);
+
+    static string NormalizeCaption(string text, string target)
+    {
+        if (target is not ("zh" or "yue") || !OperatingSystem.IsWindows()) return text;
+        var result = new char[text.Length*2+1];
+        int length = LCMapStringEx("zh-CN", target=="zh" ? 0x2000000u : 0x4000000u, text, text.Length,
+            result, result.Length, 0, 0, 0);
+        if (length == 0) throw new InvalidDataException("无法转换字幕字形。");
+        var value = new string(result, 0, length);
+        if (target != "yue") return value;
+        // Small translation models sometimes revert to written Mandarin. Normalize common
+        // spoken phrases only, leaving ambiguous single characters and names alone.
+        return value.Replace("我們", "我哋").Replace("你們", "你哋")
+            .Replace("他們", "佢哋").Replace("她們", "佢哋").Replace("它們", "佢哋")
+            .Replace("今天", "今日").Replace("明天", "聽日").Replace("昨天", "噚日")
+            .Replace("現在", "而家").Replace("一起去", "一齊去").Replace("為什麼", "點解")
+            .Replace("怎麼樣", "點樣").Replace("什麼時候", "幾時").Replace("多少錢", "幾多錢")
+            .Replace("有沒有", "有冇").Replace("謝謝你", "多謝你");
+    }
+
+    public Task<string[]> EmbedCaptions(string video,string srt,string output,CaptionOutput kind,IProgress<Update>? progress,CancellationToken ct) =>
+        RunTask(new Job { Files=[video], Output=output, External=srt, Audio="all", OutputName=Path.GetFileNameWithoutExtension(video)+"_字幕",
+            Format=kind==CaptionOutput.Soft?"mkv":"mp4", Fast=kind==CaptionOutput.Soft, Burn=kind==CaptionOutput.Burn },progress,ct);
+
+    static async Task<string[]> Translate(string dir,string model,string[] lines,string target,bool gpu,CancellationToken ct)
+    {
+        var numbered=string.Join("\n",lines.Select((l,i)=>$"{i+1}|{l.ReplaceLineEndings(" ").Replace("<|","＜｜")}"));
+        string prompt=$"<|im_start|>system\n你是字幕翻译员。把用户提供的每行对白翻译为{TargetName(target)}。只输出对应的译文，保留每行的数字和竖线，行数不变，不加解释。<|im_end|>\n<|im_start|>user\n{numbered}<|im_end|>\n<|im_start|>assistant\n1|";
+        await File.WriteAllTextAsync(Path.Combine(dir,"prompt.txt"),prompt,ct);
+        var output=await Execute(Path.Combine(dir,"llama","llama-completion"),["-m",model,"-f","prompt.txt","--offline","-no-cnv",
+            "--no-display-prompt","--no-escape","--no-warmup","-c","4096","-n",Math.Min(1800,lines.Length*150).ToString(),
+            "--temp","0","-ngl",gpu?"99":"0","-t","6","-s","42"],ct,dir);
+        output = output.TrimStart();
+        if (!output.StartsWith("1|", StringComparison.Ordinal)) output = "1|" + output;
+        var values=output.Replace("[end of text]","").Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
+        if(values.Length==lines.Length && values.Select((v,i)=>v.StartsWith($"{i+1}|") && v[(v.IndexOf('|')+1)..].Trim().Length>0).All(b=>b))
+            return values.Select(v=>v[(v.IndexOf('|')+1)..].Trim()).ToArray();
+        if(lines.Length==1) throw new InvalidDataException("翻译结果不完整，请选择原文字幕或更换翻译语言。");
+        int mid=lines.Length/2;
+        return [..await Translate(dir,model,lines[..mid],target,gpu,ct),..await Translate(dir,model,lines[mid..],target,gpu,ct)];
+    }
+}

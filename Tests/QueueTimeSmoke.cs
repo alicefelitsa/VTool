@@ -20,7 +20,7 @@ public partial class MainWindow
         {
             Check(queue.Count==2 && queue.All(e=>e.State=="等待中" && e.Fraction==0) && !running,"restore waiting");
             Check(Directory.EnumerateFileSystemEntries(output).Single()==sentinel && File.ReadAllText(sentinel)=="keep","partial files removed");
-            Nav.SelectedIndex=4;
+            Nav.SelectedIndex=QueueTab;
             StartQueue(this,new());
             for(int i=0;i<600 && running;i++)await Task.Delay(100);
             Check(!running && queue.All(e=>e.State=="已完成"),"restart finished");
@@ -41,7 +41,7 @@ public partial class MainWindow
         Enqueue(AddQueueButton,new());
         Nav.SelectedIndex=0;Enqueue(AddQueueButton,new());
         Check(queue.Count==2,"two jobs");
-        Nav.SelectedIndex=4;StartQueue(this,new());
+        Nav.SelectedIndex=QueueTab;StartQueue(this,new());
         for(int i=0;i<200 && running && !queue[0].Info.Contains("预计剩余");i++)await Task.Delay(100);
         Check(running && queue[0].Info.Contains("预计剩余"),queue[0].Info);
         foreach(bool night in new[]{false,true})

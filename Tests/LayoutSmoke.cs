@@ -32,10 +32,10 @@ public partial class MainWindow
                 if(dark!=(theme=="dark")) ThemeClick(this,new());
                 for(int page=0;page<5;page++)
                 {
-                    Nav.SelectedIndex=page;
+                    Nav.SelectedIndex=page==4 ? QueueTab : page;
                     UpdateLayout();
                     string id=$"{theme}-{(small?"min":"normal")}-{pages[page]}";
-                    var navItem=(ListBoxItem)Nav.Items[page];
+                    var navItem=(ListBoxItem)Nav.Items[Nav.SelectedIndex];
                     var row=(Border)navItem.Template.FindName("Row",navItem);
                     Check(row.Background==FindResource("NavSelected") && navItem.Foreground==FindResource("BlueInk")
                         && row.Background!=FindResource("Hover"),id+" navigation highlight");
@@ -142,7 +142,7 @@ public partial class MainWindow
         Check(Equals(AddQueueButton.Content,"加入队列")&&QueueBadge.IsVisible,"feedback timeout");
         Check(Equals(AddQueueButton.Background,FindResource("BlueSoft")) &&
             Equals(AddQueueButton.Foreground,FindResource("BlueInk")),"restore queue colors");
-        Nav.SelectedIndex=4;Tasks.SelectedIndex=0;capture("waiting");
+        Nav.SelectedIndex=QueueTab;Tasks.SelectedIndex=0;capture("waiting");
         IEnumerable<DependencyObject> Children(DependencyObject parent)
         {
             for(int k=0;k<VisualTreeHelper.GetChildrenCount(parent);k++)
