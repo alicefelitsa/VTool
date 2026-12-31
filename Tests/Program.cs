@@ -7,6 +7,7 @@ if (args is ["caption-models", var cache])
     var models = new CaptionModels(cache);
     foreach (var translate in new[] {false,true})
         await models.Install(new(),translate,Console.WriteLine,default);
+    await models.Install(new(Recognition:SpeechModel.LargeV2),false,Console.WriteLine,default);
     await models.Install(new(Language:"ja"),true,Console.WriteLine,default);
     return 0;
 }

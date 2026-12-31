@@ -5,9 +5,11 @@ namespace VideoEngine;
 
 public enum CaptionText { Translated, Bilingual, Original }
 public enum CaptionOutput { Srt, Soft, Burn }
+public enum SpeechModel { Turbo, LargeV2 }
 public record CaptionOptions(string Language = "auto",
     CaptionText Text = CaptionText.Translated, CaptionOutput Output = CaptionOutput.Srt,
-    bool Cpu = true, int Audio = 0, string Target = "zh", bool DetectSpeech = true, bool JapaneseModel = true)
+    bool Cpu = true, int Audio = 0, string Target = "zh", bool DetectSpeech = true, bool JapaneseModel = true,
+    SpeechModel Recognition = SpeechModel.Turbo)
 {
     public bool NeedsTranslation(string language) => Text != CaptionText.Original && language != Target;
     internal bool UseHy => JapaneseModel && Language == "ja" && Target == "zh";
@@ -39,6 +41,9 @@ public sealed class CaptionModels(string? root = null)
     static readonly Part Turbo = new("turbo.bin", 574041195,
         "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
         "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2");
+    static readonly Part LargeV2 = new("large-v2.bin", 1080732091,
+        "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v2-q5_0.bin",
+        "3a214837221e4530dbc1fe8d734f302af393eb30bd0ed046042ebf4baf70f6f2");
     static readonly Part Translation = new("translate.gguf", 1117320736,
         "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
         "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e");
@@ -50,7 +55,13 @@ public sealed class CaptionModels(string? root = null)
     static Part[] Required(CaptionOptions options, bool translate)
     {
         if (translate) return [Llama, options.UseHy ? Hy : Translation];
-        return options.DetectSpeech ? [Whisper, Turbo, Vad] : [Whisper, Turbo];
+        var speech = options.Recognition switch
+        {
+            SpeechModel.Turbo => Turbo,
+            SpeechModel.LargeV2 => LargeV2,
+            _ => throw new ArgumentException("不支持的语音识别模型。")
+        };
+        return options.DetectSpeech ? [Whisper, speech, Vad] : [Whisper, speech];
     }
 
     public long Missing(CaptionOptions options, bool translate) =>

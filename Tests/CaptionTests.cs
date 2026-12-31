@@ -48,11 +48,58 @@ static class CaptionTests
         if (models.Missing(opt,false)!=9168428L+574041195 ||
             models.Missing(new(Language:"yue"),false)!=models.Missing(opt,false)+885098)
             throw new Exception("Turbo download size");
-        Console.WriteLine("PASS legacy queue and Turbo model");
+        var high = opt with {Recognition=SpeechModel.LargeV2};
+        if (models.Missing(high,false)!=9168428L+1080732091 ||
+            models.Missing(high with {DetectSpeech=true},false)!=models.Missing(high,false)+885098 ||
+            models.Missing(high,true)!=models.Missing(opt,true)) throw new Exception("independent speech downloads");
+        var json=System.Text.Json.JsonSerializer.Serialize(queued with {Captions=high});
+        if (System.Text.Json.JsonSerializer.Deserialize<Job>(json)?.Captions!=high)
+            throw new Exception("large-v2 snapshot");
+        Console.WriteLine("PASS legacy queue, Turbo and large-v2 models");
+    }
+
+    static void WindowTiming()
+    {
+        var timing = new CaptionTiming();
+        timing.Observe("whisper_vad: vad_segment_info: orig_start: 12.00, orig_end: 14.00, vad_start: 0.00, vad_end: 2.00");
+        timing.Observe("whisper_vad: vad_segment_info: orig_start: 18.00, orig_end: 19.00, vad_start: 2.10, vad_end: 3.10");
+        var breaths = string.Concat(Enumerable.Repeat("はぁ、",15));
+        string loop=string.Concat(Enumerable.Repeat("待って、",40));
+        if (CaptionTiming.DialogueOnly(loop+"待って")!="待って、待って、待って" ||
+            CaptionTiming.DialogueOnly("アッハッハッハッハッハッハ")!="")
+            throw new Exception("decoder loop");
+        if (CaptionTiming.DialogueOnly("(笑い声)")!="" || CaptionTiming.DialogueOnly("（話者） ああ…")!="" ||
+            CaptionTiming.DialogueOnly("(話者) いいえ")!="いいえ" || CaptionTiming.DialogueOnly("うん")!="うん")
+            throw new Exception("speech labels and background noise");
+        var cues = new List<Cue>{
+            new(9500,11400,"短い言葉"),new(14500,15500,breaths),
+            new(18000,19800,breaths+"待って、待って"+breaths),new(20200,22000,"待って")};
+        timing.RefineWindowCues(cues,70000);
+        if (cues.Count!=3 || cues[0]!=new Cue(11750,13650,"短い言葉") ||
+            cues[1]!=new Cue(18000,19800,"待って、待って") || cues[2].Text!="待って")
+            throw new Exception("leading silence or repeated breaths");
+        var close = new List<Cue>{new(9500,11300,"はい"),new(11400,12900,"どうぞ")};
+        timing.RefineWindowCues(close,70000);
+        if (close[0].Start!=9500 || close[1].Start!=11400) throw new Exception("stole neighbouring speech");
+        var blanks=Processor.EmptyWindows([(0,16000),(16000,36000),(36000,44000),(80000,100000)],close);
+        if (!blanks.SequenceEqual(new (long,long)[]{(16000,26000),(26000,36000)}) ||
+            Processor.EmptyWindows([(0,20000)],[]).Any()) throw new Exception("retry range");
+        using var word=System.Text.Json.JsonDocument.Parse("""
+            {"tokens":[{"text":"[_BEG_]","p":0},{"text":"はい","p":0.91}]}
+            """);
+        using var noise=System.Text.Json.JsonDocument.Parse("""{"tokens":[{"text":"はい","p":0.23}]}""");
+        var reply=new Cue(300,1300,"はい");
+        if (Processor.RecoveredReply(reply,word.RootElement,56000,57200)!=new Cue(56300,57200,"はい") ||
+            Processor.RecoveredReply(reply,noise.RootElement,56000,57200)!=null ||
+            Processor.RecoveredReply(reply with {Text="はいはいはい"},word.RootElement,56000,57200)!=null ||
+            Processor.RecoveredReply(reply,word.RootElement,56000,56400)!=null)
+            throw new Exception("recovery confidence, repeat or bounds");
+        Console.WriteLine("PASS window timing, reply boundaries and non-verbal loops");
     }
 
     static void JapaneseSpeech()
     {
+        WindowTiming();
         var intro=new CaptionTiming(18000);
         intro.Observe("whisper_vad: vad_segment_info: orig_start: 1.00, orig_end: 6.00, vad_start: 0.00, vad_end: 5.00");
         intro.Observe("whisper_vad: vad_segment_info: orig_start: 17.80, orig_end: 19.20, vad_start: 5.10, vad_end: 6.50");
@@ -61,21 +108,6 @@ static class CaptionTests
             intro.FirstSpeech!=1000 || intro.LastSpeech!=19200 ||
             !CaptionTiming.Vocalization("あー、あー") || CaptionTiming.Vocalization("ううん！") ||
             CaptionTiming.Vocalization("うん")) throw new Exception("music / replies");
-        var cues=new List<Cue>{new(1000,1900,"こんにちは"),new(2000,3000,"待って"),new(3000,4000,"待って"),
-            new(4000,5000,"待って"),new(14000,15000,"了解")};
-        using var pass=System.Text.Json.JsonDocument.Parse("""
-            [{"offsets":{"from":5100,"to":6100},"text":"待って","tokens":[{"text":"待って","p":0.9}]},
-             {"offsets":{"from":6100,"to":7100},"text":"待って","tokens":[{"text":"待って","p":0.9}]},
-             {"offsets":{"from":7100,"to":8100},"text":"待って","tokens":[{"text":"待って","p":0.9}]},
-             {"offsets":{"from":8100,"to":9200},"text":"はい","tokens":[{"text":"はい","p":0.1}]},
-             {"offsets":{"from":9200,"to":13000},"text":"いいよ","tokens":[{"text":"いいよ","p":0.85}]},
-             {"offsets":{"from":13000,"to":15000},"text":"違う","tokens":[{"text":"違う","p":0.95}]},
-             {"offsets":{"from":15000,"to":16000},"text":"ご視聴ありがとうございました","tokens":[]}]
-            """);
-        CaptionTiming.FillGaps(cues,pass.RootElement,17000);
-        if(cues.Count!=6 || cues[1].Start!=5100 || cues[4]!=new Cue(12150,13000,"いいよ"))
-            throw new Exception("independent pass");
-
         string Zh(string src,string prev="",string tr="原译",long at=2000) =>
             new JapaneseLocalization([new(0,1000,prev),new(at,at+1000,src)]).Localize(1,tr);
         if (Zh("月に2本ぐらい使っています")!="原译" ||
@@ -198,6 +230,15 @@ static class CaptionTests
         skipped.Observe("whisper_vad: vad_segment_info: orig_start: 1.00, orig_end: 2.00, vad_start: 0.00, vad_end: 1.00");
         skipped.Observe("whisper_vad: vad_segment_info: orig_start: 3.00, orig_end: 3.60, vad_start: 1.10, vad_end: 1.70");
         skipped.Observe("whisper_vad: vad_segment_info: orig_start: 6.00, orig_end: 7.00, vad_start: 1.80, vad_end: 2.80");
+        var windows = skipped.Windows(184000).ToArray();
+        if (windows[0].Start!=0 || windows[^1].End!=184000 ||
+            windows.Any(w=>w.End<=w.Start || w.End-w.Start>28500) ||
+            windows.Zip(windows.Skip(1)).Any(pair=>pair.First.End!=pair.Second.Start))
+            throw new Exception("gaps or overlap between windows");
+        if (skipped.OnOriginalClock(new(0,2600,"はい"),2000,5000)!=new Cue(2780,3800,"はい") ||
+            skipped.OnOriginalClock(new(500,4000,"はい"),60000,61500)!=new Cue(60500,61500,"はい") ||
+            skipped.OnOriginalClock(new(1500,3000,"境界"),60000,61500)!=null)
+            throw new Exception("wall-clock onset, tail or boundary");
         var replies=new List<Cue>{new(1000,1170,"はい。"),new(3800,4550,"いいえ！")};
         if (!CaptionTiming.IsReplyEcho(replies,1260,1980,"はい") ||
             !CaptionTiming.IsReplyEcho(replies,2800,3600,"いいえ") ||
@@ -218,7 +259,9 @@ static class CaptionTests
             !Processor.NeedsJapaneseRetry("月に3回","三次") || !Processor.NeedsJapaneseRetry("500円","500元") ||
             Processor.NeedsJapaneseRetry("500円","500日元") || !Processor.NeedsJapaneseRetry("こんにちは","Hello")) throw new Exception("Japanese dialogue");
         var brief = new List<Cue>{new(0,400,"a"),new(400,1600,"b")};
+        brief.Add(new Cue(1600,1900,"末尾"));
         CaptionTiming.SetReadingTimes(brief,1600);
+        if (brief.Any(c=>c.Start>=1600)) throw new Exception("cue at EOF");
         if (brief[0].End!=600 || brief[1].Start!=600) throw new Exception("brief reply");
         var untouched = timing.Align(new(49250,58500,"完整文本"),sample.RootElement,"zh").Single();
         if (untouched.Text!="完整文本" || untouched.End>51000) throw new Exception("silence or token fallback");

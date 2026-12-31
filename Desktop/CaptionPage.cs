@@ -14,7 +14,7 @@ public partial class MainWindow
     readonly List<string> cuePreviews = [];
     Cue[] cues = [];
     bool switchingCue;
-    readonly HashSet<bool> declinedModels = [];
+    readonly HashSet<(bool Translation,long Bytes)> declinedModels = [];
 
     void SetupCaptions()
     {
@@ -25,7 +25,8 @@ public partial class MainWindow
         CaptionFormat.SelectionChanged += (_, _) => RefreshCaptionOutput();
         RefreshCaptionOutput();
         Init(SpeechTrack, "第 1 条音轨");
-        foreach (var box in new[]{Spoken, TranslateTo, CaptionContent})
+        Init(RecognitionModel, "快速 · Whisper Turbo", "高精度 · Whisper large-v2");
+        foreach (var box in new[]{Spoken, TranslateTo, CaptionContent, RecognitionModel})
             box.SelectionChanged += (_, _) => RefreshModelInfo();
         DetectSpeech.Checked += (_, _) => RefreshModelInfo();
         DetectSpeech.Unchecked += (_, _) => RefreshModelInfo();
@@ -33,13 +34,13 @@ public partial class MainWindow
         JapaneseModel.Unchecked += (_, _) => RefreshModelInfo();
         processor.ConfirmModelDownload = (translation, bytes) => Dispatcher.InvokeAsync(() =>
         {
-            if (closing || declinedModels.Contains(translation)) return false;
+            if (closing || declinedModels.Contains((translation,bytes))) return false;
             string name = translation ? "翻译" : "识别";
             var dialog = new PromptDialog($"下载本地{name}模型？",
                 $"本次需要下载约 {bytes/1048576d:N0} MB 的{name}组件。下载后可离线使用，视频、音频和字幕都留在本机。",
                 "下载", "\uE896", false) { Owner = this };
             if (dialog.ShowDialog() == true) return true;
-            declinedModels.Add(translation);
+            declinedModels.Add((translation,bytes));
             return false;
         }).Task;
         CuePicker.SelectionChanged += (_, _) =>
@@ -62,7 +63,7 @@ public partial class MainWindow
         (CaptionText)CaptionContent.SelectedIndex,
         (CaptionOutput)CaptionFormat.SelectedIndex, Audio: SpeechTrack.SelectedIndex,
         Target: Languages[TranslateTo.SelectedIndex], DetectSpeech: DetectSpeech.IsChecked == true,
-        JapaneseModel: JapaneseModel.IsChecked == true);
+        JapaneseModel: JapaneseModel.IsChecked == true, Recognition: (SpeechModel)RecognitionModel.SelectedIndex);
 
     void RefreshCaptionOutput()
     {
@@ -78,7 +79,7 @@ public partial class MainWindow
 
     void ResetCaptions(object sender, RoutedEventArgs e)
     {
-        foreach (var box in new[]{Spoken,TranslateTo,CaptionContent,CaptionFormat,SpeechTrack})
+        foreach (var box in new[]{Spoken,TranslateTo,CaptionContent,CaptionFormat,SpeechTrack,RecognitionModel})
             box.SelectedIndex = 0;
         DetectSpeech.IsChecked = true;
         JapaneseModel.IsChecked = true;

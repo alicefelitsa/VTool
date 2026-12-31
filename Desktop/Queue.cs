@@ -45,7 +45,8 @@ public class Entry(Job job) : INotifyPropertyChanged
                 var language = Processor.Languages.GetValueOrDefault(opt.Language,"自动识别");
                 var text = opt.Text == CaptionText.Original ? "原文" :
                     Processor.TargetName(opt.Target) + (opt.Text == CaptionText.Bilingual ? "双语" : "");
-                prefix = $"{language} → {text}   ·   音轨 {opt.Audio+1}   ·   ";
+                var model = opt.Recognition == SpeechModel.LargeV2 ? "large-v2" : "Turbo";
+                prefix = $"{model}   ·   {language} → {text}   ·   音轨 {opt.Audio+1}   ·   ";
                 if (opt.Output != CaptionOutput.Burn) return prefix + (opt.Output == CaptionOutput.Soft ? "可开关字幕 MKV" : "SRT");
                 prefix += "烧录 ";
             }

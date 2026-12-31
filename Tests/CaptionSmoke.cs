@@ -38,13 +38,19 @@ public partial class MainWindow
         JapaneseModel.IsChecked = false;
         Check(!CaptionSettings().JapaneseModel && !ModelInfo.Text.Contains("日译中"), "generic model");
         Spoken.SelectedItem = "粤语";
-        Check(FindName("RecognitionModel")==null && CaptionSettings().Language=="yue", "Cantonese");
+        Check(RecognitionModel.IsVisible && RecognitionModel.SelectedIndex==0 && CaptionSettings().Language=="yue", "Cantonese");
+        RecognitionModel.SelectedIndex=1;
+        var high = CaptionSettings();
+        Check(high.Recognition==SpeechModel.LargeV2 && RecognitionModel.Text.Contains("large-v2"), "large-v2 selection");
+        RecognitionModel.SelectedIndex=0;
+        Check(high.Recognition==SpeechModel.LargeV2 && CaptionSettings().Recognition==SpeechModel.Turbo, "model snapshot");
+        RecognitionModel.SelectedIndex=1;
         CaptionContent.SelectedIndex = 2;
         Check(!TranslateTo.IsEnabled && !ModelInfo.Text.Contains("翻译"), "original");
         DetectSpeech.IsChecked = false;
         Check(!CaptionSettings().DetectSpeech, "manual detection override");
         ResetCaptions(this,new());
-        Check(CaptionSettings().DetectSpeech && CaptionSettings().JapaneseModel, "model reset");
+        Check(CaptionSettings()==new CaptionOptions() && RecognitionModel.Text.Contains("Turbo"), "model reset");
         await Import([Path.Combine(root,"chinese.mp4")]);
         Output.Text = folder;
         CaptionContent.SelectedIndex = 2;
@@ -53,11 +59,15 @@ public partial class MainWindow
             await BurnSmoke(folder, capture);
             return;
         }
+        RecognitionModel.SelectedIndex=1;
         QueueCaptions(AddCaptions,new());
         QueueCaptions(AddCaptions,new());
-        Check(queue.Count==2 && queue.All(t=>t.Job.Captions?.Text==CaptionText.Original), "batch dedupe");
+        Check(queue.Count==2 && queue.All(t=>t.Job.Captions is
+            { Text: CaptionText.Original, Recognition: SpeechModel.LargeV2 } &&
+            t.Settings.Contains("large-v2")), "large-v2 batch dedupe");
         QueueCaptions(StartCaptions,new());
-        for (int i=0; i<500 && running; i++) await Task.Delay(100);
+        RecognitionModel.SelectedIndex=0;
+        for (int i=0; i<1200 && running; i++) await Task.Delay(100);
         Check(queue.All(t=>t.State=="已完成" && File.Exists(t.Result)),string.Join(" / ",queue.Select(q=>q.Info)));
         Nav.SelectedIndex = CaptionTab;
         Files.SelectedIndex = 0;
@@ -86,7 +96,7 @@ public partial class MainWindow
         QueueCaptions(StartCaptions,new());
         for (int i=0; i<500 && running; i++) await Task.Delay(100);
         Check(!running && queue.Count==4 && queue.Skip(2).All(t=>t.State=="已完成" && File.Exists(t.Result) &&
-            t.Result.EndsWith(".mkv") && t.Settings.Contains("MKV") && !t.Settings.Contains("SRT") &&
+            t.Result.EndsWith(".mkv") && t.Settings.Contains("Turbo") && t.Settings.Contains("MKV") && !t.Settings.Contains("SRT") &&
             !t.Info.Contains("SRT")), string.Join(" / ",queue.Select(q=>q.Info)));
         Check(Directory.GetFiles(folder,"*.srt").Length == originals.Count &&
             originals.All(p => File.ReadAllText(p.Key) == p.Value), "preserve sidecars");

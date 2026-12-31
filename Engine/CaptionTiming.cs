@@ -161,72 +161,110 @@ internal sealed class CaptionTiming(long reliableStart = 0, CaptionTiming? norma
         Regex.IsMatch(text,@"^[あぁうぅんー~～。、…!！ ]+$") &&
         !Regex.IsMatch(text,@"^うう?ん[ー~～。、…!！ ]*$");
 
-    // Repeated calls are especially prone to timing drift on compacted audio.
-    // Only replace a run if the independent pass also heard it repeatedly.
-    static void AlignRepeated(List<Cue> cues, JsonElement transcript)
+    // Keep the original clock inside each Whisper window. Prefer a quiet
+    // boundary, but keep listening through gaps missed by the speech gate.
+    internal IEnumerable<(long Start, long End)> Windows(long duration)
     {
-        static string Key(string s) => s.TrimEnd('。','、','!','！','?','？');
-        for (int first=0; first<cues.Count; first++)
+        long start = FirstSpeech > 0 && FirstSpeech < duration ? Math.Max(0,FirstSpeech-2500) : 0;
+        int i = 0;
+        while (duration-start > 28500)
         {
-            string word = Key(cues[first].Text);
-            if (word.Length<3) continue;
-            int last=first;
-            while (last+1<cues.Count && cues[last+1].Start-cues[last].End<1000 &&
-                   Key(cues[last+1].Text)==word) last++;
-            if (last-first<2) continue;
-            long min = cues[first].Start-1500;
-            long max = Math.Min(cues[last].End+5500,last+1<cues.Count ? cues[last+1].Start : cues[last].End);
-            var calls = transcript.EnumerateArray()
-                .Select(t=>new Cue(t.GetProperty("offsets").GetProperty("from").GetInt64(),
-                    t.GetProperty("offsets").GetProperty("to").GetInt64(),t.GetProperty("text").GetString()!.Trim()))
-                .Where(c=>c.End-c.Start is >=350 and <=3500 && c.End>=min && c.End<=max && Key(c.Text).EndsWith(word,StringComparison.Ordinal))
-                .ToList();
-            if (calls.Count>=3 && calls[0].Start>cues[first].Start+1500)
+            long end = start+26000, best = -1;
+            while (i<spans.Count && spans[i].End < start+20500) i++;
+            for (int j=i; j<spans.Count && spans[j].Start<start+27500; j++)
             {
-                if (first>0 && Key(cues[first-1].Text).EndsWith(word,StringComparison.Ordinal)
-                    && cues[first].Start-cues[first-1].End<1000)
-                {
-                    long end=calls[0].Start;
-                    var lead=cues[first-1];
-                    cues[first-1]=lead with { Start=Math.Max(lead.Start,end-1800),End=end };
-                }
-                cues.RemoveRange(first,last-first+1);
-                cues.InsertRange(first,calls);
-                last=first+calls.Count-1;
+                var left = Math.Max(start+20500,spans[j].End);
+                var right = Math.Min(start+27500,j+1<spans.Count ? spans[j+1].Start : duration);
+                long score = Math.Min(right-left,2200) + (left-start-20500)/5;
+                if (right-left<300 || score<=best) continue;
+                best = score;
+                end = (left+right)/2;
             }
-            first=last;
+            yield return (start,end);
+            start=end;
         }
+        if (start<duration) yield return (start,duration);
     }
 
-    // Without VAD a cue may start at the previous utterance, even minutes
-    // earlier. Use only its end as a timing hint in an otherwise empty gap.
-    internal static void FillGaps(List<Cue> cues, JsonElement transcript, long duration)
+    internal Cue? OnOriginalClock(Cue local, long offset, long limit)
     {
-        AlignRepeated(cues,transcript);
-        var extra = new List<Cue>();
-        int next = 0;
-        foreach (var item in transcript.EnumerateArray())
+        long start = offset+Math.Max(0,local.Start), end = Math.Min(limit,offset+local.End);
+        if (end<=start) return null;
+        // A decoder can attach a pause to either neighbour. Use a nearby
+        // voice onset only when the detector and the cue actually overlap.
+        while (current<spans.Count && spans[current].End<=start) current++;
+        if (current<spans.Count && spans[current].Start < end-100)
         {
-            var text = item.GetProperty("text").GetString()!.Trim();
-            if (text.Length is < 2 or > 40 || Vocalization(text) ||
-                !Regex.IsMatch(text, "[ぁ-ゟァ-ヺ]") ||
-                Regex.IsMatch(text,@"ご視聴|チャンネル登録|字幕|[♪【\[]|(.{1,8})\1{3}")) continue;
-            var offsets = item.GetProperty("offsets");
-            long end = offsets.GetProperty("to").GetInt64();
-            long start = Math.Max(offsets.GetProperty("from").GetInt64(),end-Math.Clamp(text.Length*220,850,5000));
-            if (end > duration || end-start < 450) continue;
-            var score = item.GetProperty("tokens").EnumerateArray()
-                .Where(t=>!t.GetProperty("text").GetString()!.StartsWith("[_"))
-                .Select(t=>t.GetProperty("p").GetDouble()).DefaultIfEmpty().Average();
-            if (score < .64) continue;
-            while (next < cues.Count && cues[next].End<=start) next++;
-            if (next < cues.Count && cues[next].Start<end || extra.Count>0 && extra[^1].End>start) continue;
-            if (next>0 && start-cues[next-1].End<1500 && cues[next-1].Text.Contains(text) ||
-                next<cues.Count && cues[next].Start-end<1500 && cues[next].Text.Contains(text)) continue;
-            extra.Add(new(start,end,text));
+            var first=spans[current];
+            int last=current;
+            while (last+1<spans.Count && spans[last+1].Start < end-150) last++;
+            if (first.Start-start > 550 && first.Start-start <= 1600)
+                start=first.Start-220;
+            if (end-spans[last].End > 900) end=spans[last].End+200;
         }
-        cues.AddRange(extra);
-        cues.Sort((a,b)=>a.Start.CompareTo(b.Start));
+        // Do not let one short answer cover the next several seconds.
+        return new(start,Math.Min(end,start+Math.Clamp(local.Text.Length*300L,1800,8000)),local.Text);
+    }
+
+    // Whisper sometimes adds speaker labels or sound descriptions. These
+    // are not spoken words, and the model doesn't know speaker identities.
+    internal static string DialogueOnly(string text)
+    {
+        text = Regex.Replace(text, @"^(?:\([^()]{1,24}\)|（[^（）]{1,24}）|\[[^\[\]]{1,24}\])\s*(?=\S)", "");
+        if (Regex.IsMatch(text, @"^[（(][^()（）]{0,20}(?:音|声|音楽|拍手|笑|咳き込み|咳)[）)]$")) return "";
+        // Keep real words in the middle of a long laughter or breath loop.
+        text = Regex.Replace(text, @"(?:[あぁはハフふぅァアー][、。… ]*){12,}", "").Trim();
+        text = Regex.Replace(text, @"[アあ]?[ッっ]?(?:[はハ][ッっ]){4,}[ハは]?", "").Trim();
+        // Exact looping can also repeat a real sentence dozens of times
+        // inside one cue. Keep the phrase and its emphasis, not the loop.
+        text = Regex.Replace(text, @"([\p{L}ー]{2,20}[、。!！?？])\1{5,}", "$1$1");
+        if (Regex.IsMatch(text, @"^(?:[はハ][ぁあァアー]|[うあ]っ?[ふフはハ]{2,}|[ふフ]{3,})[、。…!！ ]*$"))
+            return "";
+        return Vocalization(text) ? "" : text;
+    }
+
+    // Sparse speech can be stamped at the beginning of a whole window
+    // or at the preceding line. Re-anchor within the unoccupied interval.
+    internal void RefineWindowCues(List<Cue> cues, long duration)
+    {
+        int pos = 0, voice = 0;
+        foreach (var (start,end) in Windows(duration))
+        {
+            for (; pos<cues.Count && cues[pos].Start<end; pos++)
+            {
+                var cue = cues[pos];
+                string text = DialogueOnly(cue.Text);
+                bool intro = text.Length>0 && !cue.Text.StartsWith(text,StringComparison.Ordinal);
+                if (text!=cue.Text) cues[pos] = cue = cue with { Text=text };
+                if (text.Length==0) continue;
+                long limit = pos+1<cues.Count ? Math.Min(end,cues[pos+1].Start) : end;
+                if (limit-cue.Start<2500) continue;
+                while (voice<spans.Count && spans[voice].End<=cue.Start) voice++;
+                int v=voice;
+                bool attached = cue.Start-start<300 ||
+                    pos>0 && cue.Start-cues[pos-1].End<300;
+                // Ignore only short trailing detections when a cue is
+                // attached to its predecessor and separated from the next.
+                if (attached && limit-cue.End>1200)
+                    while (v<spans.Count && spans[v].Start<limit &&
+                        spans[v].End-Math.Max(cue.Start,spans[v].Start)<800) v++;
+                if (intro && v+1<spans.Count && spans[v].Start<cue.Start+500 &&
+                    spans[v+1].Start-spans[v].End>=1800) v++;
+                if (v>=spans.Count) continue;
+                var anchor=spans[v];
+                if (anchor.Start-cue.Start<1600 || anchor.Start>limit-550 ||
+                    (!intro && !attached && anchor.Start>=cue.End)) continue;
+                // A window may begin in the middle of a turn. In that case
+                // a late detection could belong to a different speaker.
+                if (!intro && cue.Start==start && anchor.Start-start>8000 && limit<end &&
+                    voice>0 && start-spans[voice-1].End<2500 &&
+                    spans[voice-1].End-spans[voice-1].Start>2000) continue;
+                long onset=anchor.Start-250;
+                long stop=Math.Min(limit,onset+Math.Max(1800,cue.End-cue.Start));
+                cues[pos]=cue with { Start=onset, End=stop };
+            }
+        }
+        cues.RemoveAll(c=>c.Text.Length==0);
     }
 
     // On the last utterance Whisper can bridge a breath and stop midway
@@ -250,6 +288,8 @@ internal sealed class CaptionTiming(long reliableStart = 0, CaptionTiming? norma
 
     public static void SetReadingTimes(List<Cue> cues, long duration)
     {
+        // Rounded media durations can put a trailing decoder timestamp at EOF.
+        if (duration > 0) cues.RemoveAll(c => c.Start >= duration);
         for (int i = cues.Count-1; i>=0; i--)
         {
             var cue = cues[i];
