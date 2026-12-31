@@ -46,7 +46,7 @@ public class Entry(Job job) : INotifyPropertyChanged
                 var text = opt.Text == CaptionText.Original ? "原文" :
                     Processor.TargetName(opt.Target) + (opt.Text == CaptionText.Bilingual ? "双语" : "");
                 prefix = $"{language} → {text}   ·   音轨 {opt.Audio+1}   ·   ";
-                if (opt.Output != CaptionOutput.Burn) return prefix + (opt.Output == CaptionOutput.Soft ? "SRT + MKV" : "SRT");
+                if (opt.Output != CaptionOutput.Burn) return prefix + (opt.Output == CaptionOutput.Soft ? "可开关字幕 MKV" : "SRT");
                 prefix += "烧录 ";
             }
             bool hls = Job.Mode == Mode.Split && Job.Slice is Slice.HlsTs or Slice.HlsMp4;

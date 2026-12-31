@@ -81,14 +81,18 @@ public partial class Processor
             Report(.02, "提取音轨");
             await Execute("ffmpeg", ["-nostdin","-v","error","-i",src.Path,"-map","0:a:"+opt.Audio,
                 "-af","apad=pad_dur=1","-ar","16000","-ac","1","-c:a","pcm_s16le","audio.wav"],ct,dir);
-            Report(.06, "本地识别对白");
+            var timing = new CaptionTiming();
+            string[] detection = opt.DetectSpeech
+                ? ["-ojf", "-ml", "1000", "--vad", "-vm", Models.VadPath, "-vt", "0.35", "-vspd", "120", "-vsd", "500", "-vp", "220", "-vo", "0"]
+                : ["-oj", "-np"];
+            Report(.06, opt.DetectSpeech ? "检测人声并识别对白" : "本地识别对白");
             await Execute(Path.Combine(dir,"whisper","whisper-cli"), ["-m",model,"-f","audio.wav","-l",opt.Language,
-                "-t",Math.Clamp(Environment.ProcessorCount/2,1,8).ToString(),"-oj","-of","speech","-np"],ct,dir,
+                "-t",Math.Clamp(Environment.ProcessorCount/2,1,8).ToString(),"-of","speech",..detection],ct,dir,
                 line =>
                 {
                     if (line.StartsWith('[') && line.Length>13 && TimeSpan.TryParse(line[1..13],Inv,out var t) && src.Duration>0)
                         Report(.06 + .45*Math.Min(t.TotalSeconds/src.Duration,1),"本地识别对白");
-                });
+                }, opt.DetectSpeech ? timing.Observe : null);
             using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(dir,"speech.json"),ct));
             var language = opt.Language=="auto" ? doc.RootElement.GetProperty("result").GetProperty("language").GetString()! : opt.Language;
             var cues = new List<Cue>();
@@ -99,20 +103,27 @@ public partial class Processor
                 if (src.Duration>0) end=Math.Min(end,(long)(src.Duration*1000));
                 var text = item.GetProperty("text").GetString()!.Trim();
                 if (text.Length == 0 || end <= start || text == "[BLANK_AUDIO]") continue;
-                // Join short trailing fragments before translating so they retain sentence context.
+                if (opt.DetectSpeech)
+                {
+                    cues.AddRange(timing.Align(new(start,end,text), item, language));
+                    continue;
+                }
+                // Preserve the original joining behaviour when speech detection is off.
                 if (cues.Count > 0 && start - cues[^1].End is >= 0 and < 250 && end-start <= 1500 &&
                     end-cues[^1].Start <= 8500 && !".!?。！？…".Contains(cues[^1].Text[^1]))
                     cues[^1] = cues[^1] with { End = end, Text = cues[^1].Text + " " + text };
                 else cues.Add(new(start,end,text));
             }
-            Check(cues.Count>0,"没有识别到有效对白，请检查音轨和语言。");
+            Check(cues.Count>0,"没有识别到有效对白，请检查音轨和语言，或关闭人声检测重试。");
+            if (opt.DetectSpeech) CaptionTiming.SetReadingTimes(cues, (long)(src.Duration*1000));
             if (opt.NeedsTranslation(language))
             {
                 string translator = await Prepare(true);
                 var useGpu = !opt.Cpu;
                 for(int i=0;i<cues.Count;)
                 {
-                    int count = Math.Min(12, cues.Count-i);
+                    // Short batches reduce line drift and dropped replies in the local 1.5B model.
+                    int count = Math.Min(4, cues.Count-i);
                     Report(.54+.35*i/cues.Count,$"本地翻译 · {i} / {cues.Count}");
                     var lines = cues.Skip(i).Take(count).Select(c=>c.Text).ToArray();
                     string[] translated;
@@ -135,13 +146,12 @@ public partial class Processor
             else if(opt.Text!=CaptionText.Original)
                 for(int i=0;i<cues.Count;i++) cues[i]=cues[i] with {Text=NormalizeCaption(cues[i].Text,opt.Target)};
 
-            var embed = new Progress<Update>(u => progress?.Report(u with { Fraction = .9 + .1 * u.Fraction }));
             var subtitleText = Cue.Serialize(cues);
-            if (opt.Output == CaptionOutput.Burn)
+            if (opt.Output is CaptionOutput.Soft or CaptionOutput.Burn)
             {
-                // Keep the generated subtitle inside the job workspace, including on failure or cancellation.
-                Report(.9, "烧录字幕");
-                var scratch = Path.Combine(dir, "burn.srt");
+                var embed = new Progress<Update>(u => progress?.Report(u with { Fraction = .9 + .1 * u.Fraction }));
+                Report(.9, opt.Output == CaptionOutput.Soft ? "封装字幕" : "烧录字幕");
+                var scratch = Path.Combine(dir, "captions.srt");
                 await File.WriteAllTextAsync(scratch, subtitleText, new UTF8Encoding(true), ct);
                 return await EmbedCaptions(job, scratch, opt.Output, embed, ct);
             }
@@ -162,13 +172,7 @@ public partial class Processor
                 }
             }
             finally { File.Delete(temp); }
-            if(opt.Output==CaptionOutput.Srt) return [srt];
-            try
-            {
-                var outputs = await EmbedCaptions(job, srt, opt.Output, embed, ct);
-                return [srt,..outputs];
-            }
-            catch { File.Delete(srt); throw; }
+            return [srt];
         }
         finally
         {

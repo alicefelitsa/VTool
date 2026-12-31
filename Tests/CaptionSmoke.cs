@@ -33,7 +33,10 @@ public partial class MainWindow
         Check(!RecognitionModel.IsEnabled && CaptionSettings().Language=="yue", "Cantonese");
         CaptionContent.SelectedIndex = 2;
         Check(!TranslateTo.IsEnabled && !ModelInfo.Text.Contains("翻译"), "original");
+        DetectSpeech.IsChecked = false;
+        Check(!CaptionSettings().DetectSpeech, "manual detection override");
         ResetCaptions(this,new());
+        Check(CaptionSettings().DetectSpeech, "speech detection reset");
         await Import([Path.Combine(root,"chinese.mp4")]);
         Output.Text = folder;
         RecognitionModel.SelectedIndex = 1;
@@ -69,9 +72,36 @@ public partial class MainWindow
         Nav.SelectedIndex = 2;
         Check(Options.IsVisible && !CaptionPanel.IsVisible,"navigation");
         Nav.SelectedIndex = CaptionTab;
+        CaptionFormat.SelectedIndex = (int)CaptionOutput.Soft;
+        Check(CaptionFormat.Text.Contains("MKV") && !CaptionFormat.Text.Contains("SRT") &&
+            !CaptionOutputHint.Text.Contains("SRT"), "MKV only option");
+        var originals = Directory.GetFiles(folder, "*.srt").ToDictionary(f => f, File.ReadAllText);
+        QueueCaptions(StartCaptions,new());
+        for (int i=0; i<500 && running; i++) await Task.Delay(100);
+        Check(!running && queue.Count==4 && queue.Skip(2).All(t=>t.State=="已完成" && File.Exists(t.Result) &&
+            t.Result.EndsWith(".mkv") && t.Settings.Contains("MKV") && !t.Settings.Contains("SRT") &&
+            !t.Info.Contains("SRT")), string.Join(" / ",queue.Select(q=>q.Info)));
+        Check(Directory.GetFiles(folder,"*.srt").Length == originals.Count &&
+            originals.All(p => File.ReadAllText(p.Key) == p.Value), "preserve sidecars");
+        Nav.SelectedIndex = CaptionTab;
+        Check(CueText.Text=="字幕校对测试", "keep draft after MKV export");
+        using (var media = new LibVLCSharp.Shared.Media(vlc,new Uri(queue[2].Result)))
+        {
+            media.AddOption(":no-sub-autodetect-file");
+            player.Play(media);
+            for (int i=0;i<60 && (!player.IsPlaying || player.SpuCount<2);i++) await Task.Delay(100);
+            var track = player.SpuDescription.Single(t=>t.Id>=0).Id;
+            foreach (int id in new[]{track, -1, track})
+            {
+                player.SetSpu(id);
+                for(int i=0;i<10 && player.Spu!=id;i++) await Task.Delay(100);
+                Check(player.IsPlaying && player.Spu==id, "MKV subtitle toggle");
+            }
+            player.Stop();
+        }
         ResetCaptions(this,new());
         Check(CaptionSettings()==new CaptionOptions(),"reset");
         capture("ai-dark");
-        File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS local captions, queue, drafts, player, themes");
+        File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS local captions, MKV toggle, queue, drafts, player, themes");
     }
 }

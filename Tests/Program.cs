@@ -10,6 +10,7 @@ if (args is ["caption-models", var cache])
         await models.Install(new(),translate,Console.WriteLine,default);
     return 0;
 }
+if (args is ["caption-timing"]) return CaptionTests.Timing();
 if (args is ["captions", var samples]) return await CaptionTests.Run(samples);
 if (args.Length > 0) return await Acceptance.Run(args);
 var root = Directory.CreateDirectory(Path.GetFullPath("work/验证 素材")).FullName;

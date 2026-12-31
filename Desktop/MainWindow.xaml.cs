@@ -702,7 +702,6 @@ public partial class MainWindow : Window
                     entry.Result = outputs[0];
                     entry.State = "已完成"; entry.Fraction = 1;
                     entry.Info = outputs.Length == 1 ? entry.Result :
-                        entry.Job.Captions?.Output == CaptionOutput.Soft ? $"SRT + MKV · {outputs[1]}" :
                         $"共 {outputs.Length} 个视频 · {entry.Result}";
                     if (pipeline.Length > 0) entry.Info = pipeline + " · " + entry.Info;
                 }

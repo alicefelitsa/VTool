@@ -82,9 +82,19 @@ public partial class Processor : IProcessor
         if (!ok) throw new ArgumentException(message);
     }
     // Keep draining stderr even on very long corrupt inputs, without retaining megabytes of repeated messages.
-    static async Task<string> ReadErrors(StreamReader stream)
+    static async Task<string> ReadErrors(StreamReader stream, Action<string>? diagnostic)
     {
         var summary = new StringBuilder();
+        if (diagnostic != null)
+        {
+            while (await stream.ReadLineAsync().ConfigureAwait(false) is string line)
+            {
+                diagnostic(line);
+                summary.AppendLine(line);
+                if (summary.Length > 4096) summary.Remove(1536, summary.Length - 4096);
+            }
+            return summary.ToString();
+        }
         var buffer = new char[2048];
         int n;
         while ((n = await stream.ReadAsync(buffer).ConfigureAwait(false)) > 0)
@@ -95,7 +105,7 @@ public partial class Processor : IProcessor
         return summary.ToString();
     }
     sealed class EncoderFailure(string message) : IOException(message);
-    static async Task<string> Execute(string tool, IEnumerable<string> args, CancellationToken token, string? dir = null, Action<string>? report = null)
+    static async Task<string> Execute(string tool, IEnumerable<string> args, CancellationToken token, string? dir = null, Action<string>? report = null, Action<string>? diagnostic = null)
     {
         token.ThrowIfCancellationRequested();
         string exe = Path.Combine(AppContext.BaseDirectory, tool + ".exe");
@@ -112,7 +122,7 @@ public partial class Processor : IProcessor
         foreach (var a in args) info.ArgumentList.Add(a);
         using var p = Process.Start(info) ?? throw new IOException("无法启动 " + tool);
         using var registration = token.Register(() => { try { p.Kill(true); } catch (InvalidOperationException) { } });
-        var errors = ReadErrors(p.StandardError);
+        var errors = ReadErrors(p.StandardError, diagnostic);
         string result = "";
         if (report == null) result = await p.StandardOutput.ReadToEndAsync();
         else while (await p.StandardOutput.ReadLineAsync() is string line) report(line);

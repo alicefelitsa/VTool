@@ -7,7 +7,7 @@ public enum CaptionText { Translated, Bilingual, Original }
 public enum CaptionOutput { Srt, Soft, Burn }
 public record CaptionOptions(string Language = "auto", bool Accurate = true,
     CaptionText Text = CaptionText.Translated, CaptionOutput Output = CaptionOutput.Srt,
-    bool Cpu = true, int Audio = 0, string Target = "zh")
+    bool Cpu = true, int Audio = 0, string Target = "zh", bool DetectSpeech = true)
 {
     public bool NeedsTranslation(string language) => Text != CaptionText.Original && language != Target;
     public bool Turbo => Accurate || Language == "yue";
@@ -29,6 +29,10 @@ public sealed class CaptionModels(string? root = null)
     static readonly Part Whisper = new("whisper.zip", 9168428,
         "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-bin-x64.zip",
         "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b");
+    static readonly Part Vad = new("vad.bin", 885098,
+        "https://huggingface.co/ggml-org/whisper-vad/resolve/9ffd54a1e1ee413ddf265af9913beaf518d1639b/ggml-silero-v5.1.2.bin",
+        "29940d98d42b91fbd05ce489f3ecf7c72f0a42f027e4875919a28fb4c04ea2cf");
+    internal string VadPath => Vad.PathIn(Home);
     static readonly Part Llama = new("llama.zip", 31262702,
         "https://github.com/ggml-org/llama.cpp/releases/download/b13855/llama-b13855-bin-win-vulkan-x64.zip",
         "21c34440b00369f9e0022d297b641e194ad84aca1f2c4d0d19e9cb0bd2edac45");
@@ -42,8 +46,12 @@ public sealed class CaptionModels(string? root = null)
         "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
         "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e");
 
-    static Part[] Required(CaptionOptions options, bool translate) =>
-        translate ? [Llama, Translation] : [Whisper, options.Turbo ? Accurate : Standard];
+    static Part[] Required(CaptionOptions options, bool translate)
+    {
+        if (translate) return [Llama, Translation];
+        var model = options.Turbo ? Accurate : Standard;
+        return options.DetectSpeech ? [Whisper, model, Vad] : [Whisper, model];
+    }
 
     public long Missing(CaptionOptions options, bool translate) =>
         Required(options, translate).Where(p => !p.Present(Home)).Sum(p => p.Size);

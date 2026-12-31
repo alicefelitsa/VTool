@@ -7,8 +7,30 @@ static class CaptionTests
         public void Report(Update message) => Console.WriteLine(message.Status);
     }
 
+    public static int Timing()
+    {
+        var timing = new CaptionTiming();
+        timing.Observe("whisper_vad: vad_segment_info: orig_start: 49.25, orig_end: 50.75, vad_start: 0.00, vad_end: 1.50");
+        timing.Observe("whisper_vad: vad_segment_info: orig_start: 57.16, orig_end: 58.50, vad_start: 1.60, vad_end: 2.94");
+        using var sample = System.Text.Json.JsonDocument.Parse("""
+            {"tokens":[{"text":"Wait","offsets":{"from":120}},{"text":".","offsets":{"from":1500}},
+            {"text":" Hello","offsets":{"from":1780}},{"text":"!","offsets":{"from":2400}}]}
+            """);
+        var parts = timing.Align(new(49250,58500,"Wait. Hello!"), sample.RootElement,"en").ToList();
+        if (!parts.SequenceEqual(new[]{new Cue(49250,50900,"Wait."),new Cue(57160,58500,"Hello!")}))
+            throw new Exception("speech alignment");
+        var untouched = timing.Align(new(49250,58500,"完整文本"),sample.RootElement,"zh").Single();
+        if (untouched.Text!="完整文本" || untouched.End>51000) throw new Exception("silence or token fallback");
+        var shortCues = new List<Cue>{new(0,100,"a"), new(2000,3100,"b"), new(3000,3300,"c")};
+        CaptionTiming.SetReadingTimes(shortCues,3600);
+        if (!shortCues.Select(c=>c.End).SequenceEqual(new long[]{800,3000,3600})) throw new Exception("reading times");
+        Console.WriteLine("PASS speech pauses, punctuation, fallback, short replies, overlap");
+        return 0;
+    }
+
     public static async Task<int> Run(string root)
     {
+        Timing();
         var engine = new Processor { Models = new CaptionModels(root) };
         var dest = Directory.CreateDirectory(Path.Combine(root,"字幕 验证")).FullName;
         Job Create(string name, CaptionOptions opt) => new() {Files=[Path.Combine(root,name+".mp4")],Output=dest,Captions=opt};
@@ -16,12 +38,13 @@ static class CaptionTests
         {
             var existing = Directory.GetFiles(dest,"*.srt").Order().ToArray();
             var files = await engine.RunTask(Create(name,opt),new Reporter());
-            if (opt.Output == CaptionOutput.Burn)
+            if (opt.Output != CaptionOutput.Srt)
             {
-                if (files.Length != 1 || !files[0].EndsWith(".mp4") ||
-                    !existing.SequenceEqual(Directory.GetFiles(dest,"*.srt").Order())) throw new Exception("burn outputs");
+                bool soft = opt.Output == CaptionOutput.Soft;
+                if (files.Length != 1 || !files[0].EndsWith(soft ? ".mkv" : ".mp4") ||
+                    !existing.SequenceEqual(Directory.GetFiles(dest,"*.srt").Order())) throw new Exception("video outputs");
                 var video = await engine.Inspect(files[0]);
-                if (!video.Audio.Any() || video.Subs.Any()) throw new Exception("burn tracks");
+                if (!video.Audio.Any() || video.Subs.Count() != (soft ? 1 : 0)) throw new Exception("caption tracks");
                 return;
             }
             var cues = Cue.Read(files[0]);
@@ -34,14 +57,10 @@ static class CaptionTests
             if (opt.Target=="en" && !text.Any(char.IsAsciiLetter)) throw new Exception("English");
             if (opt.Text==CaptionText.Bilingual && !text.Contains('\n')) throw new Exception("bilingual");
             Console.WriteLine(name+" "+string.Join(" ",cues.Select(c=>c.Text)));
-            if(opt.Output!=CaptionOutput.Srt)
-            {
-                var output=await engine.Inspect(files[1]);
-                if(!output.Audio.Any() || output.Subs.Any()!=(opt.Output==CaptionOutput.Soft))throw new Exception("tracks");
-            }
         }
         await CheckDownloads(root, Create("english",new()));
         await Test("english",new());
+        await Test("chinese",new());
         await Test("chinese",new(Output:CaptionOutput.Soft));
         await Test("yue_hant_hk",new(Language:"yue",Text:CaptionText.Bilingual,Cpu:true));
         await Test("ja_jp",new(Text:CaptionText.Bilingual));
@@ -80,6 +99,7 @@ static class CaptionTests
         catch (ArgumentException ex) when (ex.Message.Contains("音轨")) { }
         if (requests != 1) throw new Exception("invalid input must not prompt");
         Directory.CreateDirectory(home);
+        File.Copy(Path.Combine(root,"vad.bin"), Path.Combine(home,"vad.bin"));
         File.Copy(Path.Combine(root,"base.bin"), Path.Combine(home,"base.bin"));
         string zip = Path.Combine(home,"whisper.zip");
         File.Copy(Path.Combine(root,"whisper.zip"),zip);

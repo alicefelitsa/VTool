@@ -21,13 +21,15 @@ public partial class MainWindow
         Init(Spoken, ["自动识别", .. Processor.Languages.Values]);
         Init(TranslateTo, Languages.Select(Processor.TargetName).ToArray());
         Init(CaptionContent, "译文", "双语 · 译文在上", "仅原文");
-        Init(CaptionFormat, "外挂字幕 · SRT", "可开关字幕 · MKV + SRT", "烧录到画面 · 仅视频");
+        Init(CaptionFormat, "外挂字幕 · SRT", "可开关字幕 · 仅 MKV", "烧录到画面 · 仅视频");
         CaptionFormat.SelectionChanged += (_, _) => RefreshCaptionOutput();
         RefreshCaptionOutput();
         Init(RecognitionModel, "高精度 · Whisper Turbo", "轻量 · Whisper Base");
         Init(SpeechTrack, "第 1 条音轨");
         foreach (var box in new[]{Spoken, TranslateTo, CaptionContent, RecognitionModel})
             box.SelectionChanged += (_, _) => RefreshModelInfo();
+        DetectSpeech.Checked += (_, _) => RefreshModelInfo();
+        DetectSpeech.Unchecked += (_, _) => RefreshModelInfo();
         processor.ConfirmModelDownload = (translation, bytes) => Dispatcher.InvokeAsync(() =>
         {
             if (closing || declinedModels.Contains(translation)) return false;
@@ -58,21 +60,25 @@ public partial class MainWindow
     CaptionOptions CaptionSettings() => new(Spoken.SelectedIndex == 0 ? "auto" : Languages[Spoken.SelectedIndex-1],
         RecognitionModel.SelectedIndex == 0, (CaptionText)CaptionContent.SelectedIndex,
         (CaptionOutput)CaptionFormat.SelectedIndex, Audio: SpeechTrack.SelectedIndex,
-        Target: Languages[TranslateTo.SelectedIndex]);
+        Target: Languages[TranslateTo.SelectedIndex], DetectSpeech: DetectSpeech.IsChecked == true);
 
     void RefreshCaptionOutput()
     {
-        bool burn = CaptionFormat.SelectedIndex == (int)CaptionOutput.Burn;
-        ShowIt(CaptionOutputHost, burn);
-        CaptionOutputHint.Text = burn
-            ? "字幕固定在画面上，保留全部音轨，仅输出视频。"
-            : "处理列表中全部视频，每个视频单独生成 SRT。";
+        var mode = (CaptionOutput)CaptionFormat.SelectedIndex;
+        ShowIt(CaptionOutputHost, mode == CaptionOutput.Burn);
+        CaptionOutputHint.Text = mode switch
+        {
+            CaptionOutput.Soft => "保留原音视频，仅输出 MKV。播放时可开关字幕。",
+            CaptionOutput.Burn => "字幕固定在画面上，保留全部音轨，仅输出视频。",
+            _ => "处理列表中全部视频，每个视频单独生成 SRT。"
+        };
     }
 
     void ResetCaptions(object sender, RoutedEventArgs e)
     {
         foreach (var box in new[]{Spoken,TranslateTo,CaptionContent,CaptionFormat,SpeechTrack,RecognitionModel})
             box.SelectedIndex = 0;
+        DetectSpeech.IsChecked = true;
         ApplyPage(captionOutput = new PageOptions { Audio=1 });
         UpdateRateHint();
         Status.Text = "AI 字幕设置已重置";
