@@ -195,6 +195,7 @@ public partial class Processor
                     using var continuous = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(dir,"continuous.json"),ct));
                     CaptionTiming.FillGaps(cues, continuous.RootElement.GetProperty("transcription"), (long)(src.Duration*1000));
                 }
+                timing.FinishUtterance(cues,(long)(src.Duration*1000));
             }
             if (opt.DetectSpeech) CaptionTiming.SetReadingTimes(cues, (long)(src.Duration*1000));
             if (opt.NeedsTranslation(language))

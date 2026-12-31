@@ -73,6 +73,19 @@ static class CaptionTests
             Zh("ご主人もぜひ試してみてください",tr:"请让你们的丈夫也试试。")!="您也可以试试。" ||
             Zh("お姉さん")!="原译" || Zh("どうしたんですか？")!="怎么了？")
             throw new Exception("Japanese contextual translation");
+        var tail=new CaptionTiming();
+        tail.Observe("whisper_vad: vad_segment_info: orig_start: 1.00, orig_end: 2.00, vad_start: 0.00, vad_end: 1.00");
+        tail.Observe("whisper_vad: vad_segment_info: orig_start: 4.00, orig_end: 8.00, vad_start: 1.10, vad_end: 5.10");
+        var final=new List<Cue>{new(1000,7000,"ありがとうございました")};
+        tail.FinishUtterance(final,7500);
+        if (final[0].Start!=1000 || final[0].End!=7000) throw new Exception("clipped tail");
+        tail.FinishUtterance(final,9000);
+        if (final[0].Start!=4000 || final[0].End!=8000) throw new Exception("speech tail");
+        string Staff(string intro) => new JapaneseLocalization([new(0,900,intro),new(1500,3000,"手術を担当します田中です"),
+            new(3100,4000,"全身マッサージコース")]).Localize(1,"手术");
+        if (Staff("当エステ")!="我是负责为您按摩的田中。" || Staff("術後のリラックス")!="手术" ||
+            Staff("病院")!="手术" || Staff("初めまして")!="手术" || Zh("かしこまりました")!="好的，明白了。")
+            throw new Exception("service vs medical context");
         var repeated = new JapaneseLocalization([new(0,900,"待って。"),new(1100,2200,"待って"),new(9000,10100,"待って")]);
         if (repeated.Localize(0,"等等。")!="等等。" || repeated.Localize(1,"正在等待。")!="等等。" ||
             repeated.Localize(2,"等一下！")!="等一下！") throw new Exception("local repetition");

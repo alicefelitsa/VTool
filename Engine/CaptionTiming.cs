@@ -220,6 +220,25 @@ internal sealed class CaptionTiming(long reliableStart = 0)
         cues.Sort((a,b)=>a.Start.CompareTo(b.Start));
     }
 
+    // On the last utterance Whisper can bridge a breath and stop midway
+    // through the final spoken sound. Only adjust when VAD confirms that tail.
+    internal void FinishUtterance(List<Cue> cues, long duration)
+    {
+        if (cues.Count==0 || spans.Count<2 || duration<=0) return;
+        var cue=cues[^1];
+        if (cue.End-cue.Start<5000 || LastSpeech-cue.End is < 250 or > 1800 ||
+            spans[^1].Start>=cue.End || duration<LastSpeech) return;
+        long start=cue.Start;
+        for (int i=spans.Count-1; i>0 && spans[i].Start>cue.Start; i--)
+        {
+            if (spans[i].Start-spans[i-1].End<1500) continue;
+            if (spans[i-1].End-cue.Start<=1500 && LastSpeech-spans[i].Start>=3000)
+                start=spans[i].Start;
+            break;
+        }
+        cues[^1]=cue with { Start=start, End=LastSpeech };
+    }
+
     public static void SetReadingTimes(List<Cue> cues, long duration)
     {
         for (int i = cues.Count-1; i>=0; i--)

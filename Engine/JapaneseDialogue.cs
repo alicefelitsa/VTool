@@ -48,6 +48,40 @@ internal sealed class JapaneseLocalization(IReadOnlyList<Cue> source)
         string raw = source[index].Text;
         string line = raw.TrimEnd('。','！','!','?','？','、','…').Replace("、 ","、");
         string compact = line.Replace("、","").Replace(" ","");
+        // Japanese 施術 and 手術 sound similar. Require independent service
+        // context and exclude clinical terms before disambiguating a job title.
+        if (compact.Contains("担当") || compact.Contains("マッサージコース"))
+        {
+            string nearby = Previous(index,8,160000)+compact;
+            if (index+1<source.Count && source[index+1].Start-source[index].End<=6000)
+                nearby+=source[index+1].Text;
+            if (nearby.Contains("マッサージ") && Regex.IsMatch(nearby,"エステ|リラックス|施術") &&
+                !Regex.IsMatch(nearby,"病院|医師|医者|手術室|患者|外科|術後|麻酔|診療"))
+            {
+                var staff=Regex.Match(line,@"^(?:施術|手術)(?:の方)?を?担当(?:いた)?します[。、 ]*([一-鿿]{1,4})です$");
+                if(staff.Success) return $"我是负责为您按摩的{staff.Groups[1].Value}。";
+                var service=Regex.Match(line,@"^(?:本日は)?(回収|回春|全身|オイル|足裏)?マッサージコースでよろしかったでしょうか$");
+                if(service.Success)
+                {
+                    string type=service.Groups[1].Value switch
+                    {
+                        "回収" or "回春" => "焕活", "全身" => "全身", "オイル" => "精油", "足裏" => "足底", _ => ""
+                    };
+                    return $"您选的是{type}按摩套餐，对吗？";
+                }
+            }
+        }
+        if (Regex.IsMatch(compact,@"^(結構|普段|よく)?長時間座ったりしていますか$"))
+            return "您平时经常久坐吗？";
+        if (Regex.IsMatch(compact,@"^(そうですね|はい)?デスクワークなので$"))
+            return "是的，我平时坐办公室。";
+        if (Regex.IsMatch(compact,@"^力加減(?:は)?大丈夫ですか$")) return "这个力度可以吗？";
+        if (Regex.IsMatch(compact,@"^(よく|じっくり|しっかり)ほぐしていきますね$"))
+            return "我会好好帮您放松一下。";
+        if (compact.Contains("凝りやすい")) translation=translation.Replace("容易淤伤","容易僵硬");
+        if (compact.Contains("張っています") && Regex.IsMatch(compact,"腰|肩|筋肉"))
+            translation=Regex.Replace(translation,@"^它贴在(腰部|肩部|肌肉)(?:的位置)?吧","您$1这一带有点紧绷");
+        if (compact is "かしこまりました" or "承知しました") return "好的，明白了。";
         var months = Months.Match(line);
         if (months.Success)
         {
