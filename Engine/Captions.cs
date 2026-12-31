@@ -126,13 +126,34 @@ public partial class Processor
             var model = await Prepare(opt,false);
             Report(.02, "提取音轨");
             await ExtractCaptionAudio(src.Path, opt.Audio, dir, ct);
-            var timing = new CaptionTiming();
+            string whisper = Path.Combine(dir,"whisper","whisper-cli");
+            string threads = Math.Clamp(Environment.ProcessorCount/2,1,8).ToString();
+            string[] Vad(string threshold, string gap, string pad) =>
+                ["--vad", "-vm", Models.VadPath, "-vt", threshold, "-vspd", "100", "-vsd", gap, "-vp", pad, "-vo", "0"];
+            var normal = Vad("0.23","350","180");
+            var probe = new CaptionTiming();
+            string languageHint = opt.Language;
+            if (opt.DetectSpeech && opt.Accurate && opt.Language is "auto" or "ja")
+            {
+                // Keep music out of language detection before relaxing the speech gate.
+                Report(.05,"检测人声和语言");
+                await Execute(whisper, ["-m",model,"-f","audio.wav","-dl","-l","auto","-t",threads,..normal],ct,dir,
+                    diagnostic: line =>
+                    {
+                        probe.Observe(line);
+                        if (line.Contains("auto-detected language: ja ",StringComparison.Ordinal)) languageHint="ja";
+                    });
+            }
+            bool japanese = opt.DetectSpeech && opt.Accurate && languageHint=="ja";
+            bool sparse = japanese && src.Duration > 60 && probe.LastSpeech > 0 && probe.LastSpeech < src.Duration*350;
+            var vad = !japanese ? normal : sparse ? Vad("0.008","450","380") : Vad("0.035","650","480");
+            var timing = new CaptionTiming(japanese ? probe.FirstSpeech : 0);
             string[] detection = opt.DetectSpeech
-                ? ["-ojf", "-ml", "1000", "--vad", "-vm", Models.VadPath, "-vt", "0.23", "-vspd", "100", "-vsd", "350", "-vp", "180", "-vo", "0", "-mc", "0"]
+                ? ["-ojf", "-ml", "1000", ..vad, "-mc", "0"]
                 : ["-oj", "-np"];
             Report(.06, opt.DetectSpeech ? "检测人声并识别对白" : "本地识别对白");
-            await Execute(Path.Combine(dir,"whisper","whisper-cli"), ["-m",model,"-f","audio.wav","-l",opt.Language,
-                "-t",Math.Clamp(Environment.ProcessorCount/2,1,8).ToString(),"-of","speech",..detection],ct,dir,
+            await Execute(whisper, ["-m",model,"-f","audio.wav","-l",languageHint,
+                "-t",threads,"-of","speech",..detection],ct,dir,
                 line =>
                 {
                     if (line.StartsWith('[') && line.Length>13 && TimeSpan.TryParse(line[1..13],Inv,out var t) && src.Duration>0)
@@ -160,16 +181,27 @@ public partial class Processor
                 else cues.Add(new(start,end,text));
             }
             Check(cues.Count>0,"没有识别到有效对白，请检查音轨和语言，或关闭人声检测重试。");
-            if (language == "ja" && opt.DetectSpeech && opt.Accurate)
+            if (japanese)
             {
+                cues.RemoveAll(c=>CaptionTiming.Vocalization(c.Text));
+                Check(cues.Count>0,"没有识别到有效对白，请检查音轨或语言。");
                 Report(.51,"复核短句");
                 await RecoverReplies(dir,model,timing,cues,ct);
+                if (sparse && timing.LastSpeech > probe.LastSpeech + 10000)
+                {
+                    Report(.52,"复核稀疏对白");
+                    await Execute(whisper, ["-m",model,"-f","audio.wav","-l","ja","-t",threads,
+                        "-mc","0","-np","-ojf","-of","continuous"],ct,dir);
+                    using var continuous = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(dir,"continuous.json"),ct));
+                    CaptionTiming.FillGaps(cues, continuous.RootElement.GetProperty("transcription"), (long)(src.Duration*1000));
+                }
             }
             if (opt.DetectSpeech) CaptionTiming.SetReadingTimes(cues, (long)(src.Duration*1000));
             if (opt.NeedsTranslation(language))
             {
                 var translation = opt with {Language=language};
                 string translator = await Prepare(translation,true);
+                var localization = language=="ja" && opt.Target=="zh" ? new JapaneseLocalization(cues.ToArray()) : null;
                 var useGpu = !opt.Cpu;
                 for(int i=0;i<cues.Count;)
                 {
@@ -188,7 +220,8 @@ public partial class Processor
                     for(int k=0;k<count;k++)
                     {
                         string value=NormalizeCaption(translated[k],opt.Target);
-                        if(language=="ja" && opt.Target=="zh") value=JapaneseDialogue(lines[k],value);
+                        if(localization != null)
+                            value=NormalizeCaption(localization.Localize(i+k,JapaneseDialogue(lines[k],value)),opt.Target);
                         if(opt.Text==CaptionText.Bilingual) value+="\n"+lines[k];
                         cues[i+k]=cues[i+k] with {Text=value};
                     }

@@ -7,8 +7,10 @@ namespace VideoEngine;
 
 // whisper.cpp b5907 reports cue times on the original timeline but token times
 // on the compacted speech timeline. Never estimate a split from text length.
-internal sealed class CaptionTiming
+internal sealed class CaptionTiming(long reliableStart = 0)
 {
+    public long FirstSpeech => spans.Count == 0 ? 0 : spans[0].Start;
+    public long LastSpeech => spans.Count == 0 ? 0 : spans[^1].End;
     readonly record struct Span(long Start, long End, long CompactStart, long CompactEnd);
     readonly List<Span> spans = [];
     int current;
@@ -34,6 +36,11 @@ internal sealed class CaptionTiming
 
     public IEnumerable<Cue> Align(Cue cue, JsonElement item, string language)
     {
+        // The first utterance can start at zero on the compacted timeline even
+        // after a long musical intro. Anchor it to the confirmed speech onset.
+        if (cue.Start < reliableStart - 3000 && cue.End > reliableStart &&
+            spans.Any(s => s.End < reliableStart && reliableStart-s.End > 3000))
+            cue = cue with {Start=reliableStart};
         while (current < spans.Count && spans[current].End <= cue.Start) current++;
         if (current == spans.Count || spans[current].Start >= cue.End)
         {
@@ -139,6 +146,78 @@ internal sealed class CaptionTiming
                 cues[j-1].End <= s.Start-1150 && (j+1==cues.Count || cues[j+1].Start>=s.End+1100))
                 yield return (s.Start,s.End,cues[j]);
         }
+    }
+
+    internal static bool Vocalization(string text) =>
+        Regex.IsMatch(text,@"^[あぁうぅんー~～。、…!！ ]+$") &&
+        !Regex.IsMatch(text,@"^うう?ん[ー~～。、…!！ ]*$");
+
+    // Repeated calls are especially prone to timing drift on compacted audio.
+    // Only replace a run if the independent pass also heard it repeatedly.
+    static void AlignRepeated(List<Cue> cues, JsonElement transcript)
+    {
+        static string Key(string s) => s.TrimEnd('。','、','!','！','?','？');
+        for (int first=0; first<cues.Count; first++)
+        {
+            string word = Key(cues[first].Text);
+            if (word.Length<3) continue;
+            int last=first;
+            while (last+1<cues.Count && cues[last+1].Start-cues[last].End<1000 &&
+                   Key(cues[last+1].Text)==word) last++;
+            if (last-first<2) continue;
+            long min = cues[first].Start-1500;
+            long max = Math.Min(cues[last].End+5500,last+1<cues.Count ? cues[last+1].Start : cues[last].End);
+            var calls = transcript.EnumerateArray()
+                .Select(t=>new Cue(t.GetProperty("offsets").GetProperty("from").GetInt64(),
+                    t.GetProperty("offsets").GetProperty("to").GetInt64(),t.GetProperty("text").GetString()!.Trim()))
+                .Where(c=>c.End-c.Start is >=350 and <=3500 && c.End>=min && c.End<=max && Key(c.Text).EndsWith(word,StringComparison.Ordinal))
+                .ToList();
+            if (calls.Count>=3 && calls[0].Start>cues[first].Start+1500)
+            {
+                if (first>0 && Key(cues[first-1].Text).EndsWith(word,StringComparison.Ordinal)
+                    && cues[first].Start-cues[first-1].End<1000)
+                {
+                    long end=calls[0].Start;
+                    var lead=cues[first-1];
+                    cues[first-1]=lead with { Start=Math.Max(lead.Start,end-1800),End=end };
+                }
+                cues.RemoveRange(first,last-first+1);
+                cues.InsertRange(first,calls);
+                last=first+calls.Count-1;
+            }
+            first=last;
+        }
+    }
+
+    // Without VAD a cue may start at the previous utterance, even minutes
+    // earlier. Use only its end as a timing hint in an otherwise empty gap.
+    internal static void FillGaps(List<Cue> cues, JsonElement transcript, long duration)
+    {
+        AlignRepeated(cues,transcript);
+        var extra = new List<Cue>();
+        int next = 0;
+        foreach (var item in transcript.EnumerateArray())
+        {
+            var text = item.GetProperty("text").GetString()!.Trim();
+            if (text.Length is < 2 or > 40 || Vocalization(text) ||
+                !Regex.IsMatch(text, "[ぁ-ゟァ-ヺ]") ||
+                Regex.IsMatch(text,@"ご視聴|チャンネル登録|字幕|[♪【\[]|(.{1,8})\1{3}")) continue;
+            var offsets = item.GetProperty("offsets");
+            long end = offsets.GetProperty("to").GetInt64();
+            long start = Math.Max(offsets.GetProperty("from").GetInt64(),end-Math.Clamp(text.Length*220,850,5000));
+            if (end > duration || end-start < 450) continue;
+            var score = item.GetProperty("tokens").EnumerateArray()
+                .Where(t=>!t.GetProperty("text").GetString()!.StartsWith("[_"))
+                .Select(t=>t.GetProperty("p").GetDouble()).DefaultIfEmpty().Average();
+            if (score < .64) continue;
+            while (next < cues.Count && cues[next].End<=start) next++;
+            if (next < cues.Count && cues[next].Start<end || extra.Count>0 && extra[^1].End>start) continue;
+            if (next>0 && start-cues[next-1].End<1500 && cues[next-1].Text.Contains(text) ||
+                next<cues.Count && cues[next].Start-end<1500 && cues[next].Text.Contains(text)) continue;
+            extra.Add(new(start,end,text));
+        }
+        cues.AddRange(extra);
+        cues.Sort((a,b)=>a.Start.CompareTo(b.Start));
     }
 
     public static void SetReadingTimes(List<Cue> cues, long duration)

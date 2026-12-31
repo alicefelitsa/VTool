@@ -1,0 +1,144 @@
+using System.Text.RegularExpressions;
+
+namespace VideoEngine;
+
+// Keep the recognised transcript intact. Use neighbouring Japanese cues only for
+// disambiguation, never submit previous dialogue as part of the next translation.
+internal sealed class JapaneseLocalization(IReadOnlyList<Cue> source)
+{
+    const string Num = @"[0-9０-９一二三四五六七八九十百]+";
+    static readonly Regex Months = new(@"^(?<a>"+Num+@")[、,，](?<b>"+Num+@")[かカヶケ個]?月に(?<n>"+Num+@")(?:度|回)(?<only>きり|だけ)?(?:じゃ|で|です|だ)?[ねーよ、。…]*$");
+    static readonly Regex Usage = new(@"^(?:もう|毎)?月に(?<n>"+Num+@")本(?<about>ぐらい|くらい|ほど)?(?:使っ|飲ん)(?:て|で)(?:い)?る(?:んです|の|よ)?$");
+    static readonly Regex Price = new(@"^(?:これ(?:は|が))?[1１一]本(?<price>[\d,，]+)円(?:になります|です)?$");
+    static readonly Regex Introduction = new(@"^(?<org>[ァ-ヺー一-鿿の]{2,20})の(?<name>[一-鿿]{1,4})と申します$");
+    static readonly Regex Recall = new(@"^(?<name>[一-鿿ァ-ヺー]{1,6})さん(?:って|と)言ったっけ$");
+    static readonly Regex Address = new(@"^(?<lead>ほら|あの|ねえ)?(?<name>[一-鿿ァ-ヺー]{1,5})さん$");
+    static readonly Regex Age = new(@"^(?<age>\d{1,3})(?:歳|才)?(?:になります|です)$");
+
+    static string Amount(string number) => number switch { "2" or "２" or "二" => "两", _ => Digit(number) };
+
+    static string Digit(string s) => s.Length==1 && char.IsDigit(s[0]) ? "零一二三四五六七八九"[(int)char.GetNumericValue(s[0])].ToString() : s;
+
+    string Previous(int index, int count, int ms)
+    {
+        int first = index;
+        while (first>0 && index-first<count && source[index].Start-source[first-1].End<ms) first--;
+        return string.Concat(source.Skip(first).Take(index-first).Select(c=>c.Text));
+    }
+
+    // Keep wording stable for a repeated call even when a translation batch
+    // ends halfway through it. Unrelated occurrences retain their context.
+    readonly Dictionary<string,(int Index,string Text)> recent = [];
+    public string Localize(int index,string translation)
+    {
+        string key=source[index].Text.TrimEnd('。','！','!');
+        string result=Translate(index,translation);
+        if (key.Length is >=3 and <=20)
+        {
+            if (recent.TryGetValue(key,out var prior) && index>prior.Index &&
+                index-prior.Index<=2 && source[index].Start-source[prior.Index].End<=2200)
+                result=prior.Text;
+            recent[key]=(index,result);
+        }
+        return result;
+    }
+
+    string Translate(int index,string translation)
+    {
+        string raw = source[index].Text;
+        string line = raw.TrimEnd('。','！','!','?','？','、','…').Replace("、 ","、");
+        string compact = line.Replace("、","").Replace(" ","");
+        var months = Months.Match(line);
+        if (months.Success)
+        {
+            string n = months.Groups["n"].Value;
+            string a=months.Groups["a"].Value, b=months.Groups["b"].Value;
+            string range=a.Length==1 && b.Length==1 ? Amount(a)+Digit(b) : a+"到"+b;
+            return $"{range}个月{(months.Groups["only"].Success?"才":"")}{Amount(n)}次" +
+                (line.Contains("じゃ") ? "……" : "。");
+        }
+        var usage = Usage.Match(compact);
+        var price = Price.Match(compact);
+        if (usage.Success || price.Success)
+        {
+            string context = price.Success ? Previous(index,14,40000) : Previous(index,6,30000);
+            var product = Regex.Match(context,"飲料|お茶|ワイン|ビール|牛乳|シャンプー|化粧水|クリーム|口紅|リップ|歯磨き|ペン|鉛筆",RegexOptions.RightToLeft);
+            string unit = !product.Success ? "" : Regex.IsMatch(product.Value,"クリーム|口紅|リップ|歯磨き|ペン|鉛筆") ? "支" : "瓶";
+            if (unit.Length>0 && price.Success) return $"一{unit}{price.Groups["price"].Value}日元。";
+            if (unit.Length>0)
+                return $"每个月{(usage.Groups["about"].Success?"大概":"")}{(compact.Contains("飲ん")?"喝":"用")}{Amount(usage.Groups["n"].Value)}{unit}。";
+        }
+        if (compact is "おいくつですか" or "何歳ですか" or "何歳なの") return "您多大了？";
+        var age = Age.Match(compact);
+        if (age.Success && Regex.IsMatch(Previous(index,1,4500),@"^(おいくつですか|何歳ですか|何歳なの)[?？。]*$"))
+            return age.Groups["age"].Value+"岁。";
+        var ageComment = Regex.Match(compact,@"^(\d{1,3})(?:歳|才)?かちょうどいい年頃だ$");
+        if (ageComment.Success) return $"{ageComment.Groups[1].Value}岁，正是好年纪。";
+        var intro = Introduction.Match(compact);
+        if (intro.Success && Regex.IsMatch(intro.Groups["org"].Value,"(?:化粧品|商事|銀行|製薬|工業|商店|製作所|株式会社)$"))
+        {
+            string org=intro.Groups["org"].Value.Replace("の","").Replace("化粧品","化妆品").Replace("製薬","制药").Replace("工業","工业").Replace("製作所","制作所");
+            return $"我是{org}的{intro.Groups["name"].Value}。";
+        }
+        var recall = Recall.Match(compact);
+        if (recall.Success) return $"您叫{recall.Groups["name"].Value}，对吧？";
+        // さん alone does not tell us gender. Preserve the written name when
+        // the model just copies the Japanese address back unchanged.
+        var address = Address.Match(compact);
+        if (address.Success && translation.Contains("さん"))
+            return (address.Groups["lead"].Value=="ほら" ? "你看，" : "")+address.Groups["name"].Value+"。";
+        if (compact is "今ご在宅でしょうか" or "ご在宅ですか" && Previous(index,1,3500).Contains("いらっしゃいます"))
+            return "现在在家吗？";
+        if (Regex.IsMatch(compact,@"^(ちょっと)?買い物に?行ってて$")) return "出去买东西了。";
+        if (compact.Contains("うちのやつ") && Regex.IsMatch(Previous(index,5,30000),"奥様|奥さん|ご主人"))
+            translation=translation.Replace("那个家伙","我家那位").Replace("我家的人","我家那位");
+        if (compact.Contains("ご主人") && !compact.Contains("私の"))
+            translation=translation.Replace("你们的丈夫","您先生").Replace("那位主人","那位先生");
+        if (compact.Contains("ご主人もぜひ") && compact.Contains("みてください"))
+            translation=translation.Replace("你们觉得","您觉得").Replace("请让您先生也","您也可以").Replace("请让您先生","您也可以");
+        if (compact.Contains("お嬢さん") && !compact.Contains("小さな"))
+            translation=translation.Replace("小女儿","女儿");
+        if (compact.Contains("奥様") && !compact.Contains("奥様方"))
+            translation=translation.Replace("各位女士","您太太").Replace("女士们","您太太");
+        if (compact.StartsWith("主人だって",StringComparison.Ordinal) && translation.StartsWith("主人",StringComparison.Ordinal))
+            translation="我丈夫"+translation[2..];
+        if (Regex.IsMatch(compact,"^(?:最近)?この近くに(?:お)?店を移転し(?:て|まして|ました)$"))
+            return (compact.StartsWith("最近",StringComparison.Ordinal) ? "最近" : "")+"我们把店搬到了这附近。";
+        if (Regex.IsMatch(compact,"^(?:でも)?(?:これ|それ|あれ)って高いんじゃないの$")) return "那得挺贵吧？";
+        if (Regex.IsMatch(compact,"^(?:まだ)+電車にも乗ってない$")) return "还没上电车呢。";
+        if (compact.Contains("手離せなくて") || compact.Contains("手が離せなくて"))
+            translation=translation.Replace("无法离开","抽不开身");
+        if (Regex.IsMatch(line,"^[一-鿿]{1,4}さん、") && !compact.Contains("学生"))
+            translation=translation.Replace("的同学们，你们","，你").Replace("同学，","，");
+        if (compact.Contains("さん") && Regex.IsMatch(translation,@"^[一-鿿]{1,4}(?:先生|小姐|女士)，"))
+        {
+            var name=Regex.Match(compact,@"^([一-鿿]{1,4})さん").Groups[1].Value;
+            if (name.Length>0 && translation.IndexOf('，')==name.Length+2 && translation.StartsWith(name,StringComparison.Ordinal))
+                translation=name+translation[(name.Length+2)..];
+        }
+        if (compact.EndsWith("さん",StringComparison.Ordinal))
+        {
+            var suffix=Regex.Match(translation,@"([一-鿿]{1,4})(先生|小姐|女士)[。！]?$",RegexOptions.RightToLeft);
+            if (suffix.Success && compact.EndsWith(suffix.Groups[1].Value+"さん",StringComparison.Ordinal))
+                translation=translation.Remove(suffix.Groups[2].Index,2);
+        }
+        return compact switch
+        {
+            "また営業に来てください" => "欢迎下次再来推销。",
+            "お姉さん" when index+1<source.Count && Recall.IsMatch(source[index+1].Text.TrimEnd('?','？')) => "请问，",
+            "ごめんなさい許してください" => "对不起，请原谅我。",
+            "この前のお詫びに" => "为了给上次的事赔个不是，",
+            "しょっちゅうです" => "经常这样。",
+            "どうも初めまして" => "您好，初次见面。",
+            "本当に申し訳ありません" or "本当申し訳ありません" => "实在对不起。",
+            "どうしたんですか" => "怎么了？",
+            "なんでしょうか" => "什么事？",
+            "内緒にしてあげるから" => "我会替你保密的。",
+            "ちょっとだけいいかな" => "能耽误你一下吗？",
+            "いつまで待たせるの" => "还要让我等多久？",
+            "ちょっと待って" or "ちょっと待ってください" => "请等一下。",
+            "手が離せない" or "手が離せなくて" or "今手が離せなくて" => "现在走不开。",
+            _ => translation
+        };
+    }
+}

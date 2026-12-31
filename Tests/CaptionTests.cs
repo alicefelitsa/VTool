@@ -33,8 +33,55 @@ static class CaptionTests
         finally { folder.Delete(true); }
     }
 
+    static void JapaneseSpeech()
+    {
+        var intro=new CaptionTiming(18000);
+        intro.Observe("whisper_vad: vad_segment_info: orig_start: 1.00, orig_end: 6.00, vad_start: 0.00, vad_end: 5.00");
+        intro.Observe("whisper_vad: vad_segment_info: orig_start: 17.80, orig_end: 19.20, vad_start: 5.10, vad_end: 6.50");
+        using var empty=System.Text.Json.JsonDocument.Parse("{}");
+        if (intro.Align(new(0,19100,"こんにちは"),empty.RootElement,"ja").Single().Start!=18000 ||
+            intro.FirstSpeech!=1000 || intro.LastSpeech!=19200 ||
+            !CaptionTiming.Vocalization("あー、あー") || CaptionTiming.Vocalization("ううん！") ||
+            CaptionTiming.Vocalization("うん")) throw new Exception("music / replies");
+        var cues=new List<Cue>{new(1000,1900,"こんにちは"),new(2000,3000,"待って"),new(3000,4000,"待って"),
+            new(4000,5000,"待って"),new(14000,15000,"了解")};
+        using var pass=System.Text.Json.JsonDocument.Parse("""
+            [{"offsets":{"from":5100,"to":6100},"text":"待って","tokens":[{"text":"待って","p":0.9}]},
+             {"offsets":{"from":6100,"to":7100},"text":"待って","tokens":[{"text":"待って","p":0.9}]},
+             {"offsets":{"from":7100,"to":8100},"text":"待って","tokens":[{"text":"待って","p":0.9}]},
+             {"offsets":{"from":8100,"to":9200},"text":"はい","tokens":[{"text":"はい","p":0.1}]},
+             {"offsets":{"from":9200,"to":13000},"text":"いいよ","tokens":[{"text":"いいよ","p":0.85}]},
+             {"offsets":{"from":13000,"to":15000},"text":"違う","tokens":[{"text":"違う","p":0.95}]},
+             {"offsets":{"from":15000,"to":16000},"text":"ご視聴ありがとうございました","tokens":[]}]
+            """);
+        CaptionTiming.FillGaps(cues,pass.RootElement,17000);
+        if(cues.Count!=6 || cues[1].Start!=5100 || cues[4]!=new Cue(12150,13000,"いいよ"))
+            throw new Exception("independent pass");
+
+        string Zh(string src,string prev="",string tr="原译",long at=2000) =>
+            new JapaneseLocalization([new(0,1000,prev),new(at,at+1000,src)]).Localize(1,tr);
+        if (Zh("月に2本ぐらい使っています")!="原译" ||
+            Zh("月に2本ぐらい使っているんです","化粧水、それからクリーム")!="每个月大概用两支。" ||
+            Zh("1本1200円です","シャンプー")!="一瓶1200日元。" ||
+            Zh("月に2本使ってる","ペン",at:50000)!="原译" ||
+            Zh("月に2本使ってる")!="原译" ||
+            Zh("2、3ヶ月に一度だけ")!="两三个月才一次。" ||
+            Zh("23になります","何歳ですか？")!="23岁。" ||
+            Zh("23になります","いくらですか？")!="原译" ||
+            Zh("田中さんって言ったっけ？")!="您叫田中，对吧？" ||
+            Zh("田中さん、ありがとう",tr:"田中先生，谢谢。")!="田中，谢谢。" ||
+            Zh("ご主人もぜひ試してみてください",tr:"请让你们的丈夫也试试。")!="您也可以试试。" ||
+            Zh("お姉さん")!="原译" || Zh("どうしたんですか？")!="怎么了？")
+            throw new Exception("Japanese contextual translation");
+        var repeated = new JapaneseLocalization([new(0,900,"待って。"),new(1100,2200,"待って"),new(9000,10100,"待って")]);
+        if (repeated.Localize(0,"等等。")!="等等。" || repeated.Localize(1,"正在等待。")!="等等。" ||
+            repeated.Localize(2,"等一下！")!="等一下！") throw new Exception("local repetition");
+        Console.WriteLine("PASS Japanese speech, context, names and units");
+    }
+
     public static int Timing()
     {
+        JapaneseSpeech();
         var timing = new CaptionTiming();
         timing.Observe("whisper_vad: vad_segment_info: orig_start: 49.25, orig_end: 50.75, vad_start: 0.00, vad_end: 1.50");
         timing.Observe("whisper_vad: vad_segment_info: orig_start: 57.16, orig_end: 58.50, vad_start: 1.60, vad_end: 2.94");
