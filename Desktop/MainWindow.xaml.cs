@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using LibVLCSharp.Shared;
@@ -771,11 +772,21 @@ public partial class MainWindow : Window
         ClearAdded();
         SaveQueue();
     }
+    Entry? ResultTarget(object sender, RoutedEventArgs e)
+    {
+        if (Tasks.SelectedItems.Count != 1 || Tasks.SelectedItem is not Entry entry) return null;
+        if (sender == OpenButton) return entry;
+        // ListBox also raises MouseDoubleClick over its scrollbar and empty viewport.
+        if (sender != Tasks || e is not MouseButtonEventArgs
+            { ChangedButton: MouseButton.Left, OriginalSource: DependencyObject hit }) return null;
+        return ItemsControl.ContainerFromElement(Tasks, hit) is ListBoxItem row && row.Content == entry
+            ? entry : null;
+    }
     void OpenResult(object s, RoutedEventArgs e)
     {
         try
         {
-            if (Tasks.SelectedItems.Count == 1 && Tasks.SelectedItem is Entry entry)
+            if (ResultTarget(s, e) is Entry entry)
             {
                 string dir = entry.Result == "" ? entry.Job.Output : entry.Result;
                 if (File.Exists(dir)) dir = Path.GetDirectoryName(dir)!;

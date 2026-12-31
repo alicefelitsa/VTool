@@ -217,7 +217,8 @@
         <Setter.Value>
           <ControlTemplate TargetType="TextBox">
             <Border x:Name="Field" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}" CornerRadius="6">
-              <ScrollViewer x:Name="PART_ContentHost"/>
+              <!-- Keep the rectangular text host inside the rounded corners. -->
+              <ScrollViewer x:Name="PART_ContentHost" Margin="2"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Field" Property="BorderBrush" Value="{DynamicResource Sub}"/></Trigger>
@@ -228,7 +229,7 @@
       <Setter Property="Background" Value="{DynamicResource Bg}" />
       <Setter Property="Foreground" Value="{DynamicResource Ink}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Line}" />
-      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="Padding" Value="6,4" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
       <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".48"/></Trigger></Style.Triggers>
     </Style>

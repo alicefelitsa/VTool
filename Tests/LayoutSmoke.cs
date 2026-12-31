@@ -49,11 +49,16 @@ public partial class MainWindow
                 UpdateLayout();
                 CheckHitArea(DetectSpeech);
                 CheckHitArea(JapaneseModel);
+                CheckControlBounds(CaptionPanel,Check);
+                if(layoutOnly) CheckCaptionAndDialogBounds(small,Check);
                 for(int page=0;page<5;page++)
                 {
                     Nav.SelectedIndex=page==4 ? QueueTab : page;
                     UpdateLayout();
                     string id=$"{theme}-{(small?"min":"normal")}-{pages[page]}";
+                    CheckControlBounds(Shell,Check);
+                    if(page==4) CheckQueueHitArea(Check);
+                    if(layoutOnly && page is >0 and <4) CheckAlternateBounds(page,Check);
                     if(page<4)
                     {
                         foreach(var box in Sizes.Children.Cast<CheckBox>().Concat([Fallback,Fast,Encrypt,Burn]))
@@ -61,6 +66,7 @@ public partial class MainWindow
                     }
                     if(page==0)
                     {
+                        if(layoutOnly) await CheckPopupBounds(Check);
                         var rules=(AudioRule.SelectedIndex,SubRule.SelectedIndex);
                         AudioRule.SelectedIndex=SubRule.SelectedIndex=5;
                         UpdateLayout();

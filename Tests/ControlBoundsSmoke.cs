@@ -1,0 +1,139 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Studio;
+
+public partial class MainWindow
+{
+    static void CheckControlBounds(DependencyObject root, Action<bool,string> check)
+    {
+        // Probe from each parent so even scrolled fields are tested in their layout coordinates.
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+        {
+            var child=VisualTreeHelper.GetChild(root,i);
+            if(child is not UIElement { IsVisible:true, IsEnabled:true } element)continue;
+            if(element is not (Button or TextBox or ComboBox or ToggleButton { Name:"ForceSoftware" }))
+            {
+                CheckControlBounds(child,check);
+                continue;
+            }
+            var control=(Control)element;
+            var parent=(UIElement)root;
+            bool Hit(double x,double y) =>
+                parent.InputHitTest(control.TranslatePoint(new Point(x,y),parent)) is DependencyObject target &&
+                (target==control || control.IsAncestorOf(target));
+            var w=control.ActualWidth;
+            var h=control.ActualHeight;
+            var id=control.GetType().Name+" "+control.Name;
+            check(Hit(w/2,h/2) && Hit(w-5,h/2),id+" inside");
+            check(!Hit(-1,h/2) && !Hit(w+1,h/2) && !Hit(w/2,-1) && !Hit(w/2,h+1),id+" outside");
+            const double p=1.25;
+            check(!Hit(p,p) && !Hit(w-p,p) && !Hit(p,h-p) && !Hit(w-p,h-p),id+" corners");
+        }
+    }
+
+    async Task CheckPopupBounds(Action<bool,string> check)
+    {
+        var selected=Fps.SelectedIndex;
+        Fps.IsDropDownOpen=true;
+        try
+        {
+            await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            var popup=(Popup)Fps.Template.FindName("PART_Popup",Fps);
+            var menu=popup.Child;
+            var item=(ComboBoxItem)Fps.ItemContainerGenerator.ContainerFromIndex(0);
+            var center=item.TranslatePoint(new Point(15,item.ActualHeight/2),menu);
+            DependencyObject? At(Point point) => menu.InputHitTest(point) is DependencyObject hit
+                ? ItemsControl.ContainerFromElement(Fps,hit) : null;
+            check(popup.IsOpen && At(center)==item,"dropdown option");
+            check(At(new Point(2,center.Y))==null && At(new Point(center.X,2))==null &&
+                At(new Point(center.X,menu.RenderSize.Height-2))==null,"dropdown padding");
+        }
+        finally { Fps.IsDropDownOpen=false; }
+        check(Fps.SelectedIndex==selected,"dropdown selection preserved");
+    }
+
+    void CheckQueueHitArea(Action<bool,string> check)
+    {
+        var entry=new Entry(new VideoEngine.Job { Files=[assets.First().Path], Output=Storage.Home });
+        queue.Add(entry);
+        Tasks.SelectedItem=entry;
+        UpdateLayout();
+        var row=(ListBoxItem)Tasks.ItemContainerGenerator.ContainerFromItem(entry);
+        var inside=row.TranslatePoint(new Point(30,row.ActualHeight/2),Tasks);
+        var blank=new Point(30,Tasks.ActualHeight-10);
+        Entry? Target(Point point,MouseButton button=MouseButton.Left) =>
+            ResultTarget(Tasks,new MouseButtonEventArgs(Mouse.PrimaryDevice,0,button)
+                { RoutedEvent=Control.MouseDoubleClickEvent, Source=Tasks.InputHitTest(point) });
+        check(Tasks.InputHitTest(blank)!=null && Target(blank)==null,"ignore empty queue space");
+        check(Target(inside)==entry && Target(inside,MouseButton.Right)==null,"only left double-click on task");
+        check(ResultTarget(OpenButton,new RoutedEventArgs(Button.ClickEvent,OpenButton))==entry,"open output button");
+        CheckControlBounds(QueuePage,check);
+        var other=new Entry(entry.Job);
+        queue.Add(other);
+        Tasks.SelectedItem=other;
+        check(Target(inside)==null,"ignore a row different from selection");
+        Tasks.SelectAll();
+        check(Target(inside)==null,"ignore multiple selected rows");
+        queue.Remove(other);
+        queue.Remove(entry);
+    }
+
+    void CheckCaptionAndDialogBounds(bool small, Action<bool,string> Check)
+    {
+        string key=assets.First().Key;
+        drafts[key]=("test.srt",[new(0,1000,"测试\n字幕")]);
+        RefreshCaptions();
+        CaptionFormat.SelectedIndex=2;
+        UpdateLayout();
+        Check(CueText.IsVisible && CueText.Text.Contains("字幕"),"multiline subtitles");
+        CheckControlBounds(CueEditor,Check);
+        CheckControlBounds(CaptionOutputHost,Check);
+        CaptionFormat.SelectedIndex=0;
+        drafts.Remove(key);
+        RefreshCaptions();
+        if(!small)
+        {
+            var offer=new ReleaseUpdate(new Version(99,0,0),"https://example.invalid/test.zip",new string('a',64),1024);
+            foreach(Window dialog in new Window[]{PromptDialog.ClearTasks(1),new UpdateDialog(offer)})
+            {
+                dialog.ShowActivated=false;
+                dialog.Opacity=0;
+                dialog.Show();
+                try { dialog.UpdateLayout(); CheckControlBounds(dialog,Check); }
+                finally { dialog.Close(); }
+            }
+        }
+    }
+
+    void CheckAlternateBounds(int page, Action<bool,string> Check)
+    {
+        void Alternate(Control control,Action change)
+        {
+            change();
+            UpdateLayout();
+            Check(control.IsVisible,"show "+control.Name);
+            CheckControlBounds(Options,Check);
+        }
+        if(page==1)
+        {
+            Alternate(Parameter,()=>SliceType.SelectedIndex=1);
+            SliceType.SelectedIndex=0;
+        }
+        if(page==2)
+        {
+            Alternate(Crop,()=>ToggleAdvanced(this,new()));
+            ToggleAdvanced(this,new());
+        }
+        if(page==3)
+        {
+            Alternate(EndClip,()=>LayoutMode.SelectedIndex=1);
+            Alternate(Percent,()=>LayoutMode.SelectedIndex=2);
+            LayoutMode.SelectedIndex=0;
+        }
+        UpdateLayout();
+    }
+}
