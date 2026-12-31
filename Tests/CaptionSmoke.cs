@@ -39,12 +39,16 @@ public partial class MainWindow
         Check(!CaptionSettings().JapaneseModel && !ModelInfo.Text.Contains("日译中"), "generic model");
         Spoken.SelectedItem = "粤语";
         Check(RecognitionModel.IsVisible && RecognitionModel.SelectedIndex==0 && CaptionSettings().Language=="yue", "Cantonese");
+        RecognitionModel.SelectedIndex=2;
+        Check(CaptionSettings().Recognition==SpeechModel.Fusion && RecognitionModel.Text.Contains("智能融合")
+            && ModelInfo.Text.Contains("large-v2"), "fusion model");
+        capture("ai-fusion");
         RecognitionModel.SelectedIndex=1;
         var high = CaptionSettings();
         Check(high.Recognition==SpeechModel.LargeV2 && RecognitionModel.Text.Contains("large-v2"), "large-v2 selection");
         RecognitionModel.SelectedIndex=0;
         Check(high.Recognition==SpeechModel.LargeV2 && CaptionSettings().Recognition==SpeechModel.Turbo, "model snapshot");
-        RecognitionModel.SelectedIndex=1;
+        RecognitionModel.SelectedIndex=2;
         CaptionContent.SelectedIndex = 2;
         Check(!TranslateTo.IsEnabled && !ModelInfo.Text.Contains("翻译"), "original");
         DetectSpeech.IsChecked = false;
@@ -59,15 +63,15 @@ public partial class MainWindow
             await BurnSmoke(folder, capture);
             return;
         }
-        RecognitionModel.SelectedIndex=1;
+        RecognitionModel.SelectedIndex=2;
         QueueCaptions(AddCaptions,new());
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==2 && queue.All(t=>t.Job.Captions is
-            { Text: CaptionText.Original, Recognition: SpeechModel.LargeV2 } &&
-            t.Settings.Contains("large-v2")), "large-v2 batch dedupe");
+            { Text: CaptionText.Original, Recognition: SpeechModel.Fusion } &&
+            t.Settings.Contains("智能融合")), "fusion batch dedupe");
         QueueCaptions(StartCaptions,new());
         RecognitionModel.SelectedIndex=0;
-        for (int i=0; i<1200 && running; i++) await Task.Delay(100);
+        for (int i=0; i<2100 && running; i++) await Task.Delay(100);
         Check(queue.All(t=>t.State=="已完成" && File.Exists(t.Result)),string.Join(" / ",queue.Select(q=>q.Info)));
         Nav.SelectedIndex = CaptionTab;
         Files.SelectedIndex = 0;
@@ -94,7 +98,7 @@ public partial class MainWindow
             !CaptionOutputHint.Text.Contains("SRT"), "MKV only option");
         var originals = Directory.GetFiles(folder, "*.srt").ToDictionary(f => f, File.ReadAllText);
         QueueCaptions(StartCaptions,new());
-        for (int i=0; i<500 && running; i++) await Task.Delay(100);
+        for (int i=0; i<1200 && running; i++) await Task.Delay(100);
         Check(!running && queue.Count==4 && queue.Skip(2).All(t=>t.State=="已完成" && File.Exists(t.Result) &&
             t.Result.EndsWith(".mkv") && t.Settings.Contains("Turbo") && t.Settings.Contains("MKV") && !t.Settings.Contains("SRT") &&
             !t.Info.Contains("SRT")), string.Join(" / ",queue.Select(q=>q.Info)));

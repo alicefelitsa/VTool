@@ -15,6 +15,25 @@ internal sealed class CaptionTiming(long reliableStart = 0, CaptionTiming? norma
     readonly List<Span> spans = [];
     int current;
 
+    internal CaptionTiming Restart()
+    {
+        var copy = new CaptionTiming();
+        copy.spans.AddRange(spans);
+        return copy;
+    }
+
+    internal bool HasVoice(Cue cue)
+    {
+        int left=0, right=spans.Count;
+        while (left<right)
+        {
+            int mid=left+(right-left)/2;
+            if (spans[mid].End<cue.Start-200) left=mid+1;
+            else right=mid;
+        }
+        return left<spans.Count && spans[left].Start<cue.End+200;
+    }
+
     public void Observe(string line)
     {
         if (!line.StartsWith("whisper_vad: vad_segment_info:", StringComparison.Ordinal)) return;

@@ -5,7 +5,7 @@ namespace VideoEngine;
 
 public enum CaptionText { Translated, Bilingual, Original }
 public enum CaptionOutput { Srt, Soft, Burn }
-public enum SpeechModel { Turbo, LargeV2 }
+public enum SpeechModel { Turbo, LargeV2, Fusion }
 public record CaptionOptions(string Language = "auto",
     CaptionText Text = CaptionText.Translated, CaptionOutput Output = CaptionOutput.Srt,
     bool Cpu = true, int Audio = 0, string Target = "zh", bool DetectSpeech = true, bool JapaneseModel = true,
@@ -55,6 +55,8 @@ public sealed class CaptionModels(string? root = null)
     static Part[] Required(CaptionOptions options, bool translate)
     {
         if (translate) return [Llama, options.UseHy ? Hy : Translation];
+        if (options.Recognition == SpeechModel.Fusion)
+            return options.DetectSpeech ? [Whisper, Turbo, LargeV2, Vad] : [Whisper, Turbo, LargeV2];
         var speech = options.Recognition switch
         {
             SpeechModel.Turbo => Turbo,
@@ -63,6 +65,8 @@ public sealed class CaptionModels(string? root = null)
         };
         return options.DetectSpeech ? [Whisper, speech, Vad] : [Whisper, speech];
     }
+
+    internal string LargeV2Path => LargeV2.PathIn(Home);
 
     public long Missing(CaptionOptions options, bool translate) =>
         Required(options, translate).Where(p => !p.Present(Home)).Sum(p => p.Size);

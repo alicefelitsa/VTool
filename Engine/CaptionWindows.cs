@@ -64,7 +64,7 @@ public partial class Processor
                         var local=new Cue(times.GetProperty("from").GetInt64(),times.GetProperty("to").GetInt64(),text);
                         var cue = retry ? RecoveredReply(local,item,start,end) : probe.OnOriginalClock(local,start,end);
                         if (cue==null || retry && cue.Start<previousEnd) continue;
-                        cues.Add(cue);
+                        cues.Add(cue with { Confidence = CaptionFusion.Confidence(item) });
                         previousEnd=cue.End;
                     }
                 }

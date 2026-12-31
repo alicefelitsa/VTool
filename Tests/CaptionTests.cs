@@ -55,7 +55,15 @@ static class CaptionTests
         var json=System.Text.Json.JsonSerializer.Serialize(queued with {Captions=high});
         if (System.Text.Json.JsonSerializer.Deserialize<Job>(json)?.Captions!=high)
             throw new Exception("large-v2 snapshot");
-        Console.WriteLine("PASS legacy queue, Turbo and large-v2 models");
+        var both=opt with { Recognition=SpeechModel.Fusion };
+        if (models.Missing(both,false)!=9168428L+574041195+1080732091 ||
+            models.Missing(both with { DetectSpeech=true },false)!=models.Missing(both,false)+885098 ||
+            models.Missing(both,true)!=models.Missing(opt,true) ||
+            System.Text.Json.JsonSerializer.Deserialize<Job>(
+                System.Text.Json.JsonSerializer.Serialize(queued with {Captions=both}))?.Captions!=both)
+            throw new Exception("fusion downloads or snapshot");
+        Console.WriteLine("PASS legacy queue, Turbo, large-v2 and fusion models");
+        CaptionFusionTests.Run();
     }
 
     static void WindowTiming()

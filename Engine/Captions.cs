@@ -6,6 +6,7 @@ namespace VideoEngine;
 
 public record Cue(long Start, long End, string Text)
 {
+    internal double Confidence { get; init; } = .65;
     public static string Stamp(long ms) => $"{ms/3600000:00}:{ms/60000%60:00}:{ms/1000%60:00},{ms%1000:000}";
     public string Range => $"{Stamp(Start)} --> {Stamp(End)}";
     public override string ToString() => $"{Stamp(Start)[..8]}   {Text.ReplaceLineEndings(" ")}";
@@ -91,9 +92,9 @@ public partial class Processor
                 {
                     if (original == null)
                     {
-                        if (!CaptionTiming.IsReplyEcho(cues,start,end,text)) cues.Add(new(start,end,text));
+                        if (!CaptionTiming.IsReplyEcho(cues,start,end,text)) cues.Add(new(start,end,text) { Confidence=confidence });
                     }
-                    else cues[cues.IndexOf(original)] = original with {Text=text, Start=Math.Max(from,start-650)};
+                    else cues[cues.IndexOf(original)] = original with {Text=text, Start=Math.Max(from,start-650), Confidence=confidence};
                     break;
                 }
                 previous = text;
@@ -136,7 +137,9 @@ public partial class Processor
 
         try
         {
-            var model = await Prepare(opt,false);
+            var primary = await Prepare(opt,false);
+            bool fusion = opt.Recognition==SpeechModel.Fusion;
+            long duration=(long)(src.Duration*1000);
             Report(.02, "提取音轨");
             await ExtractCaptionAudio(src.Path, opt.Audio, dir, ct);
             string whisper = Path.Combine(dir,"whisper","whisper-cli");
@@ -151,7 +154,7 @@ public partial class Processor
                 // Keep music out of language detection before relaxing the speech gate.
                 Report(.05,"检测人声和语言");
                 var gate = src.Duration >= 60 ? Vad("0.065","310","90") : normal;
-                await Execute(whisper, ["-m",model,"-f","audio.wav","-dl","-l","auto","-t",threads,..gate],ct,dir,
+                await Execute(whisper, ["-m",primary,"-f","audio.wav","-dl","-l","auto","-t",threads,..gate],ct,dir,
                     diagnostic: line =>
                     {
                         probe.Observe(line);
@@ -160,22 +163,29 @@ public partial class Processor
             }
             bool japanese = opt.DetectSpeech && languageHint=="ja";
             bool windowed = japanese && src.Duration>=60 && probe.LastSpeech>0;
-            async Task<(string,List<Cue>)> Recognize()
+            async Task<(string,List<Cue>)> Recognize(string model, string hint, CaptionTiming clock, bool second=false)
             {
+                void Stage(double value,string label)
+                {
+                    if (!fusion) Report(value,label);
+                    else Report((second ? .25 : .06)+.18*Math.Clamp((value-.06)/.45,0,1),
+                        (second ? "融合 2/2 · large-v2 · " : "融合 1/2 · Turbo · ")+label);
+                }
                 if (windowed)
-                    return ("ja",await RecognizeJapaneseWindows(dir,model,threads,probe,(long)(src.Duration*1000),Report,ct));
+                    return ("ja",await RecognizeJapaneseWindows(dir,model,threads,clock,duration,Stage,ct));
                 var vad = !japanese ? normal : Vad("0.035","650","480");
-                var timing = japanese ? new CaptionTiming(probe.FirstSpeech,probe) : new CaptionTiming();
+                var timing = japanese ? new CaptionTiming(clock.FirstSpeech,clock)
+                    : fusion && !second && clock.LastSpeech==0 ? clock : new CaptionTiming();
                 string[] detection = opt.DetectSpeech
                     ? ["-ojf", "-ml", "1000", ..vad, "-mc", "0"]
-                    : ["-oj", "-np"];
-                Report(.06, opt.DetectSpeech ? "检测人声并识别对白" : "本地识别对白");
-                await Execute(whisper, ["-m",model,"-f","audio.wav","-l",languageHint,
+                    : [fusion ? "-ojf" : "-oj", "-np"];
+                Stage(.06, opt.DetectSpeech ? "检测人声并识别对白" : "本地识别对白");
+                await Execute(whisper, ["-m",model,"-f","audio.wav","-l",hint,
                     "-t",threads,"-of","speech",..detection],ct,dir,
                     line =>
                     {
                         if (line.StartsWith('[') && line.Length>13 && TimeSpan.TryParse(line[1..13],Inv,out var t) && src.Duration>0)
-                            Report(.06 + .45*Math.Min(t.TotalSeconds/src.Duration,1),"本地识别对白");
+                            Stage(.06 + .45*Math.Min(t.TotalSeconds/src.Duration,1),"本地识别对白");
                     }, opt.DetectSpeech ? timing.Observe : null);
                 using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(dir,"speech.json"),ct));
                 var language = opt.Language=="auto" ? doc.RootElement.GetProperty("result").GetProperty("language").GetString()! : opt.Language;
@@ -187,31 +197,41 @@ public partial class Processor
                     if (src.Duration>0) end=Math.Min(end,(long)(src.Duration*1000));
                     var text = item.GetProperty("text").GetString()!.Trim();
                     if (text.Length == 0 || end <= start || text == "[BLANK_AUDIO]") continue;
+                    var cue=new Cue(start,end,text) { Confidence=CaptionFusion.Confidence(item) };
                     if (opt.DetectSpeech)
                     {
-                        cues.AddRange(timing.Align(new(start,end,text), item, language));
+                        cues.AddRange(timing.Align(cue, item, language).Select(c=>c with { Confidence=cue.Confidence }));
                         continue;
                     }
                     // Preserve the original joining behaviour when speech detection is off.
                     if (cues.Count > 0 && start - cues[^1].End is >= 0 and < 250 && end-start <= 1500 &&
                         end-cues[^1].Start <= 8500 && !".!?。！？…".Contains(cues[^1].Text[^1]))
                         cues[^1] = cues[^1] with { End = end, Text = cues[^1].Text + " " + text };
-                    else cues.Add(new(start,end,text));
+                    else cues.Add(cue);
                 }
                 if (japanese)
                 {
                     cues.RemoveAll(c=>CaptionTiming.Vocalization(c.Text));
-                    Report(.51,"复核短句");
+                    Stage(.51,"复核短句");
                     await RecoverReplies(dir,model,timing,cues,ct);
                     // Padding in the sensitive pass can merge a brief answer with
                     // the question. Recheck only empty nearby spans from normal VAD.
-                    await RecoverReplies(dir,model,probe,cues,ct,nearbyOnly:true);
+                    await RecoverReplies(dir,model,clock,cues,ct,nearbyOnly:true);
                     timing.FinishUtterance(cues,(long)(src.Duration*1000));
                 }
+                if (opt.DetectSpeech) CaptionTiming.SetReadingTimes(cues,duration);
                 return (language,cues);
             }
-            var (language,cues) = await Recognize();
-            if (opt.DetectSpeech && !windowed) CaptionTiming.SetReadingTimes(cues, (long)(src.Duration*1000));
+            var (language,cues) = await Recognize(primary,languageHint,probe);
+            if (fusion)
+            {
+                ct.ThrowIfCancellationRequested();
+                var (secondLanguage,other) = await Recognize(Models.LargeV2Path,
+                    cues.Count==0 ? languageHint : language,probe.Restart(),true);
+                if (cues.Count==0) language=secondLanguage;
+                Report(.44,"对齐两组字幕");
+                cues = await FuseCaptions(dir,Models.LargeV2Path,threads,language,cues,other,probe,Report,ct);
+            }
             Check(cues.Count>0,"没有识别到有效对白，请检查音轨和语言，或关闭人声检测重试。");
             if (opt.NeedsTranslation(language))
             {

@@ -25,7 +25,7 @@ try{
     $runs=if($Crop -or $queueTime){2}else{1}
     for($run=1;$run -le $runs;$run++){
         $p=Start-Process -FilePath "$build\VTool.exe" -ArgumentList ('"'+(Resolve-Path -LiteralPath $InputPath).Path+'"') -WindowStyle Hidden -PassThru -RedirectStandardError "$env:VTOOL_STATE_DIR\stderr.log"
-        if(!$p.WaitForExit($(if($Stress){900000}elseif($env:VTOOL_CAPTION_TEST){300000}elseif($Preview){240000}else{90000}))){$p.Kill();throw '桌面验证超时'}
+        if(!$p.WaitForExit($(if($Stress){900000}elseif($env:VTOOL_CAPTION_TEST){420000}elseif($Preview){240000}else{90000}))){$p.Kill();throw '桌面验证超时'}
         $result=Get-Content -LiteralPath (Join-Path $env:VTOOL_STATE_DIR result.txt) -Raw
         Write-Output $result
         if($result -notlike 'PASS*' -or $p.ExitCode){throw '桌面验证失败'}

@@ -25,7 +25,7 @@ public partial class MainWindow
         CaptionFormat.SelectionChanged += (_, _) => RefreshCaptionOutput();
         RefreshCaptionOutput();
         Init(SpeechTrack, "第 1 条音轨");
-        Init(RecognitionModel, "快速 · Whisper Turbo", "高精度 · Whisper large-v2");
+        Init(RecognitionModel, "快速 · Whisper Turbo", "高精度 · Whisper large-v2", "智能融合 · 双模型");
         foreach (var box in new[]{Spoken, TranslateTo, CaptionContent, RecognitionModel})
             box.SelectionChanged += (_, _) => RefreshModelInfo();
         DetectSpeech.Checked += (_, _) => RefreshModelInfo();
@@ -106,7 +106,9 @@ public partial class MainWindow
             if (settings.Language == "auto") models += $"\n其他语言翻译 {Size(true)}";
         }
         else if (settings.NeedsTranslation(settings.Language)) models += $"  ·  翻译 {Size(true)}";
-        ModelInfo.Text = models + "\n首次使用按需确认下载，处理全程在本机完成。" +
+        ModelInfo.Text = models +
+            (settings.Recognition==SpeechModel.Fusion ? "\nTurbo 和 large-v2 依次识别，复核后合并，耗时较长。" : "") +
+            "\n首次使用按需确认下载，处理全程在本机完成。" +
             (settings.Language=="auto" ? "\n粤语建议手动指定，以免与普通话混淆。" : "");
         ModelInfo.ToolTip = processor.Models.Home;
     }
