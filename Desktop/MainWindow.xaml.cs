@@ -92,7 +92,7 @@ public partial class MainWindow : Window
         Init(AudioRule, "第一条音轨", "全部音轨", "无音轨", "中文音轨", "英文音轨", "按流编号勾选");
         Init(SubRule, "不保留内嵌字幕", "全部字幕", "第一条字幕", "中文字幕", "英文字幕", "按流编号勾选");
         foreach (int n in new[] { 0, 2160, 1440, 1080, 720, 480 })
-            Sizes.Children.Add(new CheckBox { Tag = n, Content = n == 0 ? "原始" : n + "p", IsChecked = n == 0 });
+            Sizes.Children.Add(new RadioButton { Tag = n, Content = n == 0 ? "原始" : n + "p", IsChecked = n == 0 });
         var output = store.Load<string>("outputDirectory");
         Output.Text = output != null && Path.IsPathFullyQualified(output)
             ? output : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "VTool");
@@ -206,7 +206,8 @@ public partial class MainWindow : Window
         store.Save("preview", new Playback((int)Volume.Value, muted, ForceSoftware.IsChecked != true));
         store.Save("sidebarHidden", Sidebar.Visibility == Visibility.Collapsed);
     }
-    int[] SelectedHeights() => Sizes.Children.Cast<CheckBox>().Where(c => c.IsChecked == true).Select(c => (int)c.Tag).ToArray();
+    IEnumerable<RadioButton> Resolutions => Sizes.Children.Cast<RadioButton>();
+    int SelectedHeight => (int)Resolutions.Single(c => c.IsChecked == true).Tag;
     async Task Detect(string? requested=null)
     {
         string codec = codecs[Codec.SelectedIndex];
@@ -573,10 +574,9 @@ public partial class MainWindow : Window
                 Fps = Fps.SelectedIndex == 0 ? 0 : int.Parse((string)Fps.SelectedItem),
                 Quality = SelectedQuality,
                 SplitSizePercent = mode == Mode.Split ? sizePercent : 0,
-                Heights = fast ? [0] : SelectedHeights(),
+                Heights = [fast ? 0 : SelectedHeight],
                 LimitToSource = true,
                 Bitrate = rate,
-                ScaleSourceRate = mode == Mode.Split && UseSourceRate && SelectedHeights().Length > 1,
                 Fast = fast,
                 Fallback = Fallback.IsChecked == true,
                 Encrypt = IsHls && SelectedSlice == Slice.HlsTs && Encrypt.IsChecked == true,
@@ -588,7 +588,6 @@ public partial class MainWindow : Window
                 Burn = captions != null || !compose && Burn.IsChecked == true,
                 External = compose ? "" : External.Text
             };
-            if (job.Heights.Length == 0) throw new ArgumentException("至少选择一种输出分辨率。");
             // Validate the whole batch before adding anything to the queue.
             int RateFor(Asset asset)
             {

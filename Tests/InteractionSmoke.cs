@@ -189,13 +189,18 @@ public partial class MainWindow
             Check(!Bitrate.IsEnabled && !Quality.IsEnabled && RateHint.Text.Contains("合计约"),"split budget "+type);
             Enqueue(AddQueueButton,new());
             Check(queue.Count==3 && queue.Last().Job.SplitSizePercent==70 && queue.Last().Job.Bitrate==0,"split snapshot "+type);
-            var extra=Sizes.Children.Cast<CheckBox>().Single(b=>(int)b.Tag==480);
+            var extra=Resolutions.Single(b=>(int)b.Tag==480);
             extra.IsChecked=true;
             if(first.Source.Video.Height<=480)
-                Check(!extra.IsVisible && SelectedHeights().SequenceEqual([0]),"no upscale "+type);
+                Check(!extra.IsVisible && SelectedHeight==0,"no upscale "+type);
             else
-                Check(RateHint.Text.Contains("480p") && RateHint.Text.Contains("共用音轨")==(type==0),"split variants "+type);
-            extra.IsChecked=false;
+            {
+                Check(SelectedHeight==480 && RateHint.Text.Contains("480p") && RateHint.Text.Contains("共用音轨")==(type==0),"split height "+type);
+                Enqueue(AddQueueButton,new());
+                Check(queue.Count==4 && queue.Last().Job.Heights.SequenceEqual([480]),"single split snapshot "+type);
+                queue.RemoveAt(3);
+            }
+            Resolutions.First().IsChecked=true;
             Fast.IsChecked=true;RefreshOptions();
             for(int wait=0;wait<200 && probingCopy;wait++) await Task.Delay(50);
             Check(TargetPercent==0 && !EncodeBox.IsVisible && RateHint.IsVisible && RateHint.Text.Contains("合计约"),"direct size "+type);
@@ -306,7 +311,7 @@ public partial class MainWindow
         Check(Rule(true)=="2"&&Rule(false)=="3","explicit audio and sub selection");
         ResetOptions(this,new());
         Check(SelectedSlice==Slice.HlsMp4 && HlsSeconds.Text=="4" && Position.SelectedIndex==1 &&
-            Start.Text!="" && SelectedHeights().SequenceEqual([0]),"encode reset preserves other pages");
+            Start.Text!="" && SelectedHeight==0,"encode reset preserves other pages");
         QualityId=0;
         Check(RateHint.Text.Contains("高画质") && RateHint.Text.Contains("预览为原片"),"quality guidance");
         Bitrate.Text="2300";

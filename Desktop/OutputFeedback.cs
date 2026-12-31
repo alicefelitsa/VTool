@@ -61,12 +61,8 @@ public partial class MainWindow
             selector.SelectionChanged += (_, _) => UpdateRateHint();
         foreach (var field in new[] { Bitrate, Start, End, Extra, EndClip, Crop, External })
             field.TextChanged += (_, _) => UpdateRateHint();
-        Sizes.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) =>
-        {
-            // A page restore may temporarily uncheck every size before applying its own choices.
-            if (!applyingPage) EnsureHeightSelected();
-        }));
-        foreach (var panel in new Panel[] { Sizes, AudioTracks, SubTracks })
+        Sizes.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
+        foreach (var panel in new Panel[] { AudioTracks, SubTracks })
         {
             panel.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
             panel.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((_, _) => UpdateRateHint()));
@@ -224,7 +220,7 @@ public partial class MainWindow
         var inputs = JobInputs();
         int limit = int.MaxValue;
         var layout = (Layout)LayoutMode.SelectedIndex;
-        var original = (CheckBox)Sizes.Children[0];
+        var original = Resolutions.First();
         var dimensions = new HashSet<string>();
         string? current = null;
         if (inputs.Count > 0 && mode == Mode.Compose && layout is Layout.Join or Layout.Horizontal or Layout.Vertical or Layout.Grid)
@@ -270,22 +266,21 @@ public partial class MainWindow
         updatingHeights = true;
         try
         {
+            if (SelectedHeight >= limit) Resolutions.First().IsChecked = true;
             int index = 0;
-            foreach (CheckBox box in Sizes.Children)
+            foreach (var box in Resolutions)
             {
                 int height = (int)box.Tag;
                 // The original option already covers the full output height.
                 bool allowed = height == 0 || height < limit;
                 ShowIt(box, allowed);
-                if (!allowed) box.IsChecked = false;
-                else
+                if (allowed)
                 {
                     Grid.SetColumn(box, index % 3);
                     Grid.SetRow(box, index / 3);
                     index++;
                 }
             }
-            EnsureHeightSelected();
         }
         finally { updatingHeights = false; }
     }
@@ -303,10 +298,10 @@ public partial class MainWindow
         }
         SizeTarget.ToolTip = mode switch
         {
-            Mode.Split => "每个原片按所有分辨率和分片合计，HLS 共用音轨只计一次。",
-            Mode.Trim => "按保留时长折算原片大小，再按比例估算每档输出。",
+            Mode.Split => "每个原片按全部分片合计，HLS 共用音轨只计一次。",
+            Mode.Trim => "按保留时长折算原片大小，再按比例估算输出大小。",
             Mode.Compose => "拼接按各段合计，多画面按首个视频和最短时长，其他按主视频估算。",
-            _ => "按每份原片单独估算，每档输出均使用此比例。"
+            _ => "按每份原片单独估算输出大小。"
         };
         bool hls = IsHls;
         int percent = TargetPercent;
@@ -316,7 +311,7 @@ public partial class MainWindow
         var asset = Files.SelectedItem as Asset ?? (mode == Mode.Split ? null : assets.FirstOrDefault());
         bool group = mode == Mode.Compose && LayoutMode.SelectedIndex is 0 or 4 or 5 or 6;
         var reference = group ? assets.FirstOrDefault() : asset;
-        var heights = SelectedHeights();
+        int selected = SelectedHeight;
         string autoRate = "自动识别";
         string label = "原片码率";
         try
@@ -324,7 +319,7 @@ public partial class MainWindow
             if (reference != null)
             {
                 int kbps = Processor.SourceKbps(reference.Source,reference.Bytes);
-                int basis = heights.Length == 1 && heights[0] > 0 ? heights[0] : reference.Source.Video.Height;
+                int basis = selected > 0 ? selected : reference.Source.Video.Height;
                 autoRate = (reference.Source.Video.Kbps > 0 ? "" : "约") + kbps;
                 label = $"原片码率 · {ReferenceLevel(basis,kbps)}";
             }
@@ -332,13 +327,13 @@ public partial class MainWindow
         catch (ArgumentException) { label = "原片码率 · 未知"; autoRate = "无法识别"; }
         sourceRateOption.Update(label);
         Quality.ToolTip = UseSourceRate && reference != null ?
-            "数字为近似画质档位，按相同分辨率的预设码率估算，仅供参考。多档时以原片高度为准，实际按码率编码。" : null;
-        int height = heights.Length == 1 && heights[0] == 0 ? asset?.Source.Video.Height ?? 0 : heights.FirstOrDefault();
-        BitrateExample.Text = UseSourceRate ? autoRate : heights.Length > 1 ? "留空自动分档" :
+            "数字为近似画质档位，按相同分辨率的预设码率估算，仅供参考。实际按码率编码。" : null;
+        int height = selected == 0 ? asset?.Source.Video.Height ?? 0 : selected;
+        BitrateExample.Text = UseSourceRate ? autoRate :
             height == 0 ? "留空使用预设" : $"例如 {Processor.ExampleKbps(height, SelectedQuality)}";
         ShowIt(BitrateExample, Bitrate.Text.Length == 0 && percent == 0);
         Bitrate.ToolTip = percent > 0 ? "已按输出文件大小计算码率。" :
-            "留空使用画质预设。手动填写时只输入数字，所有分辨率都会使用同一码率。";
+            "留空使用画质预设。手动填写时只输入数字。";
         System.Windows.Automation.AutomationProperties.SetHelpText(Bitrate, $"{BitrateExample.Text}。{Bitrate.ToolTip}");
         ShowIt(RateHint, mode == Mode.Split || Fast.IsChecked != true);
         if (mode == Mode.Split)
@@ -359,7 +354,7 @@ public partial class MainWindow
                 var estimate = Estimate(asset, AudioSelection());
                 int rate = estimate.Rate(percent, formats[Format.SelectedIndex]);
                 if (mode != Mode.Encode) prefix = $"预计 {estimate.Seconds:0.##} 秒";
-                RateHint.Text = $"{prefix} → 每档约 {estimate.Bytes / 1048576d * percent / 100:F1} MB\n视频 {rate} kbps · 实际大小可能有偏差";
+                RateHint.Text = $"{prefix} → 约 {estimate.Bytes / 1048576d * percent / 100:F1} MB\n视频 {rate} kbps · 实际大小可能有偏差";
             }
             catch (ArgumentException ex) { RateHint.Text = ex.Message; }
             return;
@@ -377,7 +372,7 @@ public partial class MainWindow
                     if (mode != Mode.Encode) prefix = $"预计 {estimate.Seconds:0.##} 秒";
                     double mb = (rate + Processor.AudioKbps * estimate.Tracks)
                         * estimate.Seconds * 1000 / 8 / 1048576;
-                    RateHint.Text = $"{prefix} → 每档约 {mb:F1} MB\n指定码率优先，画质预设不生效。";
+                    RateHint.Text = $"{prefix} → 约 {mb:F1} MB\n指定码率优先，画质预设不生效。";
                 }
                 catch (ArgumentException ex) { RateHint.Text = ex.Message; }
             }
@@ -412,19 +407,19 @@ public partial class MainWindow
             return "请输入 1 到 1000000 的整数，或留空使用预设。";
         string note = copy ? (hls ? "仅限 H.264 和 AAC-LC，按原片关键帧切分。" : "保留原画质，切点靠近关键帧。") :
             percent > 0 ? "按全部分片合计分配码率，实际大小可能有偏差。" :
-            manual ? "各档使用指定码率，画质预设不生效。" :
+            manual ? "使用指定码率，画质预设不生效。" :
             hls ? "按画质和分辨率分配码率，实际大小可能有偏差。" : "按画质预设粗估，实际大小取决于画面和编码器。";
         if (asset == null) return note + "\n添加素材后显示预计输出大小。";
         if (UseSourceRate)
         {
             rate = Processor.SourceKbps(asset.Source,asset.Bytes);
-            note = SourceRateLabel(asset) + (SelectedHeights().Length > 1 ? "，较低分辨率按比例降低码率。" : "，按此目标重新编码。");
+            note = SourceRateLabel(asset) + "，按此目标重新编码。";
         }
         string audio = Rule(true);
         if (copy && hls) Processor.CheckHlsCopy(asset.Source, audio, Burn.IsChecked == true);
         var plan = Processor.PlanSplit(asset.Source, asset.Bytes, SelectedSlice,
-            formats[Math.Max(0, (copy ? CopyFormat : Format).SelectedIndex)], copy ? [0] : SelectedHeights(),
-            audio, SelectedQuality, rate, percent, copy, UseSourceRate);
+            formats[Math.Max(0, (copy ? CopyFormat : Format).SelectedIndex)], [copy ? 0 : SelectedHeight],
+            audio, SelectedQuality, rate, percent, copy, false);
         string scope = assets.Count > 1 ? "当前素材" : "";
         var lines = new List<string> { $"{scope}预计输出大小 · 合计约 {plan.TotalMB:F1} MB" };
         foreach (var v in plan.Variants)

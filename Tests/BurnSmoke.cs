@@ -12,7 +12,8 @@ public partial class MainWindow
         var original = Path.Combine(folder, "english.srt");
         async Task Finish()
         {
-            for (int i=0;i<650 && running;i++) await Task.Delay(100);
+            // Two sequential CPU speech recognitions can exceed a minute on their own.
+            for (int i=0;i<2400 && running;i++) await Task.Delay(100);
             Check(!running && queue.All(t=>t.State=="已完成" && File.Exists(t.Result)), string.Join("\n",queue.Select(q=>q.Info)));
             Check(queue.All(t=>!t.Settings.Contains("SRT") && !t.Info.Contains("SRT") &&
                 Path.GetExtension(t.Result)=="."+t.Job.Format), "queue result");
@@ -21,7 +22,7 @@ public partial class MainWindow
             File.AppendAllLines(Path.Combine(folder,"jobs.txt"),queue.Select(q=>q.Settings+" "+q.Info));
         }
         File.WriteAllText(original, "existing subtitle");
-        var lower = Sizes.Children.Cast<CheckBox>().Single(box => (int)box.Tag == 480);
+        var lower = Resolutions.Single(box => (int)box.Tag == 480);
         Nav.SelectedIndex = 0;
         Bitrate.Text = "2100";
         ExportName.Text = "转码";
@@ -34,7 +35,7 @@ public partial class MainWindow
         UpdateLayout();
         Check(EncodeBox.IsVisible && !Fast.IsVisible && !ResetEncodeButton.IsVisible && !SubBox.IsVisible &&
             Format.SelectedIndex == 0 && Codec.SelectedIndex == 0 && ExportName.Text=="" &&
-            UseSourceRate && SelectedHeights().SequenceEqual(new[]{0}) && lower.IsVisible,"defaults");
+            UseSourceRate && SelectedHeight==0 && lower.IsVisible,"defaults");
         capture("burn-default");
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==2,"enqueue");
@@ -93,20 +94,20 @@ public partial class MainWindow
         var custom = queue[2].Job;
         Check(queue.Count==4 && custom.OutputName=="测试_001" && custom.Quality==18 && custom.Bitrate==0 &&
             custom.Codec=="hevc" && custom.Format=="mkv" && custom.Device=="cpu" && !custom.Fallback &&
-            custom.Fps==25 && custom.Heights.SequenceEqual(new[]{0,480}) && queue[2].Settings.Contains("MKV"),"custom snapshot");
+            custom.Fps==25 && custom.Heights.SequenceEqual([480]) && queue[2].Settings.Contains("MKV"),"custom snapshot");
         ResetCaptions(this,new());
         CaptionFormat.SelectedIndex=2;
-        Check(UseSourceRate && SelectedHeights().SequenceEqual(new[]{0}) && Format.SelectedIndex==0 &&
-              queue[2].Job==custom && custom.Heights.Length==2,"reset");
+        Check(UseSourceRate && SelectedHeight==0 && Format.SelectedIndex==0 &&
+              queue[2].Job==custom && custom.Heights.SequenceEqual([480]),"reset");
         Nav.SelectedIndex=QueueTab;
         StartQueue(this,new());
         await Finish();
         foreach (var file in Directory.GetFiles(folder,"测试*.mkv"))
         {
             var output = await processor.Inspect(file);
-            Check(output.Video.Codec=="hevc" && output.Video.FrameRate=="25/1" && !output.Subs.Any(),"actual MKV");
+            Check(output.Video.Codec=="hevc" && output.Video.Height==480 && output.Video.FrameRate=="25/1" && !output.Subs.Any(),"actual MKV");
         }
-        Check(Directory.GetFiles(folder,"测试*.mkv").Length==4 && Directory.GetFiles(folder,"*_字幕.mp4").Length==2,"output count");
-        File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS burn, per-file defaults, multi-resolution, queue, reset and isolation");
+        Check(Directory.GetFiles(folder,"测试*.mkv").Length==2 && Directory.GetFiles(folder,"*_字幕.mp4").Length==2,"output count");
+        File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS burn, per-file defaults, single resolution, queue, reset and isolation");
     }
 }

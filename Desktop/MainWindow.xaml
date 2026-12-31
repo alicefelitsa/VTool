@@ -371,7 +371,7 @@
                 <TextBlock x:Name="CopyStatus" Style="{StaticResource Hint}" Margin="0,4,0,0" Visibility="Collapsed"/>
                 <Button x:Name="DisableCopy" Click="DisableCopyClick" Content="关闭直切，改用转码" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="Collapsed"/>
                 <StackPanel x:Name="EncodeBox">
-                  <TextBlock x:Name="HlsNote" Style="{StaticResource Hint}" Text="H.264 编码，可选多个分辨率实现自适应播放。" />
+                  <TextBlock x:Name="HlsNote" Style="{StaticResource Hint}" Text="H.264 编码，每个任务输出一种分辨率。" />
                   <UniformGrid x:Name="FormatRow" Columns="2">
                     <StackPanel Margin="0,0,5,0">
                       <TextBlock Style="{StaticResource Hint}" Text="封装格式" />
@@ -385,7 +385,7 @@
                   <TextBlock Style="{StaticResource Hint}" Text="处理设备" />
                   <ComboBox x:Name="Device" />
                   <CheckBox x:Name="Fallback" Content="硬件失败时自动切换 CPU" IsChecked="true" />
-                  <TextBlock Style="{StaticResource Hint}" Text="输出分辨率  ·  可多选，按高度等比缩放" />
+                  <TextBlock Style="{StaticResource Hint}" Text="输出分辨率  ·  按高度等比缩放" />
                   <Grid x:Name="Sizes">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="Auto" MinWidth="92"/>

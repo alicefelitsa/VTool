@@ -40,7 +40,7 @@ public partial class MainWindow
         QualityId=1;
         Nav.SelectedIndex=0;
         Check(pages.Values.All(p=>p.Quality==1),"remember explicit standard");
-        var sizes=Sizes.Children.Cast<CheckBox>().ToDictionary(c=>(int)c.Tag);
+        var sizes=Resolutions.ToDictionary(c=>(int)c.Tag);
         Check(sizes.Keys.SequenceEqual([0,2160,1440,1080,720,480]),"output height choices");
         int[] VisibleSizes() => sizes.Where(p=>p.Value.Visibility==System.Windows.Visibility.Visible).Select(p=>p.Key).ToArray();
         void Original(string label)
@@ -62,40 +62,32 @@ public partial class MainWindow
         foreach(int tab in new[]{0,1,2,3})
         {
             Nav.SelectedIndex=tab;
-            Check(SelectedHeights().SequenceEqual([0]),"empty settings "+mode);
-            sizes[0].IsChecked=false;
-            Check(sizes[0].IsChecked==true,"original cannot be empty "+mode);
+            Check(SelectedHeight==0,"empty settings "+mode);
             sizes[720].IsChecked=true;
             Check(VisibleSizes().SequenceEqual([0,720,480]),"1080p choices "+mode);
             Original("原始(1920×1080)");
-            sizes[480].IsChecked=true;
-            sizes[0].IsChecked=false;
-            Check(SelectedHeights().SequenceEqual([720,480]),"multiple heights "+mode);
-            sizes[480].IsChecked=false;
-            Check(SelectedHeights().SequenceEqual([720]),"keep remaining height "+mode);
-            sizes[720].IsChecked=false;
-            Check(SelectedHeights().SequenceEqual([0]),"last height "+mode);
-            sizes[720].IsChecked=true;
-            sizes[0].IsChecked=false;
+            foreach(int height in new[]{480,480,0,720})
+            {
+                sizes[height].IsChecked=true;
+                Check(SelectedHeight==height && sizes.Values.Count(b=>b.IsChecked==true)==1,"single height "+mode);
+            }
         }
         Nav.SelectedIndex=0;
-        Check(SelectedHeights().SequenceEqual([720]),"session heights");
+        Check(SelectedHeight==720,"session heights");
         foreach(int tab in new[]{1,2,3,0})
         {
             Nav.SelectedIndex=tab;
-            Check(SelectedHeights().SequenceEqual([720]),"restore only 720p "+mode);
+            Check(SelectedHeight==720,"restore only 720p "+mode);
             ResetPage(this,new());
         }
         Nav.SelectedIndex=2;
         sizes[720].IsChecked=true;
-        sizes[0].IsChecked=false;
         Crop.Text="0,0,600,480";
         Original("原始(600×480)");
-        Check(SelectedHeights().SequenceEqual([0]) && sizes[480].Visibility==System.Windows.Visibility.Collapsed,"crop limit");
+        Check(SelectedHeight==0 && sizes[480].Visibility==System.Windows.Visibility.Collapsed,"crop limit");
         Crop.Clear();
         Check(sizes[720].Visibility==System.Windows.Visibility.Visible,"restore crop height");
         await Import([Path.Combine(Path.GetDirectoryName(first.Path)!,"second.mp4")]);
-        int batchLimit=assets.Min(a=>a.Source.Video.Height);
         Check(VisibleSizes().SequenceEqual([0,480]),"batch height");
         Nav.SelectedIndex=0;
         Files.SelectedItem=first;
@@ -114,21 +106,22 @@ public partial class MainWindow
         Check(VisibleSizes().SequenceEqual([0,720,480]),"selected source height");
         sizes[720].IsChecked=true;
         Files.SelectAll();
-        Check(VisibleSizes().SequenceEqual([0,480]) && SelectedHeights().SequenceEqual([0]),"selected batch height");
+        Check(VisibleSizes().SequenceEqual([0,480]) && SelectedHeight==0,"selected batch height");
         Output.Text=folder;
         foreach(int tab in new[]{0,2,3})
         {
             Nav.SelectedIndex=tab;
             ResetPage(this,new());
-            Check(UseSourceRate && Quality.SelectedIndex==0 && Quality.IsEnabled,"reset "+mode);
+            Check(UseSourceRate && Quality.SelectedIndex==0 && Quality.IsEnabled && SelectedHeight==0,"reset "+mode);
+            sizes[480].IsChecked=true;
             Enqueue(AddQueueButton,new());
+            Check(queue.All(e=>e.Job.Heights.SequenceEqual([480])),"single resolution snapshot "+mode);
             Check(queue.Count==(tab==3?1:2) && queue.All(e=>e.Job.Bitrate==Processor.SourceKbps(
                 assets.Single(a=>a.Path==e.Job.Files[0]).Source,assets.Single(a=>a.Path==e.Job.Files[0]).Bytes)),"source jobs "+mode);
             var task=queue[0].Job with {Device="cpu"};
             var output=await processor.RunTask(task);
             if(tab==3) Original("原始(1280×720)");
-            Check((await processor.Inspect(output.Single())).Video.Height<=
-                (tab==3 ? batchLimit : first.Source.Video.Height),"output bound "+mode);
+            Check((await processor.Inspect(output.Single())).Video.Height==480,"output height "+mode);
             try { Processor.CheckContainer(task with {Heights=[2160]},first.Source); throw new Exception("upscale allowed"); }
             catch(ArgumentException ex) when(ex.Message.Contains("分辨率")) {}
             queue.Clear();
@@ -156,18 +149,18 @@ public partial class MainWindow
         Bitrate.Clear();SizeTarget.SelectedIndex=2;
         Check(!UseSourceRate && !Quality.IsEnabled,"size");
         SizeTarget.SelectedIndex=0;
-        foreach(CheckBox c in Sizes.Children)c.IsChecked=(int)c.Tag is 0 or 480;
+        sizes[480].IsChecked=true;
         Enqueue(AddQueueButton,new());
         Check(queue.Count==2 && queue.Select(e=>e.Job.Bitrate).Distinct().Count()==2 &&
-              queue.All(e=>e.Job.Heights.SequenceEqual([0,480])),"batch");
+              queue.All(e=>e.Job.Heights.SequenceEqual([480])),"batch");
         foreach(var item in queue)
         {
             var asset=assets.Single(a=>a.Path==item.Job.Files[0]);
-            Check(item.Job.ScaleSourceRate && item.Job.Bitrate==Math.Round(asset.Source.Video.Kbps),"video only");
+            Check(!item.Job.ScaleSourceRate && item.Job.Bitrate==Math.Round(asset.Source.Video.Kbps),"video only");
         }
         var job=queue[0].Job with {Device="cpu"};
-        var plan=Processor.PlanSplit(first.Source,first.Bytes,job.Slice,job.Format,job.Heights,job.Audio,22,job.Bitrate,0,false,true);
-        Check(plan.Variants[0].Kbps==job.Bitrate && plan.Variants[1].Kbps<job.Bitrate,"ladder");
+        var plan=Processor.PlanSplit(first.Source,first.Bytes,job.Slice,job.Format,job.Heights,job.Audio,22,job.Bitrate,0,false,job.ScaleSourceRate);
+        Check(plan.Variants.Single().Kbps==job.Bitrate && plan.Variants.Single().Height==480,"single HLS output");
         var missing=first.Source with {Tracks=first.Source.Tracks.Select(t=>t.Type=="video"?t with {Kbps=0}:t).ToArray()};
         Check(Processor.SourceKbps(missing,first.Bytes)==Math.Round(first.Bytes*8d/first.Source.Duration/1000-first.Source.Audio.Sum(a=>a.Kbps)),"estimate");
         Nav.SelectedIndex=2;

@@ -23,7 +23,7 @@ public partial class MainWindow
         public int Codec { get; init; }
         public int Quality { get; init; } = AutoQuality;
         public int Fps { get; init; }
-        public int[] Heights { get; init; } = [0];
+        public int Height { get; init; }
         public string Device { get; init; } = "auto";
         public bool Fast { get; init; }
         public bool Fallback { get; init; } = true;
@@ -51,19 +51,12 @@ public partial class MainWindow
     PageOptions CapturePage() => new()
     {
         Name=ExportName.Text, Format=Format.SelectedIndex, CopyFormat=CopyFormat.SelectedIndex, Codec=Codec.SelectedIndex,
-        Quality=QualityId, Fps=Fps.SelectedIndex, Heights=SelectedHeights(),
+        Quality=QualityId, Fps=Fps.SelectedIndex, Height=SelectedHeight,
         Device=Device.IsEnabled && Device.SelectedIndex>=0 ? available[Device.SelectedIndex] : preferredDevice,
         Fast=Fast.IsChecked==true, Fallback=Fallback.IsChecked==true,
         Target=SizeTarget.SelectedIndex, Rate=Bitrate.Text, Audio=AudioRule.SelectedIndex, Subs=SubRule.SelectedIndex,
         AudioIds=CheckedIds(AudioTracks), SubIds=CheckedIds(SubTracks), External=External.Text, Burn=Burn.IsChecked==true
     };
-
-    void EnsureHeightSelected()
-    {
-        var choices = Sizes.Children.Cast<CheckBox>();
-        if (!choices.Any(c => c.IsChecked == true))
-            choices.Single(c => (int)c.Tag == 0).IsChecked = true;
-    }
 
     void ApplyPage(PageOptions p)
     {
@@ -76,8 +69,7 @@ public partial class MainWindow
             NameHint.Text=$"留空使用「原名_{suffix}」，批量改名自动编号。";
             Format.SelectedIndex=CopyFormat.SelectedIndex=p.Fast ? p.CopyFormat : p.Format;
             Codec.SelectedIndex=p.Codec; QualityId=p.Quality; Fps.SelectedIndex=p.Fps;
-            foreach(CheckBox c in Sizes.Children) c.IsChecked=p.Heights.Contains((int)c.Tag);
-            EnsureHeightSelected();
+            Resolutions.Single(c => (int)c.Tag == p.Height).IsChecked = true;
             Fast.IsChecked=p.Fast; Fallback.IsChecked=p.Fallback;
             SizeTarget.SelectedIndex=p.Target; Bitrate.Text=p.Rate;
             AudioRule.SelectedIndex=p.Audio; SubRule.SelectedIndex=p.Subs;

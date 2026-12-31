@@ -23,7 +23,7 @@ public partial class MainWindow
                 Nav.SelectedIndex=i;
                 Check(Bitrate.Text=="" && QualityId==AutoQuality && Format.SelectedIndex==0 &&
                     Codec.SelectedIndex==0 && Fps.SelectedIndex==0 && SizeTarget.SelectedIndex==0 &&
-                    SelectedHeights().SequenceEqual([0]) && Fallback.IsChecked==true &&
+                    SelectedHeight==0 && Fallback.IsChecked==true &&
                     AudioRule.SelectedIndex==0 && SubRule.SelectedIndex==0 && ExportName.Text=="" &&
                     preferredDevice=="auto" && !Fast.IsChecked.GetValueOrDefault(),"restore page "+i);
             }
@@ -168,7 +168,7 @@ public partial class MainWindow
         SaveSettings();
         Check(store.Load<string>("outputDirectory")==folder,"empty input preserves last output");
         // Simulate both legacy layouts before the second cold start.
-        foreach(var page in pages.Keys) store.Save("page."+page,new PageOptions{Quality=1,Rate="800",Device="cpu",Heights=[480]});
+        foreach(var page in pages.Keys) store.Save("page."+page,new PageOptions{Quality=1,Rate="800",Device="cpu",Height=480});
         store.Save("prefs",new Job {Files=[],Output=folder,Bitrate=1234});
         store.Save("device","cpu");
         store.Save("targetPercent",50);

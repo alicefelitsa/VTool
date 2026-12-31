@@ -23,7 +23,7 @@ public partial class MainWindow
         var original=(Width,Height);
         var pages=new[]{"encode","split","trim","compose","empty"};
         Rect Box(FrameworkElement c)=>new(c.TranslatePoint(new Point(),this),c.RenderSize);
-        void CheckHitArea(CheckBox box)
+        void CheckHitArea(System.Windows.Controls.Primitives.ToggleButton box)
         {
             var parent=(FrameworkElement)box.Parent;
             bool Hits(double x)
@@ -75,7 +75,7 @@ public partial class MainWindow
                     if(layoutOnly && page is >0 and <4) CheckAlternateBounds(page,Check);
                     if(page<4)
                     {
-                        foreach(var box in Sizes.Children.Cast<CheckBox>().Concat([Fallback,Fast,Encrypt,Burn]))
+                        foreach(var box in Sizes.Children.Cast<System.Windows.Controls.Primitives.ToggleButton>().Concat([Fallback,Fast,Encrypt,Burn]))
                             if(box.IsVisible) CheckHitArea(box);
                     }
                     if(page==0)
