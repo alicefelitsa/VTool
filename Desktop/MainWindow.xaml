@@ -354,93 +354,97 @@
                 </UniformGrid>
               </StackPanel>
             </StackPanel>
-            <DockPanel x:Name="OutputHeader">
-              <Button Content="重置" Margin="0" x:Name="ResetEncodeButton" Click="ResetPage" ToolTip="重置本页设置" DockPanel.Dock="Right" Padding="9,4" />
-              <TextBlock Style="{StaticResource Heading}" Text="输出设置" />
-            </DockPanel>
-            <StackPanel x:Name="NamePanel">
-              <TextBlock Style="{StaticResource Hint}" Text="输出文件名（可选，不含扩展名）" />
-              <TextBox x:Name="ExportName" MaxLength="220" ToolTip="留空自动命名，批量自定义名称会追加序号" />
-              <TextBlock x:Name="NameHint" Style="{StaticResource Hint}" />
-            </StackPanel>
-            <CheckBox x:Name="Fast" Content="无损复制（切点靠近关键帧）" IsChecked="false" />
-            <TextBlock x:Name="CopyStatus" Style="{StaticResource Hint}" Margin="0,4,0,0" Visibility="Collapsed"/>
-            <Button x:Name="DisableCopy" Click="DisableCopyClick" Content="关闭直切，改用转码" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="Collapsed"/>
-            <StackPanel x:Name="EncodeBox">
-              <TextBlock x:Name="HlsNote" Style="{StaticResource Hint}" Text="H.264 编码，可选多个分辨率实现自适应播放。" />
-              <UniformGrid x:Name="FormatRow" Columns="2">
-                <StackPanel Margin="0,0,5,0">
-                  <TextBlock Style="{StaticResource Hint}" Text="封装格式" />
-                  <ComboBox x:Name="Format" />
+            <Border x:Name="OutputHost">
+              <StackPanel x:Name="VideoSettings">
+                <DockPanel x:Name="OutputHeader">
+                  <Button Content="重置" Margin="0" x:Name="ResetEncodeButton" Click="ResetPage" ToolTip="重置本页设置" DockPanel.Dock="Right" Padding="9,4" />
+                  <TextBlock Style="{StaticResource Heading}" Text="输出设置" />
+                </DockPanel>
+                <StackPanel x:Name="NamePanel">
+                  <TextBlock Style="{StaticResource Hint}" Text="输出文件名（可选，不含扩展名）" />
+                  <TextBox x:Name="ExportName" MaxLength="220" ToolTip="留空自动命名，批量自定义名称会追加序号" />
+                  <TextBlock x:Name="NameHint" Style="{StaticResource Hint}" />
                 </StackPanel>
-                <StackPanel Margin="5,0,0,0">
-                  <TextBlock Style="{StaticResource Hint}" Text="视频编码" />
-                  <ComboBox x:Name="Codec" />
-                </StackPanel>
-              </UniformGrid>
-              <TextBlock Style="{StaticResource Hint}" Text="处理设备" />
-              <ComboBox x:Name="Device" />
-              <CheckBox x:Name="Fallback" Content="硬件失败时自动切换 CPU" IsChecked="true" />
-              <TextBlock Style="{StaticResource Hint}" Text="输出分辨率  ·  可多选，按高度等比缩放" />
-              <Grid x:Name="Sizes">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" MinWidth="92"/>
-                  <ColumnDefinition Width="*"/>
-                  <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto"/>
-                  <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-              </Grid>
-              <TextBlock x:Name="OriginalSizesHint" Style="{StaticResource Hint}" Visibility="Collapsed" TextWrapping="Wrap"/>
-              <UniformGrid Columns="2">
-                <StackPanel Margin="0,0,5,0">
-                  <TextBlock Style="{StaticResource Hint}" x:Name="QualityLabel" Text="画质预设" />
-                  <ComboBox x:Name="Quality">
-                    <ComboBox.Resources>
-                      <DataTemplate xmlns:studio="clr-namespace:Studio" DataType="{x:Type studio:SourceRateOption}">
-                        <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
-                          <TextBlock Text="{Binding Label}"/>
-                        </Viewbox>
-                      </DataTemplate>
-                    </ComboBox.Resources>
-                  </ComboBox>
-                </StackPanel>
-                <StackPanel Margin="5,0,0,0">
-                  <TextBlock Style="{StaticResource Hint}" Text="帧率" />
-                  <ComboBox x:Name="Fps" />
-                </StackPanel>
-              </UniformGrid>
-              <UniformGrid Columns="2">
-                <StackPanel Margin="0,0,5,0">
-                  <TextBlock Style="{StaticResource Hint}" Text="视频码率 kbps"/>
-                  <Grid>
-                    <TextBox x:Name="Bitrate" AutomationProperties.Name="视频码率 kbps" />
-                    <TextBlock x:Name="BitrateExample" IsHitTestVisible="False" VerticalAlignment="Center"
-                               Margin="11,0,4,0" Foreground="{DynamicResource Sub}" FontSize="12"/>
+                <CheckBox x:Name="Fast" Content="无损复制（切点靠近关键帧）" IsChecked="false" />
+                <TextBlock x:Name="CopyStatus" Style="{StaticResource Hint}" Margin="0,4,0,0" Visibility="Collapsed"/>
+                <Button x:Name="DisableCopy" Click="DisableCopyClick" Content="关闭直切，改用转码" HorizontalAlignment="Left" Margin="0,6,0,0" Visibility="Collapsed"/>
+                <StackPanel x:Name="EncodeBox">
+                  <TextBlock x:Name="HlsNote" Style="{StaticResource Hint}" Text="H.264 编码，可选多个分辨率实现自适应播放。" />
+                  <UniformGrid x:Name="FormatRow" Columns="2">
+                    <StackPanel Margin="0,0,5,0">
+                      <TextBlock Style="{StaticResource Hint}" Text="封装格式" />
+                      <ComboBox x:Name="Format" />
+                    </StackPanel>
+                    <StackPanel Margin="5,0,0,0">
+                      <TextBlock Style="{StaticResource Hint}" Text="视频编码" />
+                      <ComboBox x:Name="Codec" />
+                    </StackPanel>
+                  </UniformGrid>
+                  <TextBlock Style="{StaticResource Hint}" Text="处理设备" />
+                  <ComboBox x:Name="Device" />
+                  <CheckBox x:Name="Fallback" Content="硬件失败时自动切换 CPU" IsChecked="true" />
+                  <TextBlock Style="{StaticResource Hint}" Text="输出分辨率  ·  可多选，按高度等比缩放" />
+                  <Grid x:Name="Sizes">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" MinWidth="92"/>
+                      <ColumnDefinition Width="*"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto"/>
+                      <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
                   </Grid>
+                  <TextBlock x:Name="OriginalSizesHint" Style="{StaticResource Hint}" Visibility="Collapsed" TextWrapping="Wrap"/>
+                  <UniformGrid Columns="2">
+                    <StackPanel Margin="0,0,5,0">
+                      <TextBlock Style="{StaticResource Hint}" x:Name="QualityLabel" Text="画质预设" />
+                      <ComboBox x:Name="Quality">
+                        <ComboBox.Resources>
+                          <DataTemplate xmlns:studio="clr-namespace:Studio" DataType="{x:Type studio:SourceRateOption}">
+                            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+                              <TextBlock Text="{Binding Label}"/>
+                            </Viewbox>
+                          </DataTemplate>
+                        </ComboBox.Resources>
+                      </ComboBox>
+                    </StackPanel>
+                    <StackPanel Margin="5,0,0,0">
+                      <TextBlock Style="{StaticResource Hint}" Text="帧率" />
+                      <ComboBox x:Name="Fps" />
+                    </StackPanel>
+                  </UniformGrid>
+                  <UniformGrid Columns="2">
+                    <StackPanel Margin="0,0,5,0">
+                      <TextBlock Style="{StaticResource Hint}" Text="视频码率 kbps"/>
+                      <Grid>
+                        <TextBox x:Name="Bitrate" AutomationProperties.Name="视频码率 kbps" />
+                        <TextBlock x:Name="BitrateExample" IsHitTestVisible="False" VerticalAlignment="Center"
+                                   Margin="11,0,4,0" Foreground="{DynamicResource Sub}" FontSize="12"/>
+                      </Grid>
+                    </StackPanel>
+                    <StackPanel x:Name="TargetBox" Margin="5,0,0,0">
+                      <TextBlock Style="{StaticResource Hint}" Text="输出文件大小"/>
+                      <ComboBox x:Name="SizeTarget" AutomationProperties.Name="输出文件大小" ToolTip="按每个原文件的大小估算码率，实际输出文件大小可能有偏差">
+                        <ComboBox.Style>
+                          <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                            <Setter Property="FontSize" Value="12"/>
+                            <Style.Triggers>
+                              <Trigger Property="SelectedIndex" Value="0"><Setter Property="FontSize" Value="13"/></Trigger>
+                            </Style.Triggers>
+                          </Style>
+                        </ComboBox.Style>
+                      </ComboBox>
+                    </StackPanel>
+                  </UniformGrid>
                 </StackPanel>
-                <StackPanel x:Name="TargetBox" Margin="5,0,0,0">
-                  <TextBlock Style="{StaticResource Hint}" Text="输出文件大小"/>
-                  <ComboBox x:Name="SizeTarget" AutomationProperties.Name="输出文件大小" ToolTip="按每个原文件的大小估算码率，实际输出文件大小可能有偏差">
-                    <ComboBox.Style>
-                      <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-                        <Setter Property="FontSize" Value="12"/>
-                        <Style.Triggers>
-                          <Trigger Property="SelectedIndex" Value="0"><Setter Property="FontSize" Value="13"/></Trigger>
-                        </Style.Triggers>
-                      </Style>
-                    </ComboBox.Style>
-                  </ComboBox>
+                <StackPanel x:Name="CopyBox">
+                  <TextBlock Style="{StaticResource Hint}" Text="封装格式" />
+                  <ComboBox x:Name="CopyFormat" />
                 </StackPanel>
-              </UniformGrid>
-            </StackPanel>
-            <StackPanel x:Name="CopyBox">
-              <TextBlock Style="{StaticResource Hint}" Text="封装格式" />
-              <ComboBox x:Name="CopyFormat" />
-            </StackPanel>
-            <TextBlock x:Name="RateHint" Foreground="{DynamicResource Sub}" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0" LineHeight="18"/>
+                <TextBlock x:Name="RateHint" Foreground="{DynamicResource Sub}" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0" LineHeight="18"/>
+              </StackPanel>
+            </Border>
             <Border Height="1" Background="{DynamicResource Line}" Margin="0,15" />
             <TextBlock Style="{StaticResource Heading}" Text="音轨与字幕" />
             <TextBlock Style="{StaticResource Hint}" Text="音轨  ·  批量时应用于全部素材" />
@@ -493,7 +497,8 @@
             </UniformGrid>
             <TextBlock Style="{StaticResource Hint}" Text="输出方式"/>
             <ComboBox x:Name="CaptionFormat" AutomationProperties.Name="输出方式"/>
-            <TextBlock Style="{StaticResource Hint}" Text="处理列表中全部视频，每个视频单独生成 SRT。" TextWrapping="Wrap"/>
+            <TextBlock x:Name="CaptionOutputHint" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
+            <Border x:Name="CaptionOutputHost" Margin="0,9,0,0" Visibility="Collapsed"/>
             <Separator Margin="0,14,0,14"/>
             <TextBlock Style="{StaticResource Heading}" Text="本地模型"/>
             <TextBlock Style="{StaticResource Hint}" Text="语音识别"/>

@@ -38,6 +38,11 @@ public partial class MainWindow
         Output.Text = folder;
         RecognitionModel.SelectedIndex = 1;
         CaptionContent.SelectedIndex = 2;
+        if (Environment.GetEnvironmentVariable("VTOOL_BURN_TEST") == "1")
+        {
+            await BurnSmoke(folder, capture);
+            return;
+        }
         QueueCaptions(AddCaptions,new());
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==2 && queue.All(t=>t.Job.Captions?.Text==CaptionText.Original), "batch dedupe");

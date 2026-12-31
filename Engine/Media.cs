@@ -296,7 +296,8 @@ public partial class Processor : IProcessor
         bool hls = job.Mode == Mode.Split && job.Slice is Slice.HlsMp4 or Slice.HlsTs;
         if (hls && job.Fast) CheckHlsCopy(source, job.Audio, job.Burn);
         Check(!job.Fast || !job.Burn, "烧录字幕需要转码，请关闭无损复制。");
-        CheckSubtitles(source, job.Subs, job.External.Length > 0, job.Burn, hls ? "hls" : job.Format);
+        bool generated = job.Captions?.Output == CaptionOutput.Burn;
+        CheckSubtitles(source, job.Subs, generated || job.External.Length > 0, job.Burn, hls ? "hls" : job.Format);
         bool softSubs = !job.Burn && (job.Subs.Length>0 || job.External.Length>0);
         if (hls)
         {

@@ -39,13 +39,15 @@ public class Entry(Job job) : INotifyPropertyChanged
     {
         get
         {
+            string prefix = "";
             if (Job.Captions is { } opt)
             {
                 var language = Processor.Languages.GetValueOrDefault(opt.Language,"自动识别");
                 var text = opt.Text == CaptionText.Original ? "原文" :
                     Processor.TargetName(opt.Target) + (opt.Text == CaptionText.Bilingual ? "双语" : "");
-                var output = opt.Output switch { CaptionOutput.Burn => "SRT + MP4", CaptionOutput.Soft => "SRT + MKV", _ => "SRT" };
-                return $"{language} → {text}   ·   {output}   ·   音轨 {opt.Audio+1}";
+                prefix = $"{language} → {text}   ·   音轨 {opt.Audio+1}   ·   SRT";
+                if (opt.Output != CaptionOutput.Burn) return prefix + (opt.Output == CaptionOutput.Soft ? " + MKV" : "");
+                prefix += " + 烧录 ";
             }
             bool hls = Job.Mode == Mode.Split && Job.Slice is Slice.HlsTs or Slice.HlsMp4;
             string format = hls ? "HLS" : Job.Format.ToUpperInvariant();
@@ -57,7 +59,7 @@ public class Entry(Job job) : INotifyPropertyChanged
             {
                 18 => "高画质 18", 22 => "标准 22", 28 => "高压缩 28", 32 => "小体积 32", _ => $"画质 {Job.Quality}"
             };
-            return $"{format}   ·   {Job.Codec.ToUpperInvariant()}   ·   {heights}   ·   {quality}";
+            return $"{prefix}{format}   ·   {Job.Codec.ToUpperInvariant()}   ·   {heights}   ·   {quality}";
         }
     }
     public string State { get; set; } = "等待中";

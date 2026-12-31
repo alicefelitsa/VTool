@@ -451,6 +451,11 @@ static class Acceptance
                         var result = await processor.Inspect(output);
                         Require(result.Video.Codec == codec && result.Audio.Single().Codec == "aac", "codec mismatch");
                     });
+            await Test("av1-cpu-bitrate", async () =>
+            {
+                var output = await Single(quick with { Codec="av1", Device="cpu", Bitrate=750 });
+                Require((await processor.Inspect(output)).Video.Codec=="av1", "SVT-AV1 bitrate mode");
+            });
             foreach (int height in new[] { 240, 360, 480, 720, 1080, 1440, 2160, 4320 })
                 await Test("scale-" + height, async () =>
                 {

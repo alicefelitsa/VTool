@@ -52,6 +52,11 @@ public partial class Processor
         Check(src.Tracks.Any(t => t.Type == "video"), "未找到视频流。");
         Check(src.Audio.Any(), "视频没有音轨，无法识别对白。");
         Check(opt.Audio >= 0 && opt.Audio < src.Audio.Count(), "找不到指定音轨。");
+        if (opt.Output == CaptionOutput.Burn)
+        {
+            CheckOutputName(job.OutputName);
+            CheckContainer(job with { Burn=true, LimitToSource=true }, src);
+        }
         string dest = Directory.CreateDirectory(job.Output).FullName;
         string dir = Directory.CreateTempSubdirectory("VTool-captions-").FullName;
         void Report(double fraction, string text) => progress?.Report(new(fraction, text));
@@ -149,8 +154,8 @@ public partial class Processor
             if(opt.Output==CaptionOutput.Srt) return [srt];
             try
             {
-                var embed = new Progress<Update>(u => Report(.9 + .1 * u.Fraction, u.Status));
-                var outputs=await EmbedCaptions(src.Path,srt,dest,opt.Output,embed,ct);
+                var embed = new Progress<Update>(u => progress?.Report(u with { Fraction = .9 + .1 * u.Fraction }));
+                var outputs = await EmbedCaptions(job, srt, opt.Output, embed, ct);
                 return [srt,..outputs];
             }
             catch { File.Delete(srt); throw; }
@@ -192,8 +197,21 @@ public partial class Processor
     }
 
     public Task<string[]> EmbedCaptions(string video,string srt,string output,CaptionOutput kind,IProgress<Update>? progress,CancellationToken ct) =>
-        RunTask(new Job { Files=[video], Output=output, External=srt, Audio="all", OutputName=Path.GetFileNameWithoutExtension(video)+"_字幕",
-            Format=kind==CaptionOutput.Soft?"mkv":"mp4", Fast=kind==CaptionOutput.Soft, Burn=kind==CaptionOutput.Burn },progress,ct);
+        EmbedCaptions(new Job { Files=[video], Output=output }, srt, kind, progress, ct);
+
+    Task<string[]> EmbedCaptions(Job job, string srt, CaptionOutput kind, IProgress<Update>? progress, CancellationToken ct)
+    {
+        var video = job.Files[0];
+        bool burn = kind == CaptionOutput.Burn;
+        // Reuse the queued encoder settings only for burned subtitles. Avoid running recognition again.
+        var encoding = burn ? job : new Job { Files=[video], Output=job.Output, Format="mkv" };
+        return RunTask(encoding with
+        {
+            Captions = null, Mode = Mode.Encode, Fast = !burn, Burn = burn, External = srt, Subs = "",
+            Audio = "all", LimitToSource = true,
+            OutputName = encoding.OutputName.Length > 0 ? encoding.OutputName : Path.GetFileNameWithoutExtension(video)+"_字幕"
+        }, progress, ct);
+    }
 
     static async Task<string[]> Translate(string dir,string model,string[] lines,string target,bool gpu,CancellationToken ct)
     {

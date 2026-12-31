@@ -244,14 +244,24 @@ public partial class MainWindow : Window
         ShowIt(Options, n < CaptionTab);
         ShowIt(CaptionPanel, n == CaptionTab);
         if (n == QueueTab) { if (player.IsPlaying) player.Pause(); return; }
-        if (n == CaptionTab) { UpdateAssetActions(); RefreshCaptions(); return; }
-        if ((int)mode != n)
+        bool captions = n == CaptionTab;
+        var nextMode = captions ? Mode.Encode : (Mode)n;
+        if (editingCaptions != captions || mode != nextMode)
         {
-            pages[mode]=CapturePage();
-            mode=(Mode)n;
-            ApplyPage(pages[mode]);
+            if (editingCaptions) captionOutput = CapturePage();
+            else pages[mode] = CapturePage();
+            // Share the same output controls but keep independent page snapshots.
+            if (editingCaptions != captions)
+            {
+                (editingCaptions ? CaptionOutputHost : OutputHost).Child = null;
+                (captions ? CaptionOutputHost : OutputHost).Child = VideoSettings;
+            }
+            editingCaptions = captions;
+            mode = nextMode;
+            ApplyPage(captions ? captionOutput : pages[mode]);
             if (mode==Mode.Trim) RefreshCrop();
         }
+        if (captions) RefreshCaptions();
         ShowIt(ResetEncodeButton,n==0);
         UpdateAssetActions();
         ShowIt(SliceBox, n == 1); ShowIt(TrimBox, n == 2); ShowIt(MixBox, n == 3);
@@ -516,7 +526,9 @@ public partial class MainWindow : Window
         return assets.Where(selected.Contains).ToArray();
     }
 
-    void Enqueue(object sender, RoutedEventArgs e)
+    void Enqueue(object sender, RoutedEventArgs e) => EnqueueVideo(sender == StartButton);
+
+    void EnqueueVideo(bool start, CaptionOptions? captions = null)
     {
         try
         {
@@ -543,6 +555,7 @@ public partial class MainWindow : Window
             {
                 Files = inputs.Select(a => a.Path).ToArray(),
                 Output = Output.Text,
+                Captions = captions,
                 Mode = mode,
                 Layout = (Layout)layout,
                 Slice = SelectedSlice,
@@ -570,7 +583,7 @@ public partial class MainWindow : Window
                 Crop = Crop.Text,
                 Audio = compose && layout == 7 ? "" : Rule(true),
                 Subs = compose ? "" : Rule(false),
-                Burn = !compose && Burn.IsChecked == true,
+                Burn = captions != null || !compose && Burn.IsChecked == true,
                 External = compose ? "" : External.Text
             };
             if (job.Heights.Length == 0) throw new ArgumentException("至少选择一种输出分辨率。");
@@ -603,7 +616,7 @@ public partial class MainWindow : Window
                 Status.Text = RateHint.Text = ex.Message;
                 return;
             }
-            SubmitJobs(pending, sender == StartButton);
+            SubmitJobs(pending, start, captions != null);
         }
         catch (Exception ex) { Error(ex); }
     }
@@ -688,7 +701,7 @@ public partial class MainWindow : Window
                     }), token.Token);
                     entry.Result = outputs[0];
                     entry.State = "已完成"; entry.Fraction = 1;
-                    entry.Info = outputs.Length == 1 ? entry.Result : entry.Job.Captions != null ? $"SRT + 视频 · {outputs[1]}" : $"共 {outputs.Length} 个视频 · {entry.Result}";
+                    entry.Info = outputs.Length == 1 ? entry.Result : entry.Job.Captions != null ? $"SRT + {outputs.Length-1} 个视频 · {outputs[1]}" : $"共 {outputs.Length} 个视频 · {entry.Result}";
                     if (pipeline.Length > 0) entry.Info = pipeline + " · " + entry.Info;
                 }
                 catch (OperationCanceledException) { entry.State = closing ? "等待中" : "已取消"; entry.Info = "重新处理将从头开始"; entry.Fraction = 0; }

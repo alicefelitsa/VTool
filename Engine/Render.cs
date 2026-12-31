@@ -273,7 +273,13 @@ public partial class Processor
                     for (int k=0;k<audio.Length;k++)
                         if (IsWma(audio[k].Codec)) args.AddRange(["-filter:a:"+k,"aresample=async=1"]);
                 if (maps.Count > 0) args.AddRange(["-b:a", (flatTs ? HlsAudioKbps : AudioKbps) + "k"]);
-                if (j.Bitrate > 0 || hls || split && j.SplitSizePercent > 0) args.AddRange(["-b:v", rate + "k", "-maxrate", rate * 12 / 10 + "k", "-bufsize", rate * 2 + "k"]);
+                if (j.Bitrate > 0 || hls || split && j.SplitSizePercent > 0)
+                {
+                    args.AddRange(["-b:v", rate + "k"]);
+                    // SVT-AV1 rejects a max bitrate in target-bitrate mode.
+                    if (enc != "libsvtav1")
+                        args.AddRange(["-maxrate", rate * 12 / 10 + "k", "-bufsize", rate * 2 + "k"]);
+                }
                 else if (dev == "amf") args.AddRange(["-rc", "cqp", "-qp_i", j.Quality.ToString(), "-qp_p", j.Quality.ToString()]);
                 else args.AddRange([dev switch { "qsv" => "-global_quality", "nvenc" => "-cq", _ => "-crf" }, j.Quality.ToString()]);
                 // Hardware encoders can emit non-IDR I frames that the HLS muxer cannot cut on.

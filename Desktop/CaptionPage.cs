@@ -21,7 +21,9 @@ public partial class MainWindow
         Init(Spoken, ["自动识别", .. Processor.Languages.Values]);
         Init(TranslateTo, Languages.Select(Processor.TargetName).ToArray());
         Init(CaptionContent, "译文", "双语 · 译文在上", "仅原文");
-        Init(CaptionFormat, "外挂字幕 · SRT", "可开关字幕 · MKV + SRT", "烧录到画面 · MP4 + SRT");
+        Init(CaptionFormat, "外挂字幕 · SRT", "可开关字幕 · MKV + SRT", "烧录到画面 · 视频 + SRT");
+        CaptionFormat.SelectionChanged += (_, _) => RefreshCaptionOutput();
+        RefreshCaptionOutput();
         Init(RecognitionModel, "高精度 · Whisper Turbo", "轻量 · Whisper Base");
         Init(SpeechTrack, "第 1 条音轨");
         foreach (var box in new[]{Spoken, TranslateTo, CaptionContent, RecognitionModel})
@@ -58,10 +60,21 @@ public partial class MainWindow
         (CaptionOutput)CaptionFormat.SelectedIndex, Audio: SpeechTrack.SelectedIndex,
         Target: Languages[TranslateTo.SelectedIndex]);
 
+    void RefreshCaptionOutput()
+    {
+        bool burn = CaptionFormat.SelectedIndex == (int)CaptionOutput.Burn;
+        ShowIt(CaptionOutputHost, burn);
+        CaptionOutputHint.Text = burn
+            ? "字幕将固定在画面上，保留全部音轨。每个视频另存一份 SRT。"
+            : "处理列表中全部视频，每个视频单独生成 SRT。";
+    }
+
     void ResetCaptions(object sender, RoutedEventArgs e)
     {
         foreach (var box in new[]{Spoken,TranslateTo,CaptionContent,CaptionFormat,SpeechTrack,RecognitionModel})
             box.SelectedIndex = 0;
+        ApplyPage(captionOutput = new PageOptions { Audio=1 });
+        UpdateRateHint();
         Status.Text = "AI 字幕设置已重置";
     }
 
@@ -119,6 +132,11 @@ public partial class MainWindow
             if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
             if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
             var options = CaptionSettings();
+            if (options.Output == CaptionOutput.Burn)
+            {
+                EnqueueVideo(sender == StartCaptions, options);
+                return;
+            }
             var jobs = assets.Select(a => new Job { Files = [a.Path], Output = Output.Text, Captions = options }).ToArray();
             SubmitJobs(jobs, sender == StartCaptions, true);
         }

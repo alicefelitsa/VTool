@@ -90,6 +90,13 @@ public partial class MainWindow
     void UpdateCopyStatus()
     {
         if (applyingPage) return;
+        if (editingCaptions)
+        {
+            ShowIt(Fast, false);
+            ShowIt(CopyStatus, false);
+            ShowIt(DisableCopy, false);
+            return;
+        }
         bool hls = IsHls;
 
         string message = "";

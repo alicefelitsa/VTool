@@ -39,6 +39,8 @@ public partial class MainWindow
 
     // Edits live only for the current window. Queued jobs have their own snapshots.
     readonly Dictionary<Mode, PageOptions> pages = Enum.GetValues<Mode>().ToDictionary(m => m, _ => new PageOptions());
+    PageOptions captionOutput = new() { Audio=1 };
+    bool editingCaptions;
     bool applyingPage;
     int detectionId;
     string preferredDevice="auto";
@@ -70,7 +72,8 @@ public partial class MainWindow
         {
             NamePanel.Visibility=mode==Mode.Split ? Visibility.Collapsed : Visibility.Visible;
             ExportName.Text=p.Name;
-            NameHint.Text=$"留空使用「原名_{Processor.OperationName(mode)}」，批量改名自动编号。";
+            var suffix = editingCaptions ? "字幕" : Processor.OperationName(mode);
+            NameHint.Text=$"留空使用「原名_{suffix}」，批量改名自动编号。";
             Format.SelectedIndex=CopyFormat.SelectedIndex=p.Fast ? p.CopyFormat : p.Format;
             Codec.SelectedIndex=p.Codec; QualityId=p.Quality; Fps.SelectedIndex=p.Fps;
             foreach(CheckBox c in Sizes.Children) c.IsChecked=p.Heights.Contains((int)c.Tag);
