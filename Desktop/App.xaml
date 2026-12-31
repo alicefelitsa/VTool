@@ -233,6 +233,7 @@
       <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".48"/></Trigger></Style.Triggers>
     </Style>
     <Style TargetType="CheckBox">
+      <Setter Property="HorizontalAlignment" Value="Left" />
       <Setter Property="FocusVisualStyle" Value="{StaticResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
       <Setter Property="Template">
         <Setter.Value>

@@ -23,6 +23,21 @@ public partial class MainWindow
         var original=(Width,Height);
         var pages=new[]{"encode","split","trim","compose","empty"};
         Rect Box(FrameworkElement c)=>new(c.TranslatePoint(new Point(),this),c.RenderSize);
+        void CheckHitArea(CheckBox box)
+        {
+            var parent=(FrameworkElement)box.Parent;
+            bool Hits(double x)
+            {
+                var point=box.TranslatePoint(new Point(x,box.ActualHeight/2),parent);
+                return parent.InputHitTest(point) is DependencyObject hit && (hit==box || box.IsAncestorOf(hit));
+            }
+            var label=box.Content.ToString();
+            Check(box.IsVisible && Hits(7) && Hits(26),label+" box and text clickable");
+            double end=box.DesiredSize.Width-box.Margin.Left-box.Margin.Right;
+            var slot=System.Windows.Controls.Primitives.LayoutInformation.GetLayoutSlot(box);
+            if(slot.Width-box.Margin.Left-end>6)
+                Check(!Hits(end+5),label+" trailing whitespace ignored");
+        }
         foreach(bool small in new[]{false,true})
         {
             (Width,Height)=small?(MinWidth,MinHeight):original;
@@ -30,11 +45,30 @@ public partial class MainWindow
             foreach(string theme in new[]{"light","dark"})
             {
                 if(dark!=(theme=="dark")) ThemeClick(this,new());
+                Nav.SelectedIndex=CaptionTab;
+                UpdateLayout();
+                CheckHitArea(DetectSpeech);
+                CheckHitArea(JapaneseModel);
                 for(int page=0;page<5;page++)
                 {
                     Nav.SelectedIndex=page==4 ? QueueTab : page;
                     UpdateLayout();
                     string id=$"{theme}-{(small?"min":"normal")}-{pages[page]}";
+                    if(page<4)
+                    {
+                        foreach(var box in Sizes.Children.Cast<CheckBox>().Concat([Fallback,Fast,Encrypt,Burn]))
+                            if(box.IsVisible) CheckHitArea(box);
+                    }
+                    if(page==0)
+                    {
+                        var rules=(AudioRule.SelectedIndex,SubRule.SelectedIndex);
+                        AudioRule.SelectedIndex=SubRule.SelectedIndex=5;
+                        UpdateLayout();
+                        foreach(var box in AudioTracks.Children.Cast<CheckBox>().Concat(SubTracks.Children.Cast<CheckBox>()))
+                            CheckHitArea(box);
+                        (AudioRule.SelectedIndex,SubRule.SelectedIndex)=rules;
+                        UpdateLayout();
+                    }
                     var navItem=(ListBoxItem)Nav.Items[Nav.SelectedIndex];
                     var row=(Border)navItem.Template.FindName("Row",navItem);
                     Check(row.Background==FindResource("NavSelected") && navItem.Foreground==FindResource("BlueInk")
