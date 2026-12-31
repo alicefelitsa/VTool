@@ -42,6 +42,8 @@
 
 默认启用「先检测人声」，先从所选音轨找出对白，再判断语言。会结合停顿和词的时间拆分字幕，短回应有足够空间时至少显示 0.8 秒。翻译时每组最多 4 条，减少漏译和前后串句，长视频可能耗时更久。片中混用多种语言时，仍按整条音轨的主要语言处理。如果漏掉轻声对白，可手动指定语言，或取消人声检测后重试。
 
+提取音轨时保留起始延迟和中途的时间戳间隔，减少长片后半段字幕提前。高精度日语识别开启人声检测时，会对部分孤立短句和疑似遗漏的回应补做本地识别，可能增加耗时。自动识别为日语或手动选日语、目标为简体中文时，默认使用 HY-MT 翻译。遇到日文残留、译文异常短或部分计量单位缺失时，会单句重试。取消「日译中使用专用模型」可继续使用通用模型，其他语言沿用原有模型。
+
 ### 模型按需下载
 
 软件包不含模型。启动、切换页面和加入队列均不下载。任务运行到需要模型的步骤时，会显示本次下载量，确认后从 GitHub 和 Hugging Face 获取缺少的文件。仅生成原文或识别语言与目标相同时跳过翻译模型。拒绝下载后可在队列重试。
@@ -51,6 +53,7 @@
 | [Whisper](https://huggingface.co/ggerganov/whisper.cpp) 高精度 Turbo 或轻量 Base，使用 [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | 556 MB 或 150 MB，两种模型共用识别组件 |
 | [Silero VAD](https://huggingface.co/ggml-org/whisper-vad) 人声检测 | 0.84 MB，仅在人声检测开启时需要 |
 | [Qwen2.5 1.5B Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) 本地翻译，使用 [llama.cpp](https://github.com/ggml-org/llama.cpp) | 1,095 MB，多语言共用 |
+| [HY-MT 1.5 1.8B](https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF) 日译中专用选项 | 约 1,110 MB，已有 llama.cpp 时约 1,081 MB，首次使用前请查看模型页面的许可说明 |
 
 文件按大小和 SHA-256 校验，缓存在 `%LOCALAPPDATA%\VTool\CaptionModels\v1`。下载完成后可离线使用。识别、翻译及字幕处理在本机完成，不上传素材。退出程序后可以删除此目录中的模型，下次需要时会重新询问。处理长视频需要为本地音频留出临时空间，每小时约 110 MB。嘈杂、多人重叠说话、方言及专有名词可能错漏，请校对后再分发。
 
@@ -168,7 +171,7 @@ dotnet run --project Tests       # 引擎测试，同时生成默认桌面测试
 
 仅使用项目内 SDK 时，将前两条命令中的 `dotnet` 换成 `.\.sdk\dotnet.exe`。软件修改完成后用 `Run.ps1` 等待旧实例正常退出，再核对 `release/VTool/VTool.exe` 的版本、路径、响应和单实例状态。纯文档修改无需重启或发版。
 
-字幕专项测试使用独立目录，准备有对白的 english.mp4、chinese.mp4、ja_jp.mp4 和 yue_hant_hk.mp4。下列模型命令会按需下载两种识别模型、人声检测和翻译模型，仅在专项测试需要时运行。
+字幕专项测试使用独立目录，准备有对白的 english.mp4、chinese.mp4、ja_jp.mp4 和 yue_hant_hk.mp4。下列模型命令会按需下载两种识别模型、人声检测和两种翻译模型，仅在专项测试需要时运行。
 
 ```powershell
 dotnet run --project Tests -c Release -- caption-timing

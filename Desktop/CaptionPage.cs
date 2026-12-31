@@ -30,6 +30,8 @@ public partial class MainWindow
             box.SelectionChanged += (_, _) => RefreshModelInfo();
         DetectSpeech.Checked += (_, _) => RefreshModelInfo();
         DetectSpeech.Unchecked += (_, _) => RefreshModelInfo();
+        JapaneseModel.Checked += (_, _) => RefreshModelInfo();
+        JapaneseModel.Unchecked += (_, _) => RefreshModelInfo();
         processor.ConfirmModelDownload = (translation, bytes) => Dispatcher.InvokeAsync(() =>
         {
             if (closing || declinedModels.Contains(translation)) return false;
@@ -60,7 +62,8 @@ public partial class MainWindow
     CaptionOptions CaptionSettings() => new(Spoken.SelectedIndex == 0 ? "auto" : Languages[Spoken.SelectedIndex-1],
         RecognitionModel.SelectedIndex == 0, (CaptionText)CaptionContent.SelectedIndex,
         (CaptionOutput)CaptionFormat.SelectedIndex, Audio: SpeechTrack.SelectedIndex,
-        Target: Languages[TranslateTo.SelectedIndex], DetectSpeech: DetectSpeech.IsChecked == true);
+        Target: Languages[TranslateTo.SelectedIndex], DetectSpeech: DetectSpeech.IsChecked == true,
+        JapaneseModel: JapaneseModel.IsChecked == true);
 
     void RefreshCaptionOutput()
     {
@@ -79,6 +82,7 @@ public partial class MainWindow
         foreach (var box in new[]{Spoken,TranslateTo,CaptionContent,CaptionFormat,SpeechTrack,RecognitionModel})
             box.SelectedIndex = 0;
         DetectSpeech.IsChecked = true;
+        JapaneseModel.IsChecked = true;
         ApplyPage(captionOutput = new PageOptions { Audio=1 });
         UpdateRateHint();
         Status.Text = "AI 字幕设置已重置";
@@ -91,13 +95,21 @@ public partial class MainWindow
         if (cantonese) RecognitionModel.SelectedIndex = 0;
         var settings = CaptionSettings();
         TranslateTo.IsEnabled = settings.Text != CaptionText.Original;
-        string Size(bool translate)
+        bool japanese = TranslateTo.IsEnabled && settings.Target == "zh" && settings.Language is "auto" or "ja";
+        ShowIt(JapaneseModel, japanese);
+        string Size(bool translate, string? language = null)
         {
-            var n = processor.Models.Missing(settings, translate);
+            var n = processor.Models.Missing(language == null ? settings : settings with {Language=language}, translate);
             return n > 0 ? $"约 {n/1048576d:N0} MB" : "已缓存";
         }
-        ModelInfo.Text = $"识别 {Size(false)}" + (settings.NeedsTranslation(settings.Language)
-            ? $"  ·  翻译 {Size(true)}" : "") + "\n首次使用按需确认下载，处理全程在本机完成。" +
+        string models = $"识别 {Size(false)}";
+        if (japanese && settings.JapaneseModel)
+        {
+            models += $"  ·  日译中 {Size(true,"ja")}";
+            if (settings.Language == "auto") models += $"\n其他语言翻译 {Size(true)}";
+        }
+        else if (settings.NeedsTranslation(settings.Language)) models += $"  ·  翻译 {Size(true)}";
+        ModelInfo.Text = models + "\n首次使用按需确认下载，处理全程在本机完成。" +
             (settings.Language=="auto" ? "\n粤语建议手动指定，以免与普通话混淆。" : "");
         ModelInfo.ToolTip = processor.Models.Home;
     }

@@ -29,6 +29,14 @@ public partial class MainWindow
         Check(!await processor.ConfirmModelDownload!(false,1024) && sawPrompt,"confirmation");
         Check(!await processor.ConfirmModelDownload!(false,1024),"repeated prompt");
         declinedModels.Clear();
+        Check(JapaneseModel.IsVisible && ModelInfo.Text.Contains("日译中") && ModelInfo.Text.Contains("其他语言"), "auto models");
+        Spoken.SelectedItem = "日语";
+        Check(JapaneseModel.IsVisible && !ModelInfo.Text.Contains("其他语言"), "Japanese model");
+        TranslateTo.SelectedItem = "英语";
+        Check(!JapaneseModel.IsVisible, "other language pair");
+        TranslateTo.SelectedIndex = 0;
+        JapaneseModel.IsChecked = false;
+        Check(!CaptionSettings().JapaneseModel && !ModelInfo.Text.Contains("日译中"), "generic model");
         Spoken.SelectedItem = "粤语";
         Check(!RecognitionModel.IsEnabled && CaptionSettings().Language=="yue", "Cantonese");
         CaptionContent.SelectedIndex = 2;
@@ -36,7 +44,7 @@ public partial class MainWindow
         DetectSpeech.IsChecked = false;
         Check(!CaptionSettings().DetectSpeech, "manual detection override");
         ResetCaptions(this,new());
-        Check(CaptionSettings().DetectSpeech, "speech detection reset");
+        Check(CaptionSettings().DetectSpeech && CaptionSettings().JapaneseModel, "model reset");
         await Import([Path.Combine(root,"chinese.mp4")]);
         Output.Text = folder;
         RecognitionModel.SelectedIndex = 1;

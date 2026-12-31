@@ -7,6 +7,32 @@ static class CaptionTests
         public void Report(Update message) => Console.WriteLine(message.Status);
     }
 
+    public static async Task<int> AudioTiming()
+    {
+        var folder = Directory.CreateTempSubdirectory("VTool-audio-clock-");
+        try
+        {
+            var file = Path.Combine(folder.FullName,"delayed.mkv");
+            var info = new System.Diagnostics.ProcessStartInfo("ffmpeg") { UseShellExecute=false, CreateNoWindow=true };
+            // 0.5 s of lead-in, then a 0.4 s gap in the audio around 1.5 s.
+            foreach (var arg in new[]{"-v","error","-nostdin","-f","lavfi","-i","color=s=160x90:r=10:d=3",
+                "-f","lavfi","-i","sine=sample_rate=16000:duration=2","-af","asetpts='PTS+0.5/TB+gte(T,1)*0.4/TB'",
+                "-c:v","ffv1","-c:a","pcm_s16le",file}) info.ArgumentList.Add(arg);
+            using var make = System.Diagnostics.Process.Start(info)!;
+            await make.WaitForExitAsync();
+            if (make.ExitCode != 0) throw new Exception("audio clock fixture");
+            await Processor.ExtractCaptionAudio(file,0,folder.FullName,default);
+            var data = File.ReadAllBytes(Path.Combine(folder.FullName,"audio.wav"));
+            int offset = data.AsSpan().IndexOf("data"u8) + 8;
+            bool Sound(double seconds) => data.AsSpan(offset+(int)(seconds*32000),1600).ContainsAnyExcept((byte)0);
+            if (offset<8 || Sound(.2) || !Sound(.65) || Sound(1.7) || !Sound(2.65) || Sound(3.15))
+                throw new Exception("audio timeline shifted");
+            Console.WriteLine("PASS delayed start and midstream timestamp gap");
+            return 0;
+        }
+        finally { folder.Delete(true); }
+    }
+
     public static int Timing()
     {
         var timing = new CaptionTiming();
@@ -19,6 +45,38 @@ static class CaptionTests
         var parts = timing.Align(new(49250,58500,"Wait. Hello!"), sample.RootElement,"en").ToList();
         if (!parts.SequenceEqual(new[]{new Cue(49250,50900,"Wait."),new Cue(57160,58500,"Hello!")}))
             throw new Exception("speech alignment");
+        using var japanese = System.Text.Json.JsonDocument.Parse("""
+            {"tokens":[{"text":"失礼","offsets":{"from":150}},{"text":"します","offsets":{"from":1520}}]}
+            """);
+        var phrase = timing.Align(new(49250,58500,"失礼します"), japanese.RootElement,"ja").Single();
+        if (phrase.Text!="失礼します" || phrase.End>51000) throw new Exception("split Japanese word");
+        using var greeting = System.Text.Json.JsonDocument.Parse("""
+            {"tokens":[{"text":"あの","offsets":{"from":100}},{"text":"す","offsets":{"from":1200}},
+            {"text":"み","offsets":{"from":1550}},{"text":"ません","offsets":{"from":1900}}]}
+            """);
+        if (!timing.Align(new(49250,58500,"あのすみません"),greeting.RootElement,"ja")
+            .Select(c=>c.Text).SequenceEqual(new[]{"あの","すみません"})) throw new Exception("Japanese reply");
+        var ja = new CaptionOptions(Language:"ja");
+        if (!ja.UseHy || (ja with {JapaneseModel=false}).UseHy || (ja with {Target="en"}).UseHy ||
+            (ja with {Language="en"}).UseHy || !Processor.NeedsJapaneseRetry("はい","はい。") ||
+            Processor.NeedsJapaneseRetry("こんにちは","你好。")) throw new Exception("translation choice");
+        var delayed = timing.Align(new(50000,57800,"失礼します"), japanese.RootElement,"ja").Single();
+        if (delayed.Start!=57160) throw new Exception("short phrase after silence");
+        var skipped = new CaptionTiming();
+        skipped.Observe("whisper_vad: vad_segment_info: orig_start: 1.00, orig_end: 2.00, vad_start: 0.00, vad_end: 1.00");
+        skipped.Observe("whisper_vad: vad_segment_info: orig_start: 3.00, orig_end: 3.60, vad_start: 1.10, vad_end: 1.70");
+        skipped.Observe("whisper_vad: vad_segment_info: orig_start: 6.00, orig_end: 7.00, vad_start: 1.80, vad_end: 2.80");
+        var gap = new List<Cue>{new(1000,2000,"a"),new(6000,7000,"b")};
+        if (skipped.Replies(gap).Single() != (3000L,3600L,(Cue?)null)) throw new Exception("missed response");
+        gap.Insert(1,new(3000,3700,"c"));
+        if (skipped.Replies(gap).Any()) throw new Exception("duplicate recovery");
+        if (Processor.JapaneseDialogue("失礼します。","我先走了。")!="打扰了。" ||
+            Processor.JapaneseDialogue("失礼しますか？","原译")!="原译" ||
+            !Processor.NeedsJapaneseRetry("月に3回","三次") || !Processor.NeedsJapaneseRetry("500円","500元") ||
+            Processor.NeedsJapaneseRetry("500円","500日元") || !Processor.NeedsJapaneseRetry("こんにちは","Hello")) throw new Exception("Japanese dialogue");
+        var brief = new List<Cue>{new(0,400,"a"),new(400,1600,"b")};
+        CaptionTiming.SetReadingTimes(brief,1600);
+        if (brief[0].End!=600 || brief[1].Start!=600) throw new Exception("brief reply");
         var untouched = timing.Align(new(49250,58500,"完整文本"),sample.RootElement,"zh").Single();
         if (untouched.Text!="完整文本" || untouched.End>51000) throw new Exception("silence or token fallback");
         var shortCues = new List<Cue>{new(0,100,"a"), new(2000,3100,"b"), new(3000,3300,"c")};

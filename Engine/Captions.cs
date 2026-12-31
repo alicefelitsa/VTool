@@ -44,6 +44,52 @@ public partial class Processor
         "zh" => "简体中文", "yue" => "粤语口语（繁体）", _ => Languages[id]
     };
 
+    // Whisper uses sample offsets. Keep delayed starts and discontinuities on the playback timeline.
+    internal static Task ExtractCaptionAudio(string path, int track, string dir, CancellationToken ct) =>
+        Execute("ffmpeg", ["-nostdin","-v","error","-i",path,"-map","0:a:"+track,
+            "-af","aresample=16000:async=1:first_pts=0:min_hard_comp=0.04,apad=pad_dur=1",
+            "-ar","16000","-ac","1","-c:a","pcm_s16le","audio.wav"],ct,dir);
+
+    // Second pass for isolated, very short Japanese replies. Decode a little real
+    // context on both sides, not the unrelated dialogue adjacent after VAD.
+    internal static async Task RecoverReplies(string dir, string model, CaptionTiming timing, List<Cue> cues, CancellationToken ct)
+    {
+        foreach (var (start,end,original) in timing.Replies(cues).ToArray())
+        {
+            string? previous = null;
+            foreach (int pad in new[] { 1150, 800 })
+            {
+                ct.ThrowIfCancellationRequested();
+                long from = Math.Max(0,start - (original == null ? pad/2 : pad));
+                long to = end + (original == null ? 950 : 1100);
+                await Execute("ffmpeg",["-nostdin","-v","error","-y","-ss",Seconds(from),"-i","audio.wav",
+                    "-t",Seconds(to-from),"-c:a","pcm_s16le","reply.wav"],ct,dir);
+                await Execute(Path.Combine(dir,"whisper","whisper-cli"),["-m",model,"-f","reply.wav","-l","ja",
+                    "-t",Math.Clamp(Environment.ProcessorCount/2,1,8).ToString(),"-mc","0","-ojf","-np","-of","reply"],ct,dir);
+                using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(dir,"reply.json"),ct));
+                var items = doc.RootElement.GetProperty("transcription");
+                if (items.GetArrayLength()!=1) break;
+                var item = items[0];
+                string text = item.GetProperty("text").GetString()!.Trim().TrimEnd('。','!','！','、');
+                double confidence = item.GetProperty("tokens").EnumerateArray()
+                    .Where(t=>!t.GetProperty("text").GetString()!.StartsWith("[_"))
+                    .Select(t=>t.GetProperty("p").GetDouble()).DefaultIfEmpty().Average();
+                if (confidence < .70 || text.Length is < 1 or > 20 || !Regex.IsMatch(text,"[ぁ-ゟァ-ヺ一-鿿]") ||
+                    text.Contains("ご視聴") || text == original?.Text) break;
+                if (previous == text || (original != null && original.Text.Length >= 3 &&
+                    text.Length > original.Text.Length && text.EndsWith(original.Text,StringComparison.Ordinal) && confidence >= .8))
+                {
+                    if (original == null) cues.Add(new(start,end,text));
+                    else cues[cues.IndexOf(original)] = original with {Text=text, Start=Math.Max(from,start-650)};
+                    break;
+                }
+                previous = text;
+            }
+        }
+        cues.Sort((a,b)=>a.Start.CompareTo(b.Start));
+        static string Seconds(long ms) => (ms/1000d).ToString("F3",Inv);
+    }
+
     async Task<string[]> GenerateCaptions(Job job, CaptionOptions opt, IProgress<Update>? progress, CancellationToken ct)
     {
         Check(job.Files.Length == 1 && (opt.Language == "auto" || Languages.ContainsKey(opt.Language))
@@ -60,30 +106,29 @@ public partial class Processor
         string dest = Directory.CreateDirectory(job.Output).FullName;
         string dir = Directory.CreateTempSubdirectory("VTool-captions-").FullName;
         void Report(double fraction, string text) => progress?.Report(new(fraction, text));
-        async Task<string> Prepare(bool translation)
+        async Task<string> Prepare(CaptionOptions settings, bool translation)
         {
-            long bytes = Models.Missing(opt, translation);
+            long bytes = Models.Missing(settings, translation);
             double step = translation ? .52 : 0;
             if (bytes > 0)
             {
                 ct.ThrowIfCancellationRequested();
                 if (ConfirmModelDownload == null || !await ConfirmModelDownload(translation, bytes))
                     throw new InvalidOperationException("缺少所需的本地模型。可重试任务并确认下载。");
-                await Models.Install(opt, translation, s => Report(step, s), ct);
+                await Models.Install(settings, translation, s => Report(step, s), ct);
             }
             Report(step, "校验本地模型");
-            return await Models.Prepare(opt, translation, dir, ct);
+            return await Models.Prepare(settings, translation, dir, ct);
         }
 
         try
         {
-            var model = await Prepare(false);
+            var model = await Prepare(opt,false);
             Report(.02, "提取音轨");
-            await Execute("ffmpeg", ["-nostdin","-v","error","-i",src.Path,"-map","0:a:"+opt.Audio,
-                "-af","apad=pad_dur=1","-ar","16000","-ac","1","-c:a","pcm_s16le","audio.wav"],ct,dir);
+            await ExtractCaptionAudio(src.Path, opt.Audio, dir, ct);
             var timing = new CaptionTiming();
             string[] detection = opt.DetectSpeech
-                ? ["-ojf", "-ml", "1000", "--vad", "-vm", Models.VadPath, "-vt", "0.35", "-vspd", "120", "-vsd", "500", "-vp", "220", "-vo", "0"]
+                ? ["-ojf", "-ml", "1000", "--vad", "-vm", Models.VadPath, "-vt", "0.23", "-vspd", "100", "-vsd", "350", "-vp", "180", "-vo", "0", "-mc", "0"]
                 : ["-oj", "-np"];
             Report(.06, opt.DetectSpeech ? "检测人声并识别对白" : "本地识别对白");
             await Execute(Path.Combine(dir,"whisper","whisper-cli"), ["-m",model,"-f","audio.wav","-l",opt.Language,
@@ -115,10 +160,16 @@ public partial class Processor
                 else cues.Add(new(start,end,text));
             }
             Check(cues.Count>0,"没有识别到有效对白，请检查音轨和语言，或关闭人声检测重试。");
+            if (language == "ja" && opt.DetectSpeech && opt.Accurate)
+            {
+                Report(.51,"复核短句");
+                await RecoverReplies(dir,model,timing,cues,ct);
+            }
             if (opt.DetectSpeech) CaptionTiming.SetReadingTimes(cues, (long)(src.Duration*1000));
             if (opt.NeedsTranslation(language))
             {
-                string translator = await Prepare(true);
+                var translation = opt with {Language=language};
+                string translator = await Prepare(translation,true);
                 var useGpu = !opt.Cpu;
                 for(int i=0;i<cues.Count;)
                 {
@@ -127,16 +178,17 @@ public partial class Processor
                     Report(.54+.35*i/cues.Count,$"本地翻译 · {i} / {cues.Count}");
                     var lines = cues.Skip(i).Take(count).Select(c=>c.Text).ToArray();
                     string[] translated;
-                    try { translated = await Translate(dir,translator,lines,opt.Target,useGpu,ct); }
+                    try { translated = await Translate(dir,translator,lines,translation,useGpu,ct); }
                     catch(IOException) when(useGpu && !ct.IsCancellationRequested)
                     {
                         useGpu=false;
                         Report(.54+.35*i/cues.Count,"显卡翻译不可用，改用 CPU");
-                        translated = await Translate(dir,translator,lines,opt.Target,false,ct);
+                        translated = await Translate(dir,translator,lines,translation,false,ct);
                     }
                     for(int k=0;k<count;k++)
                     {
                         string value=NormalizeCaption(translated[k],opt.Target);
+                        if(language=="ja" && opt.Target=="zh") value=JapaneseDialogue(lines[k],value);
                         if(opt.Text==CaptionText.Bilingual) value+="\n"+lines[k];
                         cues[i+k]=cues[i+k] with {Text=value};
                     }
@@ -227,21 +279,59 @@ public partial class Processor
         }, progress, ct);
     }
 
-    static async Task<string[]> Translate(string dir,string model,string[] lines,string target,bool gpu,CancellationToken ct)
+    // Short, standalone courtesies often acquire a fabricated action or subject.
+    // Do not substitute inside a longer sentence, a question or a name.
+    internal static string JapaneseDialogue(string source, string translated) =>
+        source.TrimEnd('。','！','!') switch
+        {
+            "失礼します" or "失礼いたします" or "お邪魔します" => "打扰了。",
+            "ごめんください" => "打扰了，有人在吗？",
+            "すみません" or "すいません" => "不好意思。",
+            "ありがとうございます" or "ありがとうございました" => "谢谢您。",
+            "お待たせしました" => "让您久等了。",
+            _ => translated
+        };
+
+    internal static bool NeedsJapaneseRetry(string source, string translated) =>
+        Regex.IsMatch(translated, @"[ぁ-ゟァ-ヺ]|\d+[|｜]") ||
+        (Regex.IsMatch(source, "[ぁ-ゟァ-ヺ]") && !Regex.IsMatch(translated, "[一-鿿]")) ||
+        (Regex.IsMatch(source, @"\d円") && !Regex.IsMatch(translated, "日[元圆币]|日圓|日幣|￥|¥")) ||
+        (Regex.IsMatch(source, @"月に[0-9一二三四五六七八九十]") && !translated.Contains('月')) ||
+        (Regex.IsMatch(source, @"\d週間") && !Regex.IsMatch(translated, "周|週|星期|礼拜")) ||
+        (source.Length >= 10 && translated.Length*4 < source.Length);
+
+    static async Task<string[]> Translate(string dir,string model,string[] lines,CaptionOptions options,bool gpu,CancellationToken ct)
     {
-        var numbered=string.Join("\n",lines.Select((l,i)=>$"{i+1}|{l.ReplaceLineEndings(" ").Replace("<|","＜｜")}"));
-        string prompt=$"<|im_start|>system\n你是字幕翻译员。把用户提供的每行对白翻译为{TargetName(target)}。只输出对应的译文，保留每行的数字和竖线，行数不变，不加解释。<|im_end|>\n<|im_start|>user\n{numbered}<|im_end|>\n<|im_start|>assistant\n1|";
+        string target = options.Target;
+        bool single = options.UseHy && lines.Length == 1;
+        static string Clean(string s) => s.ReplaceLineEndings(" ").Replace("<|","＜｜").Replace("<｜","＜｜");
+        var numbered=string.Join("\n",lines.Select((l,i)=>$"{i+1}|{Clean(l)}"));
+        string prompt = options.UseHy
+            ? $"<｜hy_User｜>将以下文本翻译为简体中文，注意只需要输出翻译后的结果，不要额外解释：\n\n{(single ? Clean(lines[0]) : numbered)}<｜hy_Assistant｜>"
+            : $"<|im_start|>system\n你是字幕翻译员。把用户提供的每行对白翻译为{TargetName(target)}。只输出对应的译文，保留每行的数字和竖线，行数不变，不加解释。<|im_end|>\n<|im_start|>user\n{numbered}<|im_end|>\n<|im_start|>assistant\n1|";
         await File.WriteAllTextAsync(Path.Combine(dir,"prompt.txt"),prompt,ct);
         var output=await Execute(Path.Combine(dir,"llama","llama-completion"),["-m",model,"-f","prompt.txt","--offline","-no-cnv",
             "--no-display-prompt","--no-escape","--no-warmup","-c","4096","-n",Math.Min(1800,lines.Length*150).ToString(),
             "--temp","0","-ngl",gpu?"99":"0","-t","6","-s","42"],ct,dir);
-        output = output.TrimStart();
+        output = output.Replace("[end of text]","").Trim();
+        if (single)
+        {
+            if (output.Length == 0) throw new InvalidDataException("单句翻译结果为空，请重试。");
+            return [output.ReplaceLineEndings(" ")];
+        }
         if (!output.StartsWith("1|", StringComparison.Ordinal)) output = "1|" + output;
-        var values=output.Replace("[end of text]","").Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
+        var values=output.Split('\n',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
         if(values.Length==lines.Length && values.Select((v,i)=>v.StartsWith($"{i+1}|") && v[(v.IndexOf('|')+1)..].Trim().Length>0).All(b=>b))
-            return values.Select(v=>v[(v.IndexOf('|')+1)..].Trim()).ToArray();
+        {
+            var result = values.Select(v=>v[(v.IndexOf('|')+1)..].Trim()).ToArray();
+            if (options.UseHy)
+                for(int i=0;i<result.Length;i++)
+                    if (NeedsJapaneseRetry(lines[i],result[i]))
+                        result[i]=(await Translate(dir,model,[lines[i]],options,gpu,ct))[0];
+            return result;
+        }
         if(lines.Length==1) throw new InvalidDataException("翻译结果不完整，请选择原文字幕或更换翻译语言。");
         int mid=lines.Length/2;
-        return [..await Translate(dir,model,lines[..mid],target,gpu,ct),..await Translate(dir,model,lines[mid..],target,gpu,ct)];
+        return [..await Translate(dir,model,lines[..mid],options,gpu,ct),..await Translate(dir,model,lines[mid..],options,gpu,ct)];
     }
 }

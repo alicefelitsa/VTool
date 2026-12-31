@@ -504,6 +504,8 @@
             <TextBlock Style="{StaticResource Hint}" Text="语音识别"/>
             <ComboBox x:Name="RecognitionModel" AutomationProperties.Name="语音识别"/>
             <CheckBox x:Name="DetectSpeech" IsChecked="True" Content="先检测人声，减少片头干扰" Margin="0,8,0,0"/>
+            <CheckBox x:Name="JapaneseModel" IsChecked="True" Content="日译中使用专用模型" Margin="0,8,0,0"
+                      ToolTip="仅在日语翻译为简体中文时使用 HY-MT，取消勾选可使用通用模型 Qwen。"/>
             <TextBlock Style="{StaticResource Hint}" x:Name="ModelInfo" TextWrapping="Wrap" LineHeight="19"/>
             <Separator Margin="0,14,0,14"/>
             <DockPanel>

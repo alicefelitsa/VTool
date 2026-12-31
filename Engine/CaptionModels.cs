@@ -7,9 +7,10 @@ public enum CaptionText { Translated, Bilingual, Original }
 public enum CaptionOutput { Srt, Soft, Burn }
 public record CaptionOptions(string Language = "auto", bool Accurate = true,
     CaptionText Text = CaptionText.Translated, CaptionOutput Output = CaptionOutput.Srt,
-    bool Cpu = true, int Audio = 0, string Target = "zh", bool DetectSpeech = true)
+    bool Cpu = true, int Audio = 0, string Target = "zh", bool DetectSpeech = true, bool JapaneseModel = true)
 {
     public bool NeedsTranslation(string language) => Text != CaptionText.Original && language != Target;
+    internal bool UseHy => JapaneseModel && Language == "ja" && Target == "zh";
     public bool Turbo => Accurate || Language == "yue";
 }
 
@@ -46,9 +47,13 @@ public sealed class CaptionModels(string? root = null)
         "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
         "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e");
 
+    static readonly Part Hy = new("hy.gguf", 1133080512,
+        "https://huggingface.co/tencent/HY-MT1.5-1.8B-GGUF/resolve/265b2e615a7dc9b06c435dc878829ad99a512ba2/HY-MT1.5-1.8B-Q4_K_M.gguf",
+        "4383ac0c3c8e476de98ff979c2a3f069f8c4fb385e7860cf2d28da896cc477c7");
+
     static Part[] Required(CaptionOptions options, bool translate)
     {
-        if (translate) return [Llama, Translation];
+        if (translate) return [Llama, options.UseHy ? Hy : Translation];
         var model = options.Turbo ? Accurate : Standard;
         return options.DetectSpeech ? [Whisper, model, Vad] : [Whisper, model];
     }
@@ -136,6 +141,6 @@ public sealed class CaptionModels(string? root = null)
                     entry.ExtractToFile(Path.Combine(folder, entry.Name));
             }
         }
-        return (translate ? Translation : options.Turbo ? Accurate : Standard).PathIn(Home);
+        return Required(options, translate)[1].PathIn(Home);
     }
 }

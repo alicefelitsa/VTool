@@ -8,9 +8,14 @@ if (args is ["caption-models", var cache])
     await models.Install(new(Accurate:false),false,Console.WriteLine,default);
     foreach (var translate in new[] {false,true})
         await models.Install(new(),translate,Console.WriteLine,default);
+    await models.Install(new(Language:"ja"),true,Console.WriteLine,default);
     return 0;
 }
-if (args is ["caption-timing"]) return CaptionTests.Timing();
+if (args is ["caption-timing"])
+{
+    CaptionTests.Timing();
+    return await CaptionTests.AudioTiming();
+}
 if (args is ["captions", var samples]) return await CaptionTests.Run(samples);
 if (args.Length > 0) return await Acceptance.Run(args);
 var root = Directory.CreateDirectory(Path.GetFullPath("work/验证 素材")).FullName;
