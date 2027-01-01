@@ -646,6 +646,8 @@ public partial class MainWindow : Window
         var keys = ActiveJobKeys();
         var additions = pending.Where(item => keys.Add(JobKey(item))).ToArray();
         foreach (var item in additions) queue.Add(new(item));
+        // Extend a selected batch with new arrivals only. Older unrelated jobs stay parked.
+        if (running || paused) queueScope?.UnionWith(additions.Select(JobKey));
         if (additions.Length > 0) SaveQueue();
         SaveSettings();
         int skipped = pending.Length - additions.Length;
@@ -670,12 +672,10 @@ public partial class MainWindow : Window
     void StartQueue(object s, RoutedEventArgs e) => RunQueue(null);
     async void RunQueue(HashSet<string>? scope)
     {
-        if (running && scope != null) return;
-        if (!running)
-        {
-            if (!paused || scope != queueScope) batchFailed = false;
-            queueScope = scope;
-        }
+        if (closing) return;
+        if (!running && !paused) batchFailed = false;
+        if ((!running && !paused) || scope == null) queueScope = scope;
+        else if (scope != queueScope) queueScope?.UnionWith(scope);
         paused = false; RefreshQueueBadge();
         if (running) return;
         running = true;
@@ -716,6 +716,7 @@ public partial class MainWindow : Window
                             Log.Information("视频处理路径 {Pipeline}", pipeline);
                         }
                         entry.Fraction = u.Fraction;
+                        entry.Rates = u.Rates;
                         var elapsed = watch.Elapsed.TotalSeconds;
                         entry.Info = $"{u.Fraction:P1}    {u.Status}    已用 {TaskEstimate.Duration(elapsed)}    {estimate.Remaining(elapsed, u.Fraction)}";
                         entry.Refresh();
@@ -728,7 +729,7 @@ public partial class MainWindow : Window
                 }
                 catch (OperationCanceledException) { entry.State = closing ? "等待中" : "已取消"; entry.Info = "重新处理将从头开始"; entry.Fraction = 0; }
                 catch (Exception ex) { batchFailed = true; entry.State = "失败"; entry.Info = ex.Message; Log.Error(ex, "任务失败 {Name}", entry.Name); }
-                finally { current = null; entry.Refresh(); SaveQueue(); }
+                finally { current = null; entry.Rates = null; entry.Refresh(); SaveQueue(); }
                 notify = entry.State is "已完成" or "失败";
             }
             if (notify && !paused && !closing) NotifyBatch();

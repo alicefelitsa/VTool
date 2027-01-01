@@ -260,6 +260,10 @@ public partial class MainWindow
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS source rate and crop controls");
                     Close();return;
                 }
+                if(Environment.GetEnvironmentVariable("VTOOL_QUEUE_APPEND_TEST")=="1"){
+                    await QueueAppendSmoke(folder,Capture);
+                    Close();return;
+                }
                 if(Environment.GetEnvironmentVariable("VTOOL_QUEUE_PREVIEW_TEST")=="1"){
                     var failures=new List<string>();
                     void Verify(bool ok,string message) { if(!ok) failures.Add(message); }

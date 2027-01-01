@@ -26,6 +26,28 @@ public partial class Processor
         return values;
     }
 
+    // FFmpeg's progress bitrate includes audio and mux overhead, and is absent for HLS.
+    // Count video packets before muxing, allowing for out-of-order B-frame timestamps.
+    sealed class VideoMeter
+    {
+        long bytes, count;
+        double first = double.PositiveInfinity, last = double.NegativeInfinity;
+
+        public void Packet(ReadOnlySpan<char> data)
+        {
+            int split = data.IndexOf(' ');
+            if (split < 1 || !int.TryParse(data[..split], out int size) || size <= 0 ||
+                !double.TryParse(data[(split + 1)..], Inv, out double time) || !double.IsFinite(time)) return;
+            bytes += size;
+            count++;
+            first = Math.Min(first, time);
+            last = Math.Max(last, time);
+        }
+
+        public int Average => count < 2 || last - first < .5 ? 0 :
+            (int)Math.Round(bytes * .008 / (last - first) * (count - 1) / count);
+    }
+
     async Task Render(Job j, Source src, string dev, string dir, IProgress<Update>? progress, CancellationToken ct,
         Accelerator? gpu = null, Pipeline stage = Pipeline.Accelerated)
     {
@@ -153,6 +175,12 @@ public partial class Processor
             !text && !j.Burn && (!trim || j.Crop == "") && (src.Video.PixelFormat == "yuv420p" || !hardware[0]) &&
             !src.Video.Rotated && (src.Video.Width | src.Video.Height) % 2 == 0 &&
             Math.Abs(src.Video.DisplayAspect * src.Video.Height - src.Video.Width) < .01;
+        int original = 0;
+        if (progress != null)
+        {
+            try { original = SourceKbps(src, src.Video.Kbps > 0 ? 0 : new FileInfo(src.Path).Length); }
+            catch (ArgumentException) { /* Unavailable metadata must not prevent rendering. */ }
+        }
         for (int i = 0; i < heights.Length; i++)
         {
             int height = heights[i], w = src.Video.Width / 2 * 2, h = src.Video.Height / 2 * 2;
@@ -262,6 +290,11 @@ public partial class Processor
                 }
             }
             int rate = plan?.Variants[i].Kbps ?? j.Bitrate;
+            bool useTarget = !j.Fast && (j.Bitrate > 0 || hls || split && j.SplitSizePercent > 0);
+            VideoMeter? meter = !j.Fast && progress != null ? new VideoMeter() : null;
+            int statsIndex = args.Count;
+            if (meter != null)
+                args.AddRange(["-stats_mux_pre:v:0", "pipe:1", "-stats_mux_pre_fmt:v:0", "vb={size} {t}"]);
             if (checkWmv) args.AddRange(["-fps_mode:v","cfr"]);
             string enc = j.Fast ? "copy" : Encoder(j.Codec, dev);
             args.AddRange(["-c:v", enc, "-c:a", j.Fast ? "copy" : "aac", "-map_chapters", "-1"]);
@@ -273,7 +306,7 @@ public partial class Processor
                     for (int k=0;k<audio.Length;k++)
                         if (IsWma(audio[k].Codec)) args.AddRange(["-filter:a:"+k,"aresample=async=1"]);
                 if (maps.Count > 0) args.AddRange(["-b:a", (flatTs ? HlsAudioKbps : AudioKbps) + "k"]);
-                if (j.Bitrate > 0 || hls || split && j.SplitSizePercent > 0)
+                if (useTarget)
                 {
                     args.AddRange(["-b:v", rate + "k"]);
                     // SVT-AV1 rejects a max bitrate in target-bitrate mode.
@@ -312,15 +345,31 @@ public partial class Processor
             string pipeline = j.Fast ? "copy" : $"{card}{decoder} 解码 → {enc}";
             string detail = pipeline + (gpuScale ? " · GPU 缩放" : "") + " · " + variant;
             double fraction = 0;
-            progress?.Report(new((double)i / heights.Length, detail) { Pipeline = pipeline });
+            void Report(string message) => progress?.Report(new((i + fraction) / heights.Length, message)
+            {
+                Pipeline = pipeline,
+                Rates = new(original, src.Video.Kbps <= 0, useTarget ? rate : 0, meter?.Average)
+            });
+            void ReadProgress(string line)
+            {
+                if (line.StartsWith("vb=", StringComparison.Ordinal)) meter?.Packet(line.AsSpan(3));
+                else if (line.StartsWith("out_time_us=") && double.TryParse(line[12..], Inv, out double us))
+                    fraction = Math.Clamp(us / 1e6 / length, 0, 1);
+                else if (line.StartsWith("speed=")) Report($"{detail} · {line[6..].Trim()}");
+            }
+            Report(detail);
             try
             {
-                await Execute("ffmpeg", args, ct, wd, line =>
+                try { await Execute("ffmpeg", args, ct, wd, ReadProgress); }
+                catch (IOException ex) when (meter != null &&
+                    ex.Message.Contains("Unrecognized option 'stats_mux_pre"))
                 {
-                    if (line.StartsWith("out_time_us=") && double.TryParse(line[12..], Inv, out double us)) fraction = Math.Clamp(us / 1e6 / length, 0, 1);
-                    if (line.StartsWith("speed=")) progress?.Report(new((i + fraction) / heights.Length,
-                        $"{detail} · {line[6..].Trim()}") { Pipeline = pipeline });
-                });
+                    // Older external FFmpeg builds may not expose per-packet statistics.
+                    meter = null;
+                    args.RemoveRange(statsIndex, 4);
+                    Report(detail);
+                    await Execute("ffmpeg", args, ct, wd, ReadProgress);
+                }
             }
             catch (IOException ex) when ((hardware.Any(x => x) || gpuScale) &&
                 (ex is EncoderFailure || ex.Message.Contains("Impossible to convert between the formats") ||

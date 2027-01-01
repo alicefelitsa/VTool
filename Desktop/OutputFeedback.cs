@@ -208,9 +208,8 @@ public partial class MainWindow
         bool empty = mode == Mode.Split && Files.SelectedItems.Count == 0;
         bool blocked = empty || (Fast.IsChecked == true && !Fast.IsEnabled);
         AddQueueButton.IsEnabled = !blocked;
-        bool busy = mode == Mode.Split && running;
-        StartButton.IsEnabled = !blocked && !busy;
-        StartButton.ToolTip = busy ? "队列正在运行，可先加入队列。" : null;
+        StartButton.IsEnabled = !blocked;
+        StartButton.ToolTip = StartCaptions.ToolTip = running ? "当前任务完成后，按队列顺序处理。" : null;
     }
 
     bool updatingHeights;
@@ -456,7 +455,6 @@ public partial class MainWindow
 
     void RefreshQueueBadge()
     {
-        StartCaptions.IsEnabled = !running;
         UpdateSliceActions();
         int waiting = queue.Count(item => item.State == "等待中");
         QueueCount.Text = waiting > 99 ? "99+" : waiting.ToString();
@@ -464,13 +462,21 @@ public partial class MainWindow
         ShowIt(QueueBadge, waiting > 0);
         ShowIt(EmptyQueue, queue.Count == 0);
         bool active = queue.Any(item => item.State == "处理中");
-        bool canContinue = queue.Any(item => item.State == "等待中" && InQueueScope(item));
+        int scheduled = 0;
+        foreach (var entry in queue)
+        {
+            bool included = entry.State == "等待中" && InQueueScope(entry);
+            if (included) scheduled++;
+            entry.SetWaitingHint(!included || !(running || paused) ? "" : paused ? "已暂停" : "自动接续");
+        }
+        bool canContinue = scheduled > 0;
         if (!canContinue)
         {
             paused = false;
             if (!running) queueScope = null;
         }
-        RunAllButton.IsEnabled = !running && waiting > 0 && !paused;
+        RunAllButton.IsEnabled = waiting > 0 && ((!running && !paused) || waiting > scheduled);
+        RunAllButton.ToolTip = running || paused ? "将所有等待任务纳入当前队列，按顺序处理。" : null;
         CancelButton.IsEnabled = active;
         PauseButton.IsEnabled = canContinue && (paused || active);
         PauseButton.Content = paused ? "继续队列" : "暂停队列";

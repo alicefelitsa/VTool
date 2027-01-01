@@ -61,8 +61,10 @@ public record Job
     public int Percent { get; init; } = 25;
     public int Position { get; init; } = 3;
 }
+public record VideoRates(int Source, bool Estimated, int Target, int? Average);
 public record Update(double Fraction, string Status)
 {
+    public VideoRates? Rates { get; init; }
     public string Pipeline { get; init; } = "";
     public string Diagnostic { get; init; } = "";
 }
@@ -125,7 +127,7 @@ public partial class Processor : IProcessor
         var errors = ReadErrors(p.StandardError, diagnostic);
         string result = "";
         if (report == null) result = await p.StandardOutput.ReadToEndAsync();
-        else while (await p.StandardOutput.ReadLineAsync() is string line) report(line);
+        else while (await p.StandardOutput.ReadLineAsync().ConfigureAwait(false) is string line) report(line);
         await p.WaitForExitAsync();
         token.ThrowIfCancellationRequested();
         CheckExit(tool, p.ExitCode, await errors);

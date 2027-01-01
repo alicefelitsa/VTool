@@ -35,7 +35,21 @@ public class Entry(Job job) : INotifyPropertyChanged
     public Job Job { get; } = job;
     public string Name => Job.Captions != null ? $"AI 字幕   ·   {Path.GetFileName(Job.Files[0])}" : $"{new[] { "转码", "切片", "裁剪", "合成" }[(int)Job.Mode]}   ·   {Path.GetFileName(Job.Files[0])}";
     [System.Text.Json.Serialization.JsonIgnore]
-    public string Settings
+    public string Settings => Rates is { } rates ? $"{Parameters}   ·   {RateText(rates)}" : Parameters;
+
+    internal VideoRates? Rates { get; set; }
+    string RateText(VideoRates rates)
+    {
+        string source = Job.Mode == Mode.Compose ? "主视频码率" : "原片视频码率";
+        string original = rates.Source > 0 ? $"{(rates.Estimated ? "约 " : "")}{rates.Source} kbps" : "未知";
+        if (Job.Fast || Job.Captions?.Output == CaptionOutput.Soft)
+            return $"{source} {original}   ·   输出沿用原片";
+        string target = rates.Target > 0 && (Job.Bitrate == 0 || Job.ScaleSourceRate)
+            ? $"目标 {rates.Target} kbps   ·   " : "";
+        string average = rates.Average switch { null => "不可用", 0 => "统计中…", _ => $"{rates.Average} kbps" };
+        return $"{source} {original}   ·   {target}输出平均 {average}";
+    }
+    string Parameters
     {
         get
         {
@@ -61,7 +75,7 @@ public class Entry(Job job) : INotifyPropertyChanged
             string heights = string.Join(" / ", Job.Heights.Select(n => n == 0 ? "原始" : $"{n}p"));
             string quality = Job.SplitSizePercent > 0 ? $"合计约原片的 {Job.SplitSizePercent}%" :
                 Job.ScaleSourceRate ? $"原片 {Job.Bitrate} kbps · 自动分档" :
-                Job.Bitrate > 0 ? $"{Job.Bitrate} kbps" : Job.Quality switch
+                Job.Bitrate > 0 ? $"目标 {Job.Bitrate} kbps" : Job.Quality switch
             {
                 18 => "高画质 18", 22 => "标准 22", 28 => "高压缩 28", 32 => "小体积 32", _ => $"画质 {Job.Quality}"
             };
@@ -69,6 +83,15 @@ public class Entry(Job job) : INotifyPropertyChanged
         }
     }
     public string State { get; set; } = "等待中";
+    string waitingHint = "";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string StateLabel => State == "等待中" && waitingHint.Length > 0 ? $"{State} · {waitingHint}" : State;
+    internal void SetWaitingHint(string value)
+    {
+        if (waitingHint == value) return;
+        waitingHint = value;
+        PropertyChanged?.Invoke(this, new(nameof(StateLabel)));
+    }
     public string Info { get; set; } = job.Output;
     public double Fraction { get; set; }
     public string Result { get; set; } = "";

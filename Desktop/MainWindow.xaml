@@ -573,7 +573,7 @@
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
                     <TextBlock x:Name="StateIcon" FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE711;"
                                Foreground="{Binding Foreground,ElementName=StateLabel}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBlock x:Name="StateLabel" Text="{Binding State}" FontSize="12" FontWeight="SemiBold"/>
+                    <TextBlock x:Name="StateLabel" Text="{Binding StateLabel}" FontSize="12" FontWeight="SemiBold"/>
                   </StackPanel>
                   <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
                 </DockPanel>
