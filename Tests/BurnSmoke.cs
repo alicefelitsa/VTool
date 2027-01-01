@@ -11,47 +11,62 @@ public partial class MainWindow
         void Check(bool ok, string what) { if (!ok) throw new Exception("Existing burn " + what); }
         bool requested = false;
         processor.ConfirmModelDownload = (_, _) => { requested = true; return Task.FromResult(false); };
-        var srt = Path.Combine(folder, "校对 副本.srt");
-        var vtt = Path.Combine(folder, "second.vtt");
-        File.WriteAllText(srt, Cue.Serialize([new Cue(500, 1800, "中文字幕 Test")]));
-        File.WriteAllText(vtt, "WEBVTT\n\n00:00:00.500 --> 00:00:01.800\nSecond\n");
-        var originals = Directory.GetFiles(folder, "*.srt").Append(vtt).ToDictionary(f => f, File.ReadAllText);
-        Files.SelectedIndex = 0;
+        // Isolate all sidecars from the caller's sample files, even on a failed test.
+        var first = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "A")).FullName, "片段 01.final.mp4");
+        var second = Path.Combine(Directory.CreateDirectory(Path.Combine(folder, "B")).FullName, Path.GetFileName(first));
+        File.Copy(assets[0].Path, first);
+        File.Copy(assets[1].Path, second);
+        assets.Clear();
         ExistingMode.IsChecked = true;
+        await Import([first, second]);
+        var srt = Path.ChangeExtension(first, ".srt");
+        var vtt = Path.ChangeExtension(second, ".vtt");
+        File.WriteAllText(Path.ChangeExtension(first, ".zh.srt"), "not an exact match");
         UpdateLayout();
         Check(ExistingPanel.IsVisible && !RecognitionPanel.IsVisible && !RecognitionModel.IsVisible &&
               VideoSettings.IsVisible && !Fast.IsVisible && UseSourceRate && SelectedHeight == 0, "mode");
-        QueueCaptions(AddCaptions, new());
+        await SubmitCaptions(AddCaptions);
         Check(queue.Count == 0 && SubtitleScope.Text.Contains("选择字幕"), "missing file");
-        UseSubtitle(srt);
+        File.WriteAllText(srt, "");
+        await SubmitCaptions(AddCaptions);
+        Check(queue.Count == 0 && SubtitleScope.Text.Contains("为空"), "empty file");
+        File.WriteAllText(srt, Cue.Serialize([new Cue(500, 1800, "中文字幕 Test")]));
+        await RefreshSubtitleFile();
+        Check(SubtitleName.Text == Path.GetFileName(srt) && SubtitleScope.Text.Contains("自动匹配"), "same name");
         capture("existing");
-        QueueCaptions(AddCaptions, new());
+        await SubmitCaptions(AddCaptions);
         Check(queue.Count == 1 && queue[0].Job.External == srt, "single selection");
         Files.SelectAll();
-        QueueCaptions(AddCaptions, new());
+        await SubmitCaptions(AddCaptions);
         Check(queue.Count == 1 && !ChooseSubtitle.IsEnabled && SubtitleScope.Text.Contains(assets[1].Name), "missing pair");
+        File.WriteAllText(Path.ChangeExtension(second, ".VTT"), "WEBVTT\n\n00:00:00.500 --> 00:00:01.800\nSecond\n");
+        var originals = new[] { srt, vtt }.ToDictionary(f => f, File.ReadAllText);
         Files.UnselectAll();
         Files.SelectedIndex = 1;
-        UseSubtitle(vtt);
         Nav.SelectedIndex = 0;
         Check(!ExistingPanel.IsVisible && External.Text == "" && Burn.IsChecked != true, "encode isolation");
         Nav.SelectedIndex = CaptionTab;
-        Check(SubtitleName.Text == "second.vtt" && JobInputs().Count == 1, "restore");
+        await RefreshSubtitleFile();
+        Check(SubtitleName.Text == Path.GetFileName(vtt) && JobInputs().Count == 1, "restore");
         Files.SelectAll();
         ThemeClick(this, new());
+        await RefreshSubtitleFile();
+        Check(SubtitleName.Text.Contains("2 / 2") && burnFiles.Count == 0, "automatic batch");
         capture("existing-batch");
-        QueueCaptions(StartCaptions, new());
+        await SubmitCaptions(StartCaptions);
         for (int i = 0; i < 600 && running; i++) await Task.Delay(100);
         Check(!requested && !running && queue.Count == 2 && queue.All(t => t.State == "已完成" &&
             t.Job is { Captions: null, Fast: false, Burn: true, Audio: "all" } && t.Settings.Contains("已有字幕烧录")),
             string.Join(" / ", queue.Select(t => t.Info)));
         Check(queue[1].Job.External == vtt && originals.All(p => File.ReadAllText(p.Key) == p.Value)
-            && Directory.GetFiles(folder, "*.srt").Length == 1, "file isolation");
+            && Directory.GetFiles(folder, "*.srt").Length == 0, "file isolation");
+        Check(Path.GetFileName(queue[0].Result) == "片段 01.final_字幕.mp4" &&
+              Path.GetFileName(queue[1].Result) == "片段 01.final_字幕 (1).mp4", "same-name output collision");
         foreach (var t in queue)
         {
             var output = await processor.Inspect(t.Result);
             var source = assets.Single(a => a.Path == t.Job.Files[0]).Source;
-            Check(t.Result.EndsWith("_字幕.mp4") && !output.Subs.Any() &&
+            Check(!output.Subs.Any() &&
                   output.Audio.Count() == source.Audio.Count() && output.Video.Height == source.Video.Height, "streams");
         }
         Nav.SelectedIndex = CaptionTab;
@@ -70,8 +85,16 @@ public partial class MainWindow
             "Dialogue: Marked=0,0:00:00.50,0:00:01.80,Default,,0,0,0,,Legacy");
         Files.UnselectAll();
         Files.SelectedIndex = 0;
+        File.Copy(ass, Path.ChangeExtension(first, ".ass"));
+        await SubmitCaptions(AddCaptions);
+        Check(queue.Count == 2 && SubtitleScope.Text.Contains("多个同名"), "ambiguous file");
+        UseSubtitle(Path.Combine(folder,"missing.srt"));
+        await SubmitCaptions(AddCaptions);
+        Check(queue.Count == 2 && SubtitleScope.Text.Contains("不存在"), "missing manual override");
         UseSubtitle(ass);
         Files.SelectedIndex = 1;
+        await RefreshSubtitleFile();
+        Check(SubtitleName.Text == Path.GetFileName(vtt), "ignore stale selection");
         UseSubtitle(ssa);
         Files.SelectAll();
         Format.SelectedIndex = 1;
@@ -79,12 +102,15 @@ public partial class MainWindow
         ExportName.Text = "Styled";
         for (int n = 0; n < 150 && !Device.IsEnabled; n++) await Task.Delay(100);
         Device.SelectedIndex = 1;
-        QueueCaptions(StartCaptions, new());
+        await SubmitCaptions(StartCaptions);
         for (int i = 0; i < 600 && running; i++) await Task.Delay(100);
         Check(!running && !requested && queue.Count == 4 && queue.Skip(2).All(t => t.State == "已完成" &&
               t.Job is { Device: "cpu", Format: "mkv", Bitrate: 1200 } && File.Exists(t.Result)),
               string.Join(" / ", queue.Select(t => t.Info)));
-        File.WriteAllText(Path.Combine(folder, "result.txt"), "PASS existing subtitles, selected batch, no models, reset and isolation");
+        Check(queue[2].Job.External == ass && queue[3].Job.External == ssa, "manual override");
+        Check(MatchSubtitle(Path.ChangeExtension(ass, ".mp4"), null).Path == ass &&
+              MatchSubtitle(Path.ChangeExtension(ssa, ".mkv"), null).Path == ssa, "ASS and SSA detection");
+        File.WriteAllText(Path.Combine(folder, "result.txt"), "PASS automatic pairing, conflicts, manual overrides, selected batch, no models and isolation");
     }
 
     async Task BurnSmoke(string folder, Action<string> capture)

@@ -404,7 +404,7 @@ public partial class MainWindow : Window
                 (failed == 0 ? "" : $"，{failed} 项无法识别，详见本地日志");
         }
         catch (Exception ex) { Error(ex); }
-        finally { importsActive--; UpdateCopyStatus(); }
+        finally { importsActive--; UpdateCopyStatus(); _ = RefreshSubtitleFile(); }
     }
     Asset? previewAsset;
     void UpdateAssetActions()
@@ -414,7 +414,7 @@ public partial class MainWindow : Window
         FileCount.Text = selectionOnly ? "素材列表" : $"素材列表   {assets.Count}";
         ShowIt(SliceCount, selectionOnly);
         SliceCount.Text = $"已选 {count} / {assets.Count} 项";
-        RefreshSubtitleFile();
+        _ = RefreshSubtitleFile();
         RemoveAssets.Content = count > 1 ? $"移除选中 ({count})" : "移除";
         RemoveAssets.IsEnabled = count > 0;
         AssetUp.IsEnabled = count == 1 && Files.SelectedIndex > 0;
@@ -502,7 +502,6 @@ public partial class MainWindow : Window
             case "3": assets.Clear(); break;
         }
     }
-    const string SubtitleFilter = "字幕|*.srt;*.ass;*.ssa;*.vtt";
     void Browse(object s, RoutedEventArgs e)
     {
         var box = (TextBox)FindName((string)((Button)s).Tag);
@@ -534,7 +533,7 @@ public partial class MainWindow : Window
 
     void Enqueue(object sender, RoutedEventArgs e) => EnqueueVideo(sender == StartButton);
 
-    void EnqueueVideo(bool start, CaptionOptions? captions = null)
+    void EnqueueVideo(bool start, CaptionOptions? captions = null, IReadOnlyDictionary<Asset, string>? subtitles = null)
     {
         try
         {
@@ -615,7 +614,7 @@ public partial class MainWindow : Window
                         OutputName = name.Length > 0 && inputs.Count > 1 ? $"{name}_{index+1:D3}" : name,
                         Files = [asset.Path]
                     };
-                    if (BurningExisting) item = Processor.WithSubtitle(item, BurnFile(asset), CaptionOutput.Burn);
+                    if (subtitles != null) item = Processor.WithSubtitle(item, subtitles[asset], CaptionOutput.Burn);
                     Processor.CheckContainer(item, asset.Source);
                     return item with { Bitrate = RateFor(asset) };
                 }

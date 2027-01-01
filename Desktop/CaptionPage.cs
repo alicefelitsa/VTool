@@ -8,6 +8,10 @@ namespace Studio;
 public partial class MainWindow
 {
     static readonly string[] Languages = Processor.Languages.Keys.ToArray();
+    static readonly string[] SubtitleExtensions = [".srt", ".ass", ".ssa", ".vtt"];
+    static readonly string SubtitleFilter = "字幕|" + string.Join(";", SubtitleExtensions.Select(ext => "*" + ext));
+    volatile int subtitleRevision;
+    // Keep only explicit choices. Automatic matches must be checked again at submission.
     readonly Dictionary<Asset, string> burnFiles = new(ReferenceEqualityComparer.Instance);
     bool BurningExisting => editingCaptions && ExistingMode.IsChecked == true;
     readonly HashSet<(bool Translation,long Bytes)> declinedModels = [];
@@ -64,21 +68,78 @@ public partial class MainWindow
         CaptionScroll.ScrollToTop();
     }
 
-    void RefreshSubtitleFile()
+    static (string? Path, string? Error) MatchSubtitle(string video, string? manual)
     {
-        if (!BurningExisting) return;
-        var selected = Files.SelectedItems.Cast<Asset>().ToArray();
-        ChooseSubtitle.IsEnabled = selected.Length == 1;
-        var path = selected.Length == 1 ? burnFiles.GetValueOrDefault(selected[0]) : null;
-        SubtitleName.Text = selected.Length switch
+        try
         {
-            0 => "请先选择视频",
-            1 => path == null ? "未选择字幕" : Path.GetFileName(path),
-            _ => $"已配字幕 {selected.Count(burnFiles.ContainsKey)} / {selected.Length} 项"
-        };
-        SubtitleName.ToolTip = path;
-        ShowIt(SubtitleScope, assets.Count > 1);
-        SubtitleScope.Text = "只处理选中的视频。逐个选择字幕后，可多选视频批量烧录。";
+            string? path = manual;
+            if (manual == null)
+            {
+                foreach (var ext in SubtitleExtensions)
+                {
+                    var candidate = Path.ChangeExtension(video, ext);
+                    if (!File.Exists(candidate)) continue;
+                    if (path != null) return (null, "有多个同名字幕，请手动选择字幕。");
+                    path = candidate;
+                }
+                if (path == null) return (null, "未找到同名字幕，请选择字幕文件。");
+            }
+            if (!File.Exists(path) || new FileInfo(path).Length == 0)
+                return (null, "字幕文件不存在或为空，请重新选择。");
+            return (path, null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (null, "无法读取字幕文件，请检查文件和访问权限。");
+        }
+    }
+
+    async Task<Dictionary<Asset, string>?> RefreshSubtitleFile()
+    {
+        int revision = ++subtitleRevision;
+        if (!BurningExisting || Nav.SelectedIndex != CaptionTab) return null;
+        var selected = Files.SelectedItems.Cast<Asset>().Select(a => (Asset: a, Manual: burnFiles.GetValueOrDefault(a))).ToArray();
+        ChooseSubtitle.IsEnabled = selected.Length == 1;
+        SubtitleName.ToolTip = null;
+        SubtitleScope.ToolTip = null;
+        SubtitleName.Text = selected.Length == 0 ? "请先选择视频" : "正在匹配同名字幕…";
+        SubtitleScope.Text = "自动匹配视频同目录下的同名字幕。";
+        if (selected.Length == 0 || importsActive > 0) return null;
+
+        // Keep network and removable drive lookups off the UI thread. Discard obsolete selections.
+        var matches = new Dictionary<Asset, string>(ReferenceEqualityComparer.Instance);
+        string? problem = null, problemPath = null;
+        await Task.Run(() =>
+        {
+            foreach (var (asset, manual) in selected)
+            {
+                if (revision != subtitleRevision) return;
+                var (path, error) = MatchSubtitle(asset.Path, manual);
+                if (path != null) matches.Add(asset, path);
+                else if (problem == null)
+                {
+                    problem = $"「{asset.Name}」{error}";
+                    problemPath = asset.Path;
+                }
+            }
+        });
+        if (revision != subtitleRevision || closing || importsActive > 0 || !BurningExisting || Nav.SelectedIndex != CaptionTab)
+            return null;
+        if (selected.Length == 1)
+        {
+            var path = matches.GetValueOrDefault(selected[0].Asset);
+            SubtitleName.Text = path == null ? "待选择字幕" : Path.GetFileName(path);
+            SubtitleName.ToolTip = path;
+            SubtitleScope.Text = problem ?? (selected[0].Manual == null ? "已自动匹配同名字幕，可手动更换。" : "使用手动选择的字幕。");
+        }
+        else
+        {
+            SubtitleName.Text = $"已配字幕 {matches.Count} / {selected.Length} 项";
+            SubtitleScope.Text = problem == null ? "仅烧录选中的视频，手动选择的字幕优先。" :
+                problem + "单选该视频即可指定字幕。";
+        }
+        SubtitleScope.ToolTip = problemPath;
+        return problem == null ? matches : null;
     }
 
     void PickSubtitle(object sender, RoutedEventArgs e)
@@ -91,23 +152,14 @@ public partial class MainWindow
     void UseSubtitle(string path)
     {
         if (previewAsset == null) return;
-        if (Path.GetExtension(path).ToLowerInvariant() is not (".srt" or ".ass" or ".ssa" or ".vtt"))
+        if (!SubtitleExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
         {
             Error(new ArgumentException("请选择 SRT、ASS、SSA 或 VTT 字幕文件。"));
             return;
         }
         burnFiles[previewAsset] = path;
         Status.Text = "已选择字幕  ·  " + Path.GetFileName(path);
-        RefreshSubtitleFile();
-    }
-
-    string BurnFile(Asset asset)
-    {
-        if (!burnFiles.TryGetValue(asset, out var path))
-            throw new ArgumentException($"请为「{asset.Name}」选择字幕文件。");
-        if (!File.Exists(path) || new FileInfo(path).Length == 0)
-            throw new ArgumentException($"「{asset.Name}」的字幕文件不存在或为空，请重新选择。");
-        return path;
+        _ = RefreshSubtitleFile();
     }
 
     void RefreshCaptionOutput()
@@ -176,7 +228,9 @@ public partial class MainWindow
         RefreshModelInfo();
     }
 
-    void QueueCaptions(object sender, RoutedEventArgs e)
+    async void QueueCaptions(object sender, RoutedEventArgs e) => await SubmitCaptions(sender);
+
+    async Task SubmitCaptions(object sender)
     {
         try
         {
@@ -186,8 +240,13 @@ public partial class MainWindow
             if (BurningExisting)
             {
                 if (Files.SelectedItems.Count == 0) throw new ArgumentException("请先选择要烧录的视频。");
-                RefreshSubtitleFile();
-                EnqueueVideo(sender == StartCaptions);
+                var matches = await RefreshSubtitleFile();
+                if (matches == null)
+                {
+                    if (BurningExisting) CaptionScroll.ScrollToTop();
+                    return;
+                }
+                EnqueueVideo(sender == StartCaptions, subtitles: matches);
                 return;
             }
             var options = CaptionSettings();
