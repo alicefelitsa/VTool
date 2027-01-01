@@ -101,10 +101,11 @@ public partial class Processor
         string burn = j.External != "" ? j.External : src.Path;
         string subtitleFilter = $"subtitles=filename='{Esc(burn)}'" + (j.External != "" ? "" : ":si=" + Array.IndexOf(src.Subs.ToArray(), subs.FirstOrDefault()));
         var heights = j.Fast ? [0] : j.Heights.Distinct().ToArray();
+        var sizes = VideoSizes.For(j, src.Video, sources.Select(s => s.Video));
         int canvasLimit = 0;
         if (j.LimitToSource && (mix || j.Layout == Layout.Join && compose))
         {
-            canvasLimit = CompositeHeightLimit(sources.Select(s => s.Video), j.Layout);
+            canvasLimit = sizes.OriginalHeight;
             Check(canvasLimit > 0 && heights.All(n => n <= canvasLimit), "合成分辨率超出素材范围，请重新选择。");
         }
         var plan = split ? PlanSplit(src, new FileInfo(src.Path).Length, j.Slice, j.Format, heights,
@@ -175,12 +176,7 @@ public partial class Processor
             !text && !j.Burn && (!trim || j.Crop == "") && (src.Video.PixelFormat == "yuv420p" || !hardware[0]) &&
             !src.Video.Rotated && (src.Video.Width | src.Video.Height) % 2 == 0 &&
             Math.Abs(src.Video.DisplayAspect * src.Video.Height - src.Video.Width) < .01;
-        int original = 0;
-        if (progress != null)
-        {
-            try { original = SourceKbps(src, src.Video.Kbps > 0 ? 0 : new FileInfo(src.Path).Length); }
-            catch (ArgumentException) { /* Unavailable metadata must not prevent rendering. */ }
-        }
+        var original = InitialRates(src, src.Video.Kbps > 0 ? 0 : new FileInfo(src.Path).Length);
         for (int i = 0; i < heights.Length; i++)
         {
             int height = heights[i], w = src.Video.Width / 2 * 2, h = src.Video.Height / 2 * 2;
@@ -343,12 +339,14 @@ public partial class Processor
             string decoder = !hardware.Any(x => x) ? "CPU" : gpu!.Device + (hardware.All(x => x) ? "" : "+CPU");
             string card = gpu?.Name is { Length: > 0 } name ? name + " · " : "";
             string pipeline = j.Fast ? "copy" : $"{card}{decoder} 解码 → {enc}";
-            string detail = pipeline + (gpuScale ? " · GPU 缩放" : "") + " · " + variant;
+            string detail = pipeline + (gpuScale ? " · GPU 缩放" : "");
+            if (heights.Length > 1) detail += height == 0 ? $" · 原始({sizes.OriginalHeight}p)" : $" · {variant}";
             double fraction = 0;
             void Report(string message) => progress?.Report(new((i + fraction) / heights.Length, message)
             {
                 Pipeline = pipeline,
-                Rates = new(original, src.Video.Kbps <= 0, useTarget ? rate : 0, meter?.Average)
+                Sizes = sizes,
+                Rates = original with { Target = useTarget ? rate : 0, Average = meter?.Average }
             });
             void ReadProgress(string line)
             {

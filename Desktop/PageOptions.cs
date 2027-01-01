@@ -6,8 +6,8 @@ namespace Studio;
 
 public partial class MainWindow
 {
-    const int AutoQuality = 4;
-    // Map preset IDs (18/22/28/32/auto) even though auto is first in the menu.
+    const int AutoQuality = 5;
+    // Map preset IDs (18/20/22/28/32/auto) even though auto is first in the menu.
     int QualityId
     {
         get => Quality.SelectedIndex == 0 ? AutoQuality : Quality.SelectedIndex - 1;

@@ -77,7 +77,7 @@ public partial class MainWindow : Window
         Init(CopyFormat, "MP4", "MKV", "MOV", "TS");
         Init(Codec, "H.264", "H.265", "AV1");
         Init(Fps, "跟随源视频", "24", "25", "30", "50", "60");
-        Quality.ItemsSource = new object[] { sourceRateOption, "高画质 · 18", "标准 · 22", "高压缩 · 28", "小体积 · 32" };
+        Quality.ItemsSource = new object[] { sourceRateOption }.Concat(QualityPresets.Levels.Select(q => $"{QualityPresets.Name(q)} · {q}")).ToArray();
         QualityId = AutoQuality;
         Init(SliceType, "网络播放（HLS）", "普通视频分割");
         Init(HlsFormat, "TS（推荐）", "fMP4");
@@ -645,7 +645,19 @@ public partial class MainWindow : Window
     {
         var keys = ActiveJobKeys();
         var additions = pending.Where(item => keys.Add(JobKey(item))).ToArray();
-        foreach (var item in additions) queue.Add(new(item));
+        var byPath = new Dictionary<string, Asset>(StringComparer.Ordinal);
+        foreach (var asset in assets) byPath.TryAdd(asset.Path, asset);
+        foreach (var item in additions)
+        {
+            var entry = new Entry(item);
+            if (item.Captions?.Output != CaptionOutput.Srt && item.Files.All(byPath.ContainsKey))
+            {
+                var primary = byPath[item.Files[0]];
+                entry.Sizes = VideoSizes.For(item, primary.Source.Video, item.Files.Select(path => byPath[path].Source.Video));
+                entry.Rates = Processor.InitialRates(primary.Source, primary.Bytes);
+            }
+            queue.Add(entry);
+        }
         // Extend a selected batch with new arrivals only. Older unrelated jobs stay parked.
         if (running || paused) queueScope?.UnionWith(additions.Select(JobKey));
         if (additions.Length > 0) SaveQueue();
@@ -686,6 +698,7 @@ public partial class MainWindow : Window
         {
             while (!closing && !paused && queue.FirstOrDefault(x => x.State == "等待中" && InQueueScope(x)) is Entry entry)
             {
+                if (entry.Rates != null) entry.Rates = entry.Rates with { Target = 0, Average = 0 };
                 entry.State = "处理中"; entry.Info = "正在准备"; entry.Refresh();
                 try { SaveQueue(); }
                 catch
@@ -716,7 +729,8 @@ public partial class MainWindow : Window
                             Log.Information("视频处理路径 {Pipeline}", pipeline);
                         }
                         entry.Fraction = u.Fraction;
-                        entry.Rates = u.Rates;
+                        if (u.Rates != null) entry.Rates = u.Rates;
+                        if (u.Sizes != null) entry.Sizes = u.Sizes;
                         var elapsed = watch.Elapsed.TotalSeconds;
                         entry.Info = $"{u.Fraction:P1}    {u.Status}    已用 {TaskEstimate.Duration(elapsed)}    {estimate.Remaining(elapsed, u.Fraction)}";
                         entry.Refresh();
@@ -729,7 +743,7 @@ public partial class MainWindow : Window
                 }
                 catch (OperationCanceledException) { entry.State = closing ? "等待中" : "已取消"; entry.Info = "重新处理将从头开始"; entry.Fraction = 0; }
                 catch (Exception ex) { batchFailed = true; entry.State = "失败"; entry.Info = ex.Message; Log.Error(ex, "任务失败 {Name}", entry.Name); }
-                finally { current = null; entry.Rates = null; entry.Refresh(); SaveQueue(); }
+                finally { current = null; entry.Refresh(); SaveQueue(); }
                 notify = entry.State is "已完成" or "失败";
             }
             if (notify && !paused && !closing) NotifyBatch();

@@ -577,7 +577,7 @@
                   </StackPanel>
                   <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
                 </DockPanel>
-                <TextBlock Text="{Binding Settings}" Margin="0,5,0,0" FontSize="12" Foreground="{DynamicResource Sub}" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Settings}" Margin="0,5,0,0" FontSize="12" LineHeight="19" Foreground="{DynamicResource Sub}" TextWrapping="Wrap"/>
                 <ProgressBar x:Name="ActiveProgress" Height="4" Margin="0,9,0,2" Visibility="Collapsed"
                              Foreground="{DynamicResource Brand}" Background="{DynamicResource Line}" BorderThickness="0" Maximum="1" Value="{Binding Fraction}" />
                 <TextBlock Text="{Binding Info}" Margin="0,5,0,0" Foreground="{DynamicResource Sub}" TextWrapping="Wrap" />

@@ -35,20 +35,60 @@ public class Entry(Job job) : INotifyPropertyChanged
     public Job Job { get; } = job;
     public string Name => Job.Captions != null ? $"AI 字幕   ·   {Path.GetFileName(Job.Files[0])}" : $"{new[] { "转码", "切片", "裁剪", "合成" }[(int)Job.Mode]}   ·   {Path.GetFileName(Job.Files[0])}";
     [System.Text.Json.Serialization.JsonIgnore]
-    public string Settings => Rates is { } rates ? $"{Parameters}   ·   {RateText(rates)}" : Parameters;
-
-    internal VideoRates? Rates { get; set; }
-    string RateText(VideoRates rates)
+    public string Settings
     {
-        string source = Job.Mode == Mode.Compose ? "主视频码率" : "原片视频码率";
-        string original = rates.Source > 0 ? $"{(rates.Estimated ? "约 " : "")}{rates.Source} kbps" : "未知";
-        if (Job.Fast || Job.Captions?.Output == CaptionOutput.Soft)
-            return $"{source} {original}   ·   输出沿用原片";
-        string target = rates.Target > 0 && (Job.Bitrate == 0 || Job.ScaleSourceRate)
-            ? $"目标 {rates.Target} kbps   ·   " : "";
-        string average = rates.Average switch { null => "不可用", 0 => "统计中…", _ => $"{rates.Average} kbps" };
-        return $"{source} {original}   ·   {target}输出平均 {average}";
+        get
+        {
+            if (Job.Captions?.Output == CaptionOutput.Srt) return Parameters;
+            var copy = Job.Fast || Job.Captions?.Output == CaptionOutput.Soft;
+            string output = copy ? Resolution(0) : string.Join(" / ", Job.Heights.Select(Resolution));
+            string quality = copy ? "输出沿用原片" : OutputQuality();
+            string average = !copy && Job.Heights.Length == 1 && State is "处理中" or "已完成" ? Rates?.Average switch
+            {
+                > 0 => $"   ·   输出平均 {Rates.Average} kbps",
+                0 when State == "处理中" => "   ·   输出平均 统计中…",
+                _ => ""
+            } : "";
+            string source = Sizes is { SourceWidth: > 0, SourceHeight: > 0 } size
+                ? $"{(Job.Mode == Mode.Compose ? "主视频" : "原片")}   {size.SourceWidth}×{size.SourceHeight}{SourceQuality(size)}\n" : "";
+            return $"{Parameters}\n{source}输出   {output}   ·   {quality}{average}";
+        }
     }
+
+    public VideoRates? Rates { get; set; }
+    public VideoSizes? Sizes { get; set; }
+
+    string SourceQuality(VideoSizes size)
+    {
+        if (Rates is not { Source: > 0 } rates) return "   ·   视频码率未知";
+        var level = QualityPresets.ReferenceLevel(size.SourceHeight, rates.Source);
+        return $"   ·   参考画质 {level}   ·   {(rates.Estimated ? "约 " : "")}{rates.Source} kbps";
+    }
+
+    string Resolution(int height)
+    {
+        if (Sizes is not { OriginalWidth: > 0, OriginalHeight: > 0 } size)
+            return height == 0 ? "原始" : $"{height}p";
+        return height == 0 ? $"{size.OriginalWidth}×{size.OriginalHeight}（原始）" :
+            $"{size.WidthAt(height)}×{height}（{height}p）";
+    }
+
+    string OutputQuality()
+    {
+        int target = Rates is { Target: > 0 } rates && Job.Heights.Length == 1 ? rates.Target : Job.Bitrate;
+        string label = Job.SplitSizePercent > 0 ? $"合计约原片的 {Job.SplitSizePercent}%" :
+            Job.ScaleSourceRate && Job.Heights.Length > 1 ? $"原片 {Job.Bitrate} kbps · 自动分档" :
+            Job.Bitrate > 0 ? "" : $"{QualityPresets.Name(Job.Quality)} {Job.Quality}";
+        if (target <= 0 || Job.ScaleSourceRate && Job.Heights.Length > 1) return label;
+        if (Job.Heights is [var height] && Sizes is { OriginalHeight: > 0 } size &&
+            (Job.Bitrate > 0 || Job.SplitSizePercent > 0))
+        {
+            var level = QualityPresets.ReferenceLevel(height == 0 ? size.OriginalHeight : height, target);
+            label = (label.Length > 0 ? label + "   ·   " : "") + $"参考画质 {level}";
+        }
+        return (label.Length > 0 ? label + "   ·   " : "") + $"目标 {target} kbps";
+    }
+
     string Parameters
     {
         get
@@ -72,14 +112,7 @@ public class Entry(Job job) : INotifyPropertyChanged
             bool hls = Job.Mode == Mode.Split && Job.Slice is Slice.HlsTs or Slice.HlsMp4;
             string format = hls ? "HLS" : Job.Format.ToUpperInvariant();
             if (Job.Fast) return hls ? "HLS   ·   原画直切" : $"{format}   ·   无损复制";
-            string heights = string.Join(" / ", Job.Heights.Select(n => n == 0 ? "原始" : $"{n}p"));
-            string quality = Job.SplitSizePercent > 0 ? $"合计约原片的 {Job.SplitSizePercent}%" :
-                Job.ScaleSourceRate ? $"原片 {Job.Bitrate} kbps · 自动分档" :
-                Job.Bitrate > 0 ? $"目标 {Job.Bitrate} kbps" : Job.Quality switch
-            {
-                18 => "高画质 18", 22 => "标准 22", 28 => "高压缩 28", 32 => "小体积 32", _ => $"画质 {Job.Quality}"
-            };
-            return $"{prefix}{format}   ·   {Job.Codec.ToUpperInvariant()}   ·   {heights}   ·   {quality}";
+            return $"{prefix}{format}   ·   {Job.Codec.ToUpperInvariant()}";
         }
     }
     public string State { get; set; } = "等待中";

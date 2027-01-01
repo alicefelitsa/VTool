@@ -25,25 +25,7 @@ public partial class MainWindow
     readonly SourceRateOption sourceRateOption = new();
     static readonly int[] targets = [0, 90, 70, 50, 30];
     readonly DispatcherTimer addedTimer = new() { Interval = TimeSpan.FromSeconds(3) };
-    static readonly int[] presetLevels = [18, 22, 28, 32];
-    int SelectedQuality => QualityId is >= 0 and < AutoQuality ? presetLevels[QualityId] : 22;
-    // Display only. Interpolate within the same bitrate ladder used by the HLS presets.
-    static string ReferenceLevel(int height, int kbps)
-    {
-        int upper = Processor.ExampleKbps(height, presetLevels[0]);
-        if (kbps > upper) return "≤18";
-        for (int i=1; i<presetLevels.Length; i++)
-        {
-            int lower = Processor.ExampleKbps(height, presetLevels[i]);
-            if (kbps >= lower)
-            {
-                double ratio = (double)(upper-kbps)/(upper-lower);
-                return $"{Math.Round(presetLevels[i-1] + ratio*(presetLevels[i]-presetLevels[i-1]))}";
-            }
-            upper = lower;
-        }
-        return "≥32";
-    }
+    int SelectedQuality => QualityId is >= 0 and < AutoQuality ? QualityPresets.Levels[QualityId] : 22;
     bool UseSourceRate => QualityId == AutoQuality && Fast.IsChecked != true &&
         TargetPercent == 0 && string.IsNullOrWhiteSpace(Bitrate.Text);
     static string SourceRateLabel(Asset asset) =>
@@ -320,7 +302,7 @@ public partial class MainWindow
                 int kbps = Processor.SourceKbps(reference.Source,reference.Bytes);
                 int basis = selected > 0 ? selected : reference.Source.Video.Height;
                 autoRate = (reference.Source.Video.Kbps > 0 ? "" : "约") + kbps;
-                label = $"原片码率 · {ReferenceLevel(basis,kbps)}";
+                label = $"原片码率 · {QualityPresets.ReferenceLevel(basis,kbps)}";
             }
         }
         catch (ArgumentException) { label = "原片码率 · 未知"; autoRate = "无法识别"; }
@@ -388,11 +370,12 @@ public partial class MainWindow
             catch (ArgumentException ex) { RateHint.Text = ex.Message; }
             return;
         }
-        string info = QualityId switch
+        string info = SelectedQuality switch
         {
-            0 => "高画质优先保留细节，文件可能比原片大。",
-            1 => "标准兼顾画质和体积，降分辨率不保证变小。",
-            2 => "高压缩可减小体积，细节会有损失。",
+            18 => "高画质优先保留细节，文件可能比原片大。",
+            20 => "介于高画质和标准之间，文件大小取决于画面和编码器。",
+            22 => "标准兼顾画质和体积，降分辨率不保证变小。",
+            28 => "高压缩可减小体积，细节会有损失。",
             _ => "小体积优先，快速运动时可能出现色块。"
         };
         RateHint.Text = (asset == null ? "" : prefix + " · ") + "预览为原片\n" + info;

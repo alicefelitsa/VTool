@@ -25,7 +25,7 @@ public partial class MainWindow
         Device.SelectedIndex = Array.IndexOf(available, device);
         if (Device.SelectedIndex < 0) throw new Exception("设备不可用 " + device);
         Fallback.IsChecked = false;
-        Quality.SelectedIndex = 2;
+        Quality.SelectedIndex = 3;
         await SubmitCaptions(StartCaptions);
         Check(running && queue.Count == 2 && queue[1].Job.Quality == 22, "标准烧录启动");
         Nav.SelectedIndex = CaptionTab;
@@ -33,6 +33,11 @@ public partial class MainWindow
         await SubmitCaptions(AddCaptions);
         await SubmitCaptions(AddCaptions);
         Check(running && queue.Count == 3 && queue[2].Job.Quality == 18, "追加高画质并去重");
+        Quality.SelectedIndex = 2;
+        await SubmitCaptions(AddCaptions);
+        Check(queue.Count == 4 && queue[3].Job.Quality == 20 && queue[3].Settings.Contains("较高画质 20"), "中间档位");
+        Check(queue[2].Settings.Contains($"原片   {source.Video.Width}×{source.Video.Height}   ·   参考画质") &&
+            queue[2].Settings.Contains($"输出   {source.Video.Width}×{source.Video.Height}（原始）   ·   高画质 18"), "原片与输出档位");
         Check(StartCaptions.IsEnabled && PauseButton.IsEnabled && RunAllButton.IsEnabled, "运行时操作不可用");
         Nav.SelectedIndex = QueueTab;
         Pause(this, new());
@@ -53,22 +58,25 @@ public partial class MainWindow
         Check(queue[0].State == "等待中" && queue.Skip(1).All(t => t.State == "已完成"),
             "自动接续 " + string.Join(" / ",queue.Select(t => t.State + t.Info)));
         var log = new List<string>();
+        var restored = store.Load<Entry[]>("queue")!;
+        Check(restored.Select(t => t.Settings).SequenceEqual(queue.Select(t => t.Settings)), "恢复任务参数");
         foreach (var entry in queue.Skip(1).Where(t => t.State == "已完成"))
         {
             var actual = (await processor.Inspect(entry.Result)).Video.Kbps;
             observed.TryGetValue(entry, out var rates);
-            log.Add($"{entry.Settings} {rates} ffprobe {actual} {entry.Info}");
+            log.Add($"{entry.Settings} {rates} ffprobe {actual} bytes {new FileInfo(entry.Result).Length} {entry.Info}");
             Check(rates?.Average is int average && rates.Source == Math.Round(source.Video.Kbps) && rates.Target == 0 &&
                 Math.Abs(average - actual) < actual * .1 && entry.Job.Device == device, "码率 " + log.Last());
         }
         var split = older with { Fast = false, Mode = Mode.Split, Device = "cpu", Slice = Slice.HlsTs,
-            Parameter = "3", Bitrate = 1400, Output = Path.Combine(folder, "hls") };
+            Parameter = "3", Quality = 20, Output = Path.Combine(folder, "hls") };
+        int expected = Processor.ExampleKbps(source.Video.Height, 20);
         Nav.SelectedIndex = (int)Mode.Split;
         SubmitJobs([split], true);
         var slice = queue.Last();
         bool target = false, copy = false;
-        slice.PropertyChanged += (_, _) => target |= slice.Rates is { Target: 1400, Average: > 0 }
-            && slice.Settings.Contains("目标 1400 kbps") && slice.Settings.Contains("输出平均");
+        slice.PropertyChanged += (_, _) => target |= slice.Rates is { Average: > 0 } r && r.Target == expected
+            && slice.Settings.Contains($"目标 {expected} kbps") && slice.Settings.Contains("输出平均");
         queue[0].PropertyChanged += (_, _) => copy |= queue[0].Settings.Contains("输出沿用原片");
         var last = split with { Fast = true, Bitrate = 0, Output = Path.Combine(folder,"direct") };
         Nav.SelectedIndex = (int)Mode.Split;

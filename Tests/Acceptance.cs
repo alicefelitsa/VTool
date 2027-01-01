@@ -230,7 +230,7 @@ static class Acceptance
             await Test("hls-presets",async () =>
             {
                 long previous=long.MaxValue;
-                foreach(int q in new[]{18,22,28,32})
+                foreach(int q in new[]{18,20,22,28,32})
                 {
                     var task=j with {Mode=Mode.Split, Slice=Slice.HlsTs, Parameter="2", Quality=q, Audio=""};
                     string result=(await processor.RunTask(task)).Single();
@@ -471,7 +471,7 @@ static class Acceptance
                     Require(rate == fps + "/1", rate);
                 });
             long prev = long.MaxValue;
-            foreach (int q in new[] { 18, 22, 28, 32 })
+            foreach (int q in new[] { 18, 20, 22, 28, 32 })
                 await Test("quality-" + q, async () =>
                 {
                     var file = await Single(j with { Quality = q });

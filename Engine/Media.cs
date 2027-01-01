@@ -62,8 +62,38 @@ public record Job
     public int Position { get; init; } = 3;
 }
 public record VideoRates(int Source, bool Estimated, int Target, int? Average);
+public record VideoSizes(int SourceWidth, int SourceHeight, int OriginalWidth, int OriginalHeight)
+{
+    // Scale from the unrounded input canvas, including side-by-side compositions.
+    public int ScaleWidth { get; init; } = OriginalWidth;
+    public int ScaleHeight { get; init; } = OriginalHeight;
+
+    public int WidthAt(int height) => ScaleHeight > 0
+        ? (int)(((long)ScaleWidth * height + ScaleHeight) / (2L * ScaleHeight)) * 2 : 0;
+
+    public static VideoSizes For(Job job, Track primary, IEnumerable<Track> inputs)
+    {
+        var (w, h) = (primary.Width, primary.Height);
+        if (job.Fast || job.Captions?.Output == CaptionOutput.Soft) return new(w, h, w, h);
+        if (job.Mode == Mode.Compose && job.Layout is Layout.Join or Layout.Horizontal or Layout.Vertical or Layout.Grid)
+        {
+            int width = (w & ~1) * (job.Layout is Layout.Horizontal or Layout.Grid ? 2 : 1);
+            int height = (h & ~1) * (job.Layout is Layout.Vertical or Layout.Grid ? 2 : 1);
+            if (!job.LimitToSource) return new(w, h, width, height);
+            var size = Processor.CompositeSize(inputs, job.Layout);
+            return new(w, h, size.Width, size.Height) { ScaleWidth = width, ScaleHeight = height };
+        }
+        if (job.Mode == Mode.Trim && job.Crop != "")
+        {
+            var crop = CropArea.Parse(job.Crop, primary);
+            return new(w, h, crop.Width, crop.Height);
+        }
+        return new(w, h, w & ~1, h & ~1) { ScaleWidth = w, ScaleHeight = h };
+    }
+}
 public record Update(double Fraction, string Status)
 {
+    public VideoSizes? Sizes { get; init; }
     public VideoRates? Rates { get; init; }
     public string Pipeline { get; init; } = "";
     public string Diagnostic { get; init; } = "";

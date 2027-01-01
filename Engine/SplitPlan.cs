@@ -10,7 +10,7 @@ public partial class Processor
     };
 
     public static int ExampleKbps(int height, int quality) =>
-        (int)(StandardKbps(height) * (quality switch { 18 => 1.5, 28 => .65, 32 => .45, _ => 1 }));
+        (int)(StandardKbps(height) * (quality switch { 18 => 1.5, 20 => 1.25, 28 => .65, 32 => .45, _ => 1 }));
     public sealed record SplitVariant(int Height, int Kbps, double MB);
     public sealed record SplitPlan(SplitVariant[] Variants, double SharedAudioMB, double PeakAudioKbps)
     {
@@ -48,6 +48,12 @@ public partial class Processor
         Check(double.IsFinite(rate) && rate >= 1 && rate <= 1000000,
             "无法识别有效的原片视频码率，请手动填写或选择其他画质预设。");
         return (int)Math.Round(rate);
+    }
+
+    public static VideoRates InitialRates(Source source, long bytes)
+    {
+        try { return new(SourceKbps(source, bytes), source.Video.Kbps <= 0, 0, 0); }
+        catch (ArgumentException) { return new(0, false, 0, 0); }
     }
 
     public static SplitPlan PlanSplit(Source source, long bytes, Slice slice, string format, int[] heights,

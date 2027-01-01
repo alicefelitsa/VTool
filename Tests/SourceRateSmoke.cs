@@ -12,15 +12,16 @@ public partial class MainWindow
             if(!ok)throw new Exception(message+" "+RateHint.Text);
         }
         var first=assets.Single();
-        Check(ReferenceLevel(1080,4000)=="26" && ReferenceLevel(1080,5200)=="22" &&
-              ReferenceLevel(1080,8000)=="≤18" && ReferenceLevel(1080,1000)=="≥32","reference levels");
+        Check(QualityPresets.ReferenceLevel(1080,4000)=="26" && QualityPresets.ReferenceLevel(1080,5200)=="22" &&
+              QualityPresets.ReferenceLevel(1080,8000)=="≤18" && QualityPresets.ReferenceLevel(1080,1000)=="≥32","reference levels");
+        Check(QualityPresets.ReferenceLevel(1080,6500)=="20" && Processor.ExampleKbps(1080,20)==6500,"quality 20");
         Check(UseSourceRate && pages.Values.All(p=>p.Quality==AutoQuality),"new defaults");
         Nav.SelectedIndex=1;
         Check(Quality.SelectedIndex==0 && Quality.SelectedItem==sourceRateOption,"auto first");
-        for(int i=0;i<4;i++)
+        for(int i=0;i<5;i++)
         {
             Quality.SelectedIndex=i+1;
-            Check(QualityId==i && SelectedQuality==new[]{18,22,28,32}[i],"preset mapping");
+            Check(QualityId==i && SelectedQuality==new[]{18,20,22,28,32}[i],"preset mapping");
         }
         Quality.SelectedIndex=0;
         var wmv=Path.Combine(Path.GetDirectoryName(first.Path)!,"test.wmv");
@@ -36,10 +37,10 @@ public partial class MainWindow
             assets.Remove(sample);
             Files.SelectedItem=first;
         }
-        foreach(var page in pages.Keys.ToArray()) pages[page]=pages[page] with {Quality=1};
-        QualityId=1;
+        foreach(var page in pages.Keys.ToArray()) pages[page]=pages[page] with {Quality=2};
+        QualityId=2;
         Nav.SelectedIndex=0;
-        Check(pages.Values.All(p=>p.Quality==1),"remember explicit standard");
+        Check(pages.Values.All(p=>p.Quality==2),"remember explicit standard");
         var sizes=Resolutions.ToDictionary(c=>(int)c.Tag);
         Check(sizes.Keys.SequenceEqual([0,2160,1440,1080,720,480]),"output height choices");
         int[] VisibleSizes() => sizes.Where(p=>p.Value.Visibility==System.Windows.Visibility.Visible).Select(p=>p.Key).ToArray();
@@ -84,6 +85,13 @@ public partial class MainWindow
         sizes[720].IsChecked=true;
         Crop.Text="0,0,600,480";
         Original("原始(600×480)");
+        Output.Text=folder;
+        Quality.SelectedIndex=2;
+        Enqueue(AddQueueButton,new());
+        Check(queue.Single().Settings.Contains("600×480（原始）") && queue.Single().Job.Quality==20,"crop snapshot");
+        var trimmed=await processor.RunTask(queue.Single().Job with {Device="cpu"});
+        Check((await processor.Inspect(trimmed.Single())).Video is {Width:600,Height:480},"crop actual");
+        queue.Clear();
         Check(SelectedHeight==0 && sizes[480].Visibility==System.Windows.Visibility.Collapsed,"crop limit");
         Crop.Clear();
         Check(sizes[720].Visibility==System.Windows.Visibility.Visible,"restore crop height");
@@ -113,6 +121,9 @@ public partial class MainWindow
             Nav.SelectedIndex=tab;
             ResetPage(this,new());
             Check(UseSourceRate && Quality.SelectedIndex==0 && Quality.IsEnabled && SelectedHeight==0,"reset "+mode);
+            Quality.SelectedIndex=2;
+            Check(SelectedQuality==20 && RateHint.Text.Contains("介于高画质"),"quality hint "+mode);
+            Quality.SelectedIndex=0;
             sizes[480].IsChecked=true;
             Enqueue(AddQueueButton,new());
             Check(queue.All(e=>e.Job.Heights.SequenceEqual([480])),"single resolution snapshot "+mode);
@@ -121,7 +132,10 @@ public partial class MainWindow
             var task=queue[0].Job with {Device="cpu"};
             var output=await processor.RunTask(task);
             if(tab==3) Original("原始(1280×720)");
-            Check((await processor.Inspect(output.Single())).Video.Height==480,"output height "+mode);
+            var actual=(await processor.Inspect(output.Single())).Video;
+            Check(actual.Height==480 && queue[0].Settings.Contains($"{actual.Width}×480（480p）"),"output height "+mode);
+            if(tab==3) Check(queue[0].Sizes is {SourceHeight:1080,OriginalHeight:720},"compose canvas");
+            else Check(queue[1].Settings.Contains("原片   1280×720"),"per job dimensions");
             try { Processor.CheckContainer(task with {Heights=[2160]},first.Source); throw new Exception("upscale allowed"); }
             catch(ArgumentException ex) when(ex.Message.Contains("分辨率")) {}
             queue.Clear();
@@ -133,7 +147,7 @@ public partial class MainWindow
             Files.SelectedItem=asset;
             await Task.Delay(150);
             int kbps=Processor.SourceKbps(asset.Source,asset.Bytes);
-            Check(UseSourceRate && sourceRateOption.Label==$"原片码率 · {ReferenceLevel(asset.Source.Video.Height,kbps)}" &&
+            Check(UseSourceRate && sourceRateOption.Label==$"原片码率 · {QualityPresets.ReferenceLevel(asset.Source.Video.Height,kbps)}" &&
                 BitrateExample.Text==kbps.ToString() && Bitrate.Text=="","auto label");
             Bitrate.BringIntoView();
             await Task.Delay(120);

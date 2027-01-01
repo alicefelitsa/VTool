@@ -168,7 +168,7 @@ public partial class MainWindow
         }
         Nav.SelectedIndex=1;
         Check(TargetBox.IsVisible && TargetPercent==0 && Bitrate.IsEnabled && Quality.IsEnabled,"split quality");
-        QualityId=1;
+        QualityId=2;
         foreach (int type in new[]{0,1})
         {
             SliceType.SelectedIndex=type;
@@ -179,7 +179,7 @@ public partial class MainWindow
             Check(BitrateExample.Text!=example && RateHint.Text.Contains(BitrateExample.Text[3..]+" kbps"),"quality example "+type);
             Check(initial!=RateHint.Text && RateHint.Text.Contains("预计输出大小"),"preset estimate "+type);
             Enqueue(AddQueueButton,new());
-            QualityId=1;
+            QualityId=2;
             Enqueue(AddQueueButton,new());
             Check(queue.Count==2 && queue[0].Job.Quality==18 && queue[1].Job.Quality==22,"distinct presets "+type);
             Bitrate.Text="2100";
