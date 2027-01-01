@@ -506,3 +506,11 @@
 - 新增。Desktop 队列在入队时记录每片尺寸和源视频码率，编码时重新核对，原片和输出分行显示。Engine 采用裁剪区域、合成画布和偶数宽度缩放规则。保留单档输出平均码率，旧记录缺失的信息在重新执行时补充。原片参考画质仅为估算，输出使用实际预设或目标码率及其参考值。QualityPresets、PageOptions、OutputFeedback 和 SplitPlan 统一新增较高画质 20，HLS 按标准的 125% 分配，默认原片码率不变。同步 README 和相关测试。
 - 验证。Windows x64、.NET 10、FFmpeg 8.1.2，Release 构建 0 警告 0 错误。隔离桌面 QueueAppendSmoke 和 SourceRateSmoke 通过，覆盖五档映射、默认及重置、混合分辨率、600×480 裁剪、合成、480p 缩放、队列恢复、烧录、HLS 20 档与直切。19 份输出完整解码通过。9 秒 1080p 同片烧录，18/20/22 档 CPU 成品视频码率为 4835/4192/3598 kbps，Intel UHD Graphics 770 QSV 为 4980/5046/4707 kbps。队列统计和 FFprobe 相差不超过 1 kbps。QSV 的 20 档文件比 18 档大约 1.3%，独立 FFmpeg 复测重现且日志确认 ICQ 参数正确，画质模式不保证体积严格递减。未实测其他显卡、全量验收或在线升级。
 - 发布核验。GitHub 最新稳定版 v0.2.58 标签指向 1f939f9，完整包 389457824 字节，增量包 703081 字节（4 个变更，830 个复用）。两份附件大小和 SHA-256 与本地一致。新版单实例响应正常，834 个运行文件与完整包一致。已永久清理本轮测试目录和本地旧包、增量包，release 仅保留新版运行目录和完整包。
+
+### [v0.2.59](https://github.com/alicefelitsa/VTool/releases/tag/v0.2.59) · 均衡压缩 25
+
+2027-01-02
+
+- 需求与原因。标准 22 与高压缩 28 之间缺少中间档位。用户样片同条件 QSV 烧录实测 25 档比 22 档小 31.35%，抽样 VMAF 为 92.72，介于 94.60 和 90.16 之间。该结果只代表本次样片。
+- 新增。Desktop 的 QualityPresets、PageOptions 和 OutputFeedback 为转码、切片、裁剪、合成及两种字幕硬烧加入「均衡压缩 · 25」。原片码率保持默认，改用独立标记，避免新增预设挤占默认值。Engine/SplitPlan 为 HLS 及码率示例取相邻两档中点，即标准的 82.5%。普通编码使用质量参数 25。同步 README、SourceRateSmoke、QueueAppendSmoke 和 Acceptance。
+- 验证。Windows x64、.NET 10、FFmpeg 8.1.2。Release 构建零警告、零错误。隔离桌面测试通过六档映射、默认与重置、页面切换、两类切片估算、AI 硬烧入队、已有字幕烧录、队列恢复及 HLS 目标码率。9 秒合成短片的 25 档烧录，CPU 和 Intel UHD 770 QSV 平均视频码率分别为 4303、4998 kbps，均与 FFprobe 取整一致。另测六档 CPU 转码及 HLS TS、25 档普通分割、HLS fMP4、裁剪与拼接。首次解码脚本将 fMP4 视频子列表当成音视频入口，改用主列表后 26 个 MP4 与 12 个 HLS 输出全部解码通过。未实测 NVIDIA、AMD 或重跑语音模型、完整验收及在线升级，未改更新逻辑。

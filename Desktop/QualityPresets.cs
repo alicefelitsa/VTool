@@ -4,11 +4,12 @@ namespace Studio;
 
 internal static class QualityPresets
 {
-    public static readonly int[] Levels = [18, 20, 22, 28, 32];
+    public static readonly int[] Levels = [18, 20, 22, 25, 28, 32];
 
     public static string Name(int quality) => quality switch
     {
-        18 => "高画质", 20 => "较高画质", 22 => "标准", 28 => "高压缩", 32 => "小体积", _ => "画质"
+        18 => "高画质", 20 => "较高画质", 22 => "标准", 25 => "均衡压缩",
+        28 => "高压缩", 32 => "小体积", _ => "画质"
     };
 
     // Display only. Interpolate within the same bitrate ladder used by the HLS presets.

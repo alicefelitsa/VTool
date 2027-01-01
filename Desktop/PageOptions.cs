@@ -6,12 +6,12 @@ namespace Studio;
 
 public partial class MainWindow
 {
-    const int AutoQuality = 5;
-    // Map preset IDs (18/20/22/28/32/auto) even though auto is first in the menu.
+    // The first menu item uses the source rate. Other IDs index QualityPresets.Levels.
+    const int AutoQuality = -1;
     int QualityId
     {
-        get => Quality.SelectedIndex == 0 ? AutoQuality : Quality.SelectedIndex - 1;
-        set => Quality.SelectedIndex = value switch { AutoQuality => 0, >= 0 and < AutoQuality => value + 1, _ => 0 };
+        get => Quality.SelectedIndex <= 0 ? AutoQuality : Quality.SelectedIndex - 1;
+        set => Quality.SelectedIndex = value >= 0 && value < QualityPresets.Levels.Length ? value + 1 : 0;
     }
 
 

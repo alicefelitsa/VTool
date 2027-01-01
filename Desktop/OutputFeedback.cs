@@ -25,7 +25,7 @@ public partial class MainWindow
     readonly SourceRateOption sourceRateOption = new();
     static readonly int[] targets = [0, 90, 70, 50, 30];
     readonly DispatcherTimer addedTimer = new() { Interval = TimeSpan.FromSeconds(3) };
-    int SelectedQuality => QualityId is >= 0 and < AutoQuality ? QualityPresets.Levels[QualityId] : 22;
+    int SelectedQuality => QualityId == AutoQuality ? 22 : QualityPresets.Levels[QualityId];
     bool UseSourceRate => QualityId == AutoQuality && Fast.IsChecked != true &&
         TargetPercent == 0 && string.IsNullOrWhiteSpace(Bitrate.Text);
     static string SourceRateLabel(Asset asset) =>
@@ -375,6 +375,7 @@ public partial class MainWindow
             18 => "高画质优先保留细节，文件可能比原片大。",
             20 => "介于高画质和标准之间，文件大小取决于画面和编码器。",
             22 => "标准兼顾画质和体积，降分辨率不保证变小。",
+            25 => "均衡压缩比标准更省空间，比高压缩保留更多细节。",
             28 => "高压缩可减小体积，细节会有损失。",
             _ => "小体积优先，快速运动时可能出现色块。"
         };

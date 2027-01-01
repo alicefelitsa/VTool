@@ -10,7 +10,7 @@ public partial class Processor
     };
 
     public static int ExampleKbps(int height, int quality) =>
-        (int)(StandardKbps(height) * (quality switch { 18 => 1.5, 20 => 1.25, 28 => .65, 32 => .45, _ => 1 }));
+        (int)(StandardKbps(height) * (quality switch { 18 => 1.5, 20 => 1.25, 25 => .825, 28 => .65, 32 => .45, _ => 1 }));
     public sealed record SplitVariant(int Height, int Kbps, double MB);
     public sealed record SplitPlan(SplitVariant[] Variants, double SharedAudioMB, double PeakAudioKbps)
     {

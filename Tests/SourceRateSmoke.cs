@@ -15,14 +15,32 @@ public partial class MainWindow
         Check(QualityPresets.ReferenceLevel(1080,4000)=="26" && QualityPresets.ReferenceLevel(1080,5200)=="22" &&
               QualityPresets.ReferenceLevel(1080,8000)=="≤18" && QualityPresets.ReferenceLevel(1080,1000)=="≥32","reference levels");
         Check(QualityPresets.ReferenceLevel(1080,6500)=="20" && Processor.ExampleKbps(1080,20)==6500,"quality 20");
+        Check(QualityPresets.ReferenceLevel(1080,4290)=="25" && Processor.ExampleKbps(1080,25)==4290,"quality 25");
         Check(UseSourceRate && pages.Values.All(p=>p.Quality==AutoQuality),"new defaults");
         Nav.SelectedIndex=1;
         Check(Quality.SelectedIndex==0 && Quality.SelectedItem==sourceRateOption,"auto first");
-        for(int i=0;i<5;i++)
+        int[] levels=[18,20,22,25,28,32];
+        Check(Quality.Items.Count==levels.Length+1 && Quality.Items[4].ToString()=="均衡压缩 · 25","preset menu");
+        for(int i=0;i<levels.Length;i++)
         {
             Quality.SelectedIndex=i+1;
-            Check(QualityId==i && SelectedQuality==new[]{18,20,22,28,32}[i],"preset mapping");
+            Check(QualityId==i && SelectedQuality==levels[i] && !UseSourceRate,"preset mapping");
         }
+        Quality.SelectedIndex=4;
+        foreach(int kind in new[]{1,0})
+        {
+            SliceType.SelectedIndex=kind;
+            Check(SelectedQuality==25 && RateHint.Text.Contains("4290 kbps"),"split estimate "+kind);
+        }
+        Nav.SelectedIndex=CaptionTab;
+        CaptionFormat.SelectedIndex=2;
+        Quality.SelectedIndex=4;
+        Output.Text=folder;
+        await SubmitCaptions(AddCaptions);
+        Check(queue.Single().Job is {Quality:25, Bitrate:0, Burn:true, Captions.Output:CaptionOutput.Burn},"AI burn preset");
+        queue.Clear();
+        Nav.SelectedIndex=1;
+        Check(SelectedQuality==25,"split restore");
         Quality.SelectedIndex=0;
         var wmv=Path.Combine(Path.GetDirectoryName(first.Path)!,"test.wmv");
         if(File.Exists(wmv))
@@ -123,6 +141,12 @@ public partial class MainWindow
             Check(UseSourceRate && Quality.SelectedIndex==0 && Quality.IsEnabled && SelectedHeight==0,"reset "+mode);
             Quality.SelectedIndex=2;
             Check(SelectedQuality==20 && RateHint.Text.Contains("介于高画质"),"quality hint "+mode);
+            Quality.SelectedIndex=4;
+            Check(SelectedQuality==25 && RateHint.Text.Contains("均衡压缩"),"balanced hint "+mode);
+            Enqueue(AddQueueButton,new());
+            Check(queue.Count==(tab==3?1:2) && queue.All(e=>e.Job is {Quality:25, Bitrate:0} &&
+                e.Settings.Contains("均衡压缩 25")),"balanced snapshot "+mode);
+            queue.Clear();
             Quality.SelectedIndex=0;
             sizes[480].IsChecked=true;
             Enqueue(AddQueueButton,new());

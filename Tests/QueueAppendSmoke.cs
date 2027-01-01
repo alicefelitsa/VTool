@@ -36,6 +36,10 @@ public partial class MainWindow
         Quality.SelectedIndex = 2;
         await SubmitCaptions(AddCaptions);
         Check(queue.Count == 4 && queue[3].Job.Quality == 20 && queue[3].Settings.Contains("较高画质 20"), "中间档位");
+        Quality.SelectedIndex = 4;
+        await SubmitCaptions(AddCaptions);
+        Check(queue.Count == 5 && queue[4].Job is { Quality: 25, Bitrate: 0 } &&
+            queue[4].Settings.Contains("均衡压缩 25"), "均衡压缩烧录");
         Check(queue[2].Settings.Contains($"原片   {source.Video.Width}×{source.Video.Height}   ·   参考画质") &&
             queue[2].Settings.Contains($"输出   {source.Video.Width}×{source.Video.Height}（原始）   ·   高画质 18"), "原片与输出档位");
         Check(StartCaptions.IsEnabled && PauseButton.IsEnabled && RunAllButton.IsEnabled, "运行时操作不可用");
@@ -69,8 +73,8 @@ public partial class MainWindow
                 Math.Abs(average - actual) < actual * .1 && entry.Job.Device == device, "码率 " + log.Last());
         }
         var split = older with { Fast = false, Mode = Mode.Split, Device = "cpu", Slice = Slice.HlsTs,
-            Parameter = "3", Quality = 20, Output = Path.Combine(folder, "hls") };
-        int expected = Processor.ExampleKbps(source.Video.Height, 20);
+            Parameter = "3", Quality = 25, Output = Path.Combine(folder, "hls") };
+        int expected = Processor.ExampleKbps(source.Video.Height, split.Quality);
         Nav.SelectedIndex = (int)Mode.Split;
         SubmitJobs([split], true);
         var slice = queue.Last();
