@@ -44,6 +44,7 @@ public partial class MainWindow
         var initialHeight = Height;
         for (int i=3; i<100; i++) assets.Add(new Asset(first.Source));
         Files.SelectAll();
+        Quality.SelectedIndex=1;
         foreach (var width in new[] { MinWidth, initialWidth })
         {
             Width=width;
@@ -69,6 +70,7 @@ public partial class MainWindow
         UpdateLayout();
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         int prompts = 0, confirmations = 0, rejected = 0;
+        double? confirmationHeight = null;
         string? error = null;
         bool confirmApply = false;
         void Apply(bool confirm)
@@ -88,11 +90,15 @@ public partial class MainWindow
                 if (dialog.ApplyScope.IsVisible)
                 {
                     confirmations++;
-                    var others = JobInputs().Where(a=>a!=previewAsset).Select(a=>a.Name).ToArray();
-                    Check(dialog.ApplySource.Text==previewAsset?.Name &&
-                        dialog.ApplyTargets.Text==string.Join(Environment.NewLine,others) &&
-                        dialog.ApplyRange.Text.Contains(others.Length.ToString()) &&
+                    bool all = JobInputs().Count==assets.Count;
+                    confirmationHeight ??= dialog.ActualHeight;
+                    Check(dialog.ActualHeight==confirmationHeight && dialog.ActualHeight<210 &&
+                        dialog.ApplySource.Text==previewAsset?.Name && Equals(dialog.ApplySource.ToolTip,previewAsset?.Path) &&
+                        dialog.ApplyRange.Text==(all ? "所有视频将使用" : "已勾选的视频将使用") &&
+                        dialog.Details.Text=="将覆盖下列视频在本页的设置。已加入队列的任务不受影响。" &&
                         Equals(dialog.ConfirmButton.Content,"确认应用") && !dialog.ConfirmButton.IsDefault,"apply scope");
+                    if (confirmations <= 3)
+                        CaptureWindow(dialog, Path.Combine(folder,$"apply-{JobInputs().Count}.png"));
                     if (!confirmApply) dialog.DialogResult=false;
                     else dialog.ConfirmButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
                     return;
@@ -117,7 +123,38 @@ public partial class MainWindow
             catch (Exception ex) { error = ex.Message; dialog.DialogResult = false; }
         };
         timer.Start();
+        ResetPage(this,new());
         CheckFiles([first,second]);
+        Check(!ApplyParameters.IsVisible,"same source presets");
+        async Task CheckAction(bool visible, string edit)
+        {
+            await Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.Background);
+            Check(ApplyParameters.IsVisible==visible,edit);
+        }
+        ExportName.Text="Example";
+        await CheckAction(true,"custom name");
+        ExportName.Text="";
+        await CheckAction(false,"clear custom name");
+        Fallback.IsChecked=false;
+        await CheckAction(true,"toggle");
+        Fallback.IsChecked=true;
+        await CheckAction(false,"restore toggle");
+        Quality.SelectedIndex=1;
+        await CheckAction(true,"quality changed");
+        Apply(false);
+        CheckFiles(assets);
+        Apply(false);
+        for (int i=3; i<100; i++) assets.Add(new Asset(first.Source));
+        CheckFiles(assets);
+        Quality.SelectedIndex=1;
+        Apply(true);
+        Check(!ApplyParameters.IsVisible && confirmations==3 && assets.Skip(1).All(a=>EditorOptions(a).Quality==0) && queue.Count==0,
+            "100 checked videos, 99 recipients, fixed dialog height");
+        ResetPage(this,new());
+        await CheckAction(true,"reset differs");
+        Apply(true);
+        CheckFiles([first,second]);
+        while (assets.Count>3) assets.RemoveAt(assets.Count-1);
         await EnqueueVideo(false);
         Check(prompts==0 && queue.Count==2,"same presets on different sources "+error);
         queue.Clear();
@@ -237,13 +274,19 @@ public partial class MainWindow
             Apply(false);
             Check(confirmations==priorConfirmations+1 && EditorOptions(third).Quality==3,"cancel apply "+tab);
             Apply(true);
-            Check(confirmations==priorConfirmations+2 && EditorOptions(second)==excluded && queue.Count==0,"apply targets "+tab);
+            Check(!ApplyParameters.IsVisible && confirmations==priorConfirmations+2 && EditorOptions(second)==excluded && queue.Count==0,"apply targets "+tab);
+            CheckFiles(assets);
+            Check(ApplyParameters.IsVisible,"new checked video differs "+tab);
+            CheckFiles([first,third]);
+            Check(!ApplyParameters.IsVisible,"restore original selection "+tab);
             Files.SelectedItem=third;
             Check(Quality.SelectedIndex==1 && Format.SelectedIndex==1 && third.EditorLabel==System.Windows.Visibility.Visible &&
                 first.EditorLabel==System.Windows.Visibility.Collapsed,"applied editor "+tab);
+            await CheckAction(false,"switch to synchronized video "+tab);
             await Submit();
             Check(prompts==originalPrompts && queue.Count==2 && queue.All(e=>e.Job.Quality==18),"direct enqueue "+tab);
             Quality.SelectedIndex=4;
+            await CheckAction(true,"new edit "+tab);
             share=null;
             await Submit();
             Check(prompts==originalPrompts+1 && queue.Count==2,"prompt after individual edit "+tab);

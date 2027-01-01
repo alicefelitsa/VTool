@@ -92,16 +92,19 @@ public partial class MainWindow
         ResetPage(sender,e);
     }
 
+    static void CaptureWindow(Window window, string path)
+    {
+        window.UpdateLayout();
+        var bmp=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);
+        bmp.Render(window);
+        var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
+        using var f=File.Create(path);png.Save(f);
+    }
+
     partial void HookSmoke(){
         Loaded+=async(_,_)=>{
             string folder=Storage.Home;
-            void Capture(string name){
-                UpdateLayout();
-                var bmp=new RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,PixelFormats.Pbgra32);
-                bmp.Render(this);
-                var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
-                using var f=File.Create(Path.Combine(folder,name+".png"));png.Save(f);
-            }
+            void Capture(string name) => CaptureWindow(this,Path.Combine(folder,name+".png"));
             try{
                 if(Environment.GetEnvironmentVariable("VTOOL_SHORTCUT_TEST")=="1")
                 {

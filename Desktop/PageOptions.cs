@@ -92,6 +92,30 @@ public partial class MainWindow
         RefreshOptions();
     }
 
+    bool SettingsDiffer(IEnumerable<PageOptions> settings)
+    {
+        using var it = settings.GetEnumerator();
+        if (!it.MoveNext()) return false;
+        var first = BatchKey(it.Current);
+        while (it.MoveNext())
+            if (!first.Equals(BatchKey(it.Current))) return true;
+        return false;
+    }
+
+    void RefreshApplyAction()
+    {
+        if (applyingPage || closing) return;
+        bool available = !Grouped && assets.Count(a => a.Included) > 1;
+        if (available)
+        {
+            // The editor is saved only when switching videos or submitting.
+            available = SettingsDiffer(assets.Where(a => a.Included)
+                .Select(a => a == previewAsset ? CapturePage() : EditorOptions(a)));
+        }
+        ShowIt(ApplyParameters, available);
+        ApplyParameters.IsEnabled = available && previewAsset?.Included == true && !checkingCopies && importsActive == 0;
+    }
+
     async void ApplyCurrentParameters(object sender, RoutedEventArgs e)
     {
         try { await ApplyToChecked(); }
@@ -144,10 +168,7 @@ public partial class MainWindow
             }
         }
 
-        var repeated = inputs.GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
-            .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        string Label(Asset asset) => repeated.Contains(asset.Name) ? asset.Path : asset.Name;
-        var dialog = PromptDialog.ApplySettings(Label(source), targets.Select(Label).ToArray());
+        var dialog = PromptDialog.ApplySettings(source.Name, source.Path, inputs.Count == assets.Count);
         dialog.Owner = this;
         if (dialog.ShowDialog() != true || closing) return;
         foreach (var target in targets)
@@ -159,6 +180,7 @@ public partial class MainWindow
                     : settings;
         }
         ClearAdded();
+        RefreshApplyAction();
         UpdateRateHint();
         Status.Text = $"已将「{source.Name}」的参数应用到其他 {targets.Length} 个视频";
     }

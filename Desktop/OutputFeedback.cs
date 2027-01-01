@@ -54,6 +54,25 @@ public partial class MainWindow
         Encrypt.Checked += (_, _) => UpdateRateHint();
         Encrypt.Unchecked += (_, _) => UpdateRateHint();
         assets.CollectionChanged += (_, _) => UpdateRateHint();
+        // Selection changes can temporarily clear a combo or a radio group. Compare once after the edit.
+        bool scheduled = false;
+        void Edited(object sender, RoutedEventArgs e)
+        {
+            if (scheduled || applyingPage || closing) return;
+            scheduled = true;
+            Dispatcher.InvokeAsync(() =>
+            {
+                scheduled = false;
+                RefreshApplyAction();
+            }, DispatcherPriority.DataBind);
+        }
+        foreach (var panel in new UIElement[] { Options, CaptionPanel })
+        {
+            panel.AddHandler(TextBoxBase.TextChangedEvent, new TextChangedEventHandler(Edited), true);
+            panel.AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler(Edited), true);
+            panel.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler(Edited), true);
+            panel.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler(Edited), true);
+        }
         Tasks.SelectionChanged += (_, _) => UpdateSelection();
         addedTimer.Tick += (_, _) => ClearAdded();
         RefreshQueueBadge();

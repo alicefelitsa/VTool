@@ -481,7 +481,7 @@ public partial class MainWindow : Window
         refreshingChecks = true;
         try { CheckAllFiles.IsChecked = included == 0 ? false : included == assets.Count ? true : null; }
         finally { refreshingChecks = false; }
-        ShowIt(ApplyParameters, !Grouped && included > 1);
+        RefreshApplyAction();
         ApplyParameters.ToolTip = previewAsset?.Included == true
             ? $"将「{previewAsset.Name}」的本页参数应用到其他 {included - 1} 个已勾选视频。"
             : "请点击一个已勾选视频的文件名，选择参数来源。";
@@ -655,18 +655,14 @@ public partial class MainWindow : Window
                 throw new ArgumentException(LayoutLabel.Text);
             SaveEditor();
             var options = inputs.Select(EditorOptions).ToArray();
-            if (!Grouped && options.Length > 1)
+            if (!Grouped && options.Length > 1 && SettingsDiffer(options))
             {
-                var key = BatchKey(options[0]);
-                if (options.Skip(1).Any(p => !key.Equals(BatchKey(p))))
-                {
-                    int current = inputs.IndexOf(previewAsset!);
-                    int source = Math.Max(0, current);
-                    var dialog = PromptDialog.Batch(inputs.Count, inputs[source].Name, inputs[source].Path, current >= 0, start);
-                    dialog.Owner = this;
-                    if (dialog.ShowDialog() != true || closing) return;
-                    if (dialog.UseShared.IsChecked == true) Array.Fill(options, options[source]);
-                }
+                int current = inputs.IndexOf(previewAsset!);
+                int source = Math.Max(0, current);
+                var dialog = PromptDialog.Batch(inputs.Count, inputs[source].Name, inputs[source].Path, current >= 0, start);
+                dialog.Owner = this;
+                if (dialog.ShowDialog() != true || closing) return;
+                if (dialog.UseShared.IsChecked == true) Array.Fill(options, options[source]);
             }
             var pending = new List<Job>();
             for (int i = 0; i < inputs.Count; i++)
