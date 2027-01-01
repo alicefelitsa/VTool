@@ -41,6 +41,40 @@ static class CaptionFusionTests
             throw new Exception("cancel");
         }
         catch (OperationCanceledException) { }
+        JapaneseTurns();
         Console.WriteLine("PASS speech fusion recovery, alignment, voting, duplicates, noise and cancellation");
+    }
+
+    static void JapaneseTurns()
+    {
+        var clock=new CaptionTiming();
+        clock.Observe("whisper_vad: vad_segment_info: orig_start: 2.00, orig_end: 2.60, vad_start: 0.00, vad_end: 0.60");
+        List<Cue> Refine(List<Cue> lines,List<Cue> turbo) =>
+            CaptionFusion.RefineJapanese(lines,turbo,clock,default);
+        var first=new Cue(0,1100,"待ってください"){Confidence=.90};
+        var second=first with {Start=2100,End=3200};
+        var last=new Cue(4500,6800,"次の駅で降ります");
+        if (!Refine([first,last],[first,second,last]).SequenceEqual([first,second,last]) ||
+            Refine([first,last],[second,last]).Count!=2 ||
+            Refine([first,last],[first,second with {Confidence=.35},last]).Count!=2)
+            throw new Exception("genuine repetition vs shifted or weak reading");
+        var echo=new Cue(0,1100,"ネコ");
+        var voiced=new Cue(2000,2900,"ねこ");
+        if (Refine([echo,voiced],[]).Single()!=voiced ||
+            Refine([first,new(1500,2400,"あっはっは"),last],[]).Count!=2 ||
+            Refine([first,new(1500,2400,"あっはっは、よかった"),last],[]).Count!=3)
+            throw new Exception("timed echoes or laughter inside a sentence");
+        var grouped=new Cue(3100,6100,"はい、次の駅で降ります"){Confidence=.92};
+        var prefix=Refine([first,last],[first,grouped]);
+        if (prefix.Count!=3 || prefix[1].Text!="はい" || prefix[1].End>last.Start ||
+            Refine([first,last],[first,grouped with {Text="はい、違う話です"}]).Count!=2)
+            throw new Exception("turn separated from the following clause");
+        var left=first with {End=2800};
+        var reply=new Cue(2300,3300,"了解です"){Confidence=.88};
+        var fixedLines=Refine([left,last],[first with {End=2300},reply,last]);
+        if (fixedLines.Count!=3 || fixedLines[0].End!=2400 || fixedLines[1].Start!=2400 ||
+            fixedLines[1].End!=3300 || fixedLines[2]!=last ||
+            Refine([left,last],[first,reply with {End=2500},last]).Count!=2)
+            throw new Exception("readable answer on the tail of a longer line");
     }
 }

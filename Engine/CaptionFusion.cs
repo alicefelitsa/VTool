@@ -3,7 +3,7 @@ using System.Text.Json;
 
 namespace VideoEngine;
 
-internal static class CaptionFusion
+internal static partial class CaptionFusion
 {
     internal static double Confidence(JsonElement item)
     {
@@ -155,7 +155,8 @@ internal static class CaptionFusion
 public partial class Processor
 {
     internal static async Task<List<Cue>> FuseCaptions(string dir,string model,string threads,string language,
-        List<Cue> turbo,List<Cue> large,CaptionTiming clock,Action<double,string> report,CancellationToken ct)
+        List<Cue> turbo,List<Cue> large,CaptionTiming clock,Action<double,string> report,CancellationToken ct,
+        bool japaneseWindows=false)
     {
         if (large.Count==0 || turbo.Count==0) return large.Count==0 ? turbo : large;
         var plan=CaptionFusion.Align(turbo,large,clock,ct);
@@ -189,6 +190,7 @@ public partial class Processor
                 CaptionFusion.Resolve(plan,batch[i],doc.RootElement.GetProperty("transcription"));
             }
         }
-        return CaptionFusion.Finish(plan);
+        var lines=CaptionFusion.Finish(plan);
+        return japaneseWindows ? CaptionFusion.RefineJapanese(lines,turbo,clock,ct) : lines;
     }
 }

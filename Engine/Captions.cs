@@ -230,7 +230,7 @@ public partial class Processor
                     cues.Count==0 ? languageHint : language,probe.Restart(),true);
                 if (cues.Count==0) language=secondLanguage;
                 Report(.44,"对齐两组字幕");
-                cues = await FuseCaptions(dir,Models.LargeV2Path,threads,language,cues,other,probe,Report,ct);
+                cues = await FuseCaptions(dir,Models.LargeV2Path,threads,language,cues,other,probe,Report,ct,windowed);
             }
             Check(cues.Count>0,"没有识别到有效对白，请检查音轨和语言，或关闭人声检测重试。");
             if (opt.NeedsTranslation(language))
