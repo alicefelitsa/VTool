@@ -188,7 +188,18 @@ public partial class MainWindow
     async Task ProbeCopyAsync(Asset asset,string format,string audio)
     {
         probingCopy=true;
-        await Task.Yield();
+        try
+        {
+            await Task.Yield();
+            await ReadCopyIssue(asset,format,audio);
+        }
+        finally { probingCopy=false; }
+        if (!lifetime.IsCancellationRequested) UpdateCopyStatus();
+    }
+
+    async Task<string> ReadCopyIssue(Asset asset, string format, string audio)
+    {
+        if (asset.CopyResults.TryGetValue((format,audio),out var cached)) return cached;
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
         string result="";
@@ -196,15 +207,46 @@ public partial class MainWindow
         catch (ArgumentException ex) { result=ex.Message; }
         catch (OperationCanceledException) { result="检测无损复制超时，请重新导入素材。"; }
         catch (Exception ex) when (ex is System.IO.IOException or System.IO.InvalidDataException or System.ComponentModel.Win32Exception) { result=$"无法确认音视频可无损封装为 {format.ToUpperInvariant()}，请转码或更换封装格式。"; }
-        finally { probingCopy=false; }
-        if (lifetime.IsCancellationRequested) return;
-        asset.CopyResults[(format,audio)]=result;
-        UpdateCopyStatus();
+        return asset.CopyResults[(format,audio)] = result;
+    }
+
+    bool checkingCopies;
+
+    // A shared copy request can target videos whose own settings never needed a remux probe.
+    async Task<bool> CheckPendingCopies(IReadOnlyList<Asset> inputs, List<Job> pending)
+    {
+        if (!pending.Any(j => j.Fast)) return true;
+        checkingCopies = true;
+        UpdateSubmitActions();
+        try
+        {
+            for (int i = 0; i < pending.Count; i++)
+            {
+                var job = pending[i];
+                if (!job.Fast || job.Mode == Mode.Split && job.Slice is Slice.HlsTs or Slice.HlsMp4) continue;
+                var asset = inputs[i];
+                var issue = await ReadCopyIssue(asset, job.Format, job.Audio);
+                if (closing || lifetime.IsCancellationRequested) return false;
+                if (issue.Length > 0)
+                {
+                    Status.Text = RateHint.Text = $"{asset.Name} · {issue}";
+                    return false;
+                }
+            }
+            if (inputs.SequenceEqual(JobInputs())) return true;
+            Status.Text = "勾选的素材已变化，请重新提交。";
+            return false;
+        }
+        finally
+        {
+            checkingCopies = false;
+            if (!closing) UpdateSubmitActions();
+        }
     }
 
     void UpdateSubmitActions()
     {
-        bool empty = importsActive > 0 || !assets.Any(a => a.Included);
+        bool empty = checkingCopies || importsActive > 0 || !assets.Any(a => a.Included);
         AddCaptions.IsEnabled = StartCaptions.IsEnabled = !empty;
         bool blocked = empty || (previewAsset?.Included == true && Fast.IsChecked == true && !Fast.IsEnabled);
         AddQueueButton.IsEnabled = !blocked;

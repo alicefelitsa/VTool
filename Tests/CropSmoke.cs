@@ -45,7 +45,7 @@ public partial class MainWindow
         assets.Add(new Asset(a.Source with {Path=second}));
         ExportName.Text="批量";
         CheckFiles(assets);
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         Enqueue(AddQueueButton,new());
         Enqueue(AddQueueButton,new());
         Check(queue.Select(q=>q.Job.OutputName).SequenceEqual(new[]{"批量_001","批量_002"}),"batch names and dedup");
@@ -80,7 +80,8 @@ public partial class MainWindow
         var small=a.Source.Video with {Width=320,Height=180};
         assets.Add(new Asset(a.Source with {Tracks=[small]}));
         CheckFiles(assets);
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
+        await EnqueueVideo(false);
         Check(queue.Count==0 && Status.Text.Contains("320×180"),"reject entire mixed-size batch");
         assets.RemoveAt(1);
         Width=MinWidth;Height=MinHeight;ThemeClick(this,new());await Task.Delay(350);

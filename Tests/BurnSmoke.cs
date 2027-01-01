@@ -106,7 +106,7 @@ public partial class MainWindow
         ExportName.Text = "Styled";
         for (int n = 0; n < 150 && !Device.IsEnabled; n++) await Task.Delay(100);
         Device.SelectedIndex = 1;
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         await SubmitCaptions(StartCaptions);
         for (int i = 0; i < 600 && running; i++) await Task.Delay(100);
         Check(!running && !requested && queue.Count == 4 && queue.Skip(2).All(t => t.State == "已完成" &&
@@ -149,7 +149,7 @@ public partial class MainWindow
             Format.SelectedIndex == 0 && Codec.SelectedIndex == 0 && ExportName.Text=="" &&
             UseSourceRate && SelectedHeight==0 && lower.IsVisible,"defaults");
         capture("burn-default");
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==2,"enqueue");
         for (int i=0;i<assets.Count;i++)
@@ -159,7 +159,7 @@ public partial class MainWindow
                 job.Heights.SequenceEqual(new[]{0}) && job.Bitrate==Processor.SourceKbps(assets[i].Source,assets[i].Bytes),
                 "per-file rate, resolution and audio");
         }
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         QueueCaptions(StartCaptions,new());
         await Finish();
         Nav.SelectedIndex = CaptionTab;
@@ -167,7 +167,7 @@ public partial class MainWindow
             !CaptionFormat.Text.Contains("SRT"), "video only");
         Format.SelectedIndex = 3;
         Codec.SelectedIndex = 2;
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==2 && RateHint.Text.Contains("AV1"),"invalid codec/container");
         Format.SelectedIndex = 1;
@@ -181,7 +181,7 @@ public partial class MainWindow
         ExportName.Text = "测试.mkv";
         SizeTarget.SelectedIndex = 1;
         Check(!Quality.IsEnabled && !Bitrate.IsEnabled,"size priority");
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==4 && queue[2].Job.Bitrate==Estimate(assets[0],"all").Rate(TargetPercent,"mkv"),"size budget");
         queue.RemoveAt(3);
@@ -192,7 +192,7 @@ public partial class MainWindow
         Quality.SelectedIndex = 1;
         CaptionFormat.SelectedIndex = 1;
         Check(!VideoSettings.IsVisible,"soft hide");
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==4 && queue[2].Job.Captions?.Output==CaptionOutput.Soft &&
             !queue[2].Job.Burn && queue[2].Job.OutputName=="","soft isolation");
@@ -207,7 +207,7 @@ public partial class MainWindow
         Quality.BringIntoView();
         UpdateLayout();
         capture("burn-settings");
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         QueueCaptions(AddCaptions,new());
         var custom = queue[2].Job;
         Check(queue.Count==4 && custom.OutputName=="测试_001" && custom.Quality==18 && custom.Bitrate==0 &&

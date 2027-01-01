@@ -18,6 +18,14 @@
       <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="230" Margin="0,14,0,20">
         <TextBlock x:Name="Details" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" LineHeight="21"/>
       </ScrollViewer>
+      <StackPanel x:Name="BatchOptions" Visibility="Collapsed" Margin="0,-8,0,18">
+        <RadioButton x:Name="UseIndividual" Content="使用每个视频各自的参数" IsChecked="True"/>
+        <RadioButton x:Name="UseShared" Margin="0,12,0,3"/>
+        <TextBlock x:Name="BatchSource" Foreground="{DynamicResource BlueInk}" Margin="21,2,0,0"
+                   TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="仅本次提交生效，保留每个视频原来的设置。" Foreground="{DynamicResource Sub}"
+                   Margin="0,16,0,0" TextWrapping="Wrap" FontSize="12"/>
+      </StackPanel>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
         <Button x:Name="CancelButton" Content="取消" IsCancel="True" MinWidth="72"/>
         <Button x:Name="ConfirmButton" Content="确定" MinWidth="72" Style="{StaticResource Primary}" Background="{DynamicResource Brand}" Foreground="White" Margin="0" Click="Confirm"/>

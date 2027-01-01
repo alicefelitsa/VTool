@@ -5,6 +5,14 @@ namespace Studio;
 
 public partial class MainWindow
 {
+    // Fixtures outside the chooser tests start with matching settings.
+    void SetMatchingTestOptions()
+    {
+        if (Grouped) return;
+        var settings = CapturePage();
+        foreach (var item in JobInputs()) item.Settings[EditorKey] = settings;
+    }
+
     async Task SelectionSmoke(string folder, Action<string> capture)
     {
         void Check(bool ok, string label)
@@ -47,8 +55,8 @@ public partial class MainWindow
             CheckFiles(assets);
             UpdateLayout();
             double right=SliceCount.TranslatePoint(new(),AssetHeader).X + SliceCount.ActualWidth;
-            Check(SyncOptions.IsVisible && SliceCount.Text.Contains("100") &&
-                right < SyncOptions.TranslatePoint(new(),AssetHeader).X &&
+            Check(SliceCount.Text.Contains("100") &&
+                right < AssetUp.TranslatePoint(new(),AssetHeader).X &&
                 Files.TranslatePoint(new(),AssetHeader).Y==listTop,"single header row " + width);
             capture("header-"+width);
         }
@@ -57,15 +65,48 @@ public partial class MainWindow
         CheckFiles([]);
         while (assets.Count>3) assets.RemoveAt(assets.Count-1);
         UpdateLayout();
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        int prompts = 0;
+        bool? share = false;
+        bool start = false;
+        string? error = null;
+        timer.Tick += (_,_) =>
+        {
+            var dialog = OwnedWindows.OfType<PromptDialog>().FirstOrDefault(d => d.IsVisible);
+            if (dialog == null) return;
+            try
+            {
+                prompts++;
+                Check(dialog.BatchOptions.IsVisible && dialog.UseIndividual.IsChecked == true &&
+                    dialog.UseShared.IsChecked == false && dialog.ConfirmButton.IsDefault, "default " + dialog.Details.Text);
+                Check(Equals(dialog.ConfirmButton.Content,start ? "开始处理" : "加入队列"), "submit label");
+                var source = previewAsset?.Included == true ? previewAsset : JobInputs().First();
+                Check(Equals(dialog.BatchSource.ToolTip,source.Path) && dialog.BatchSource.Text.Contains(source.Name), "source");
+                if (share == null) { dialog.DialogResult = false; return; }
+                if (share.Value) dialog.UseShared.IsChecked = true;
+                dialog.ConfirmButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            }
+            catch (Exception ex) { error = ex.Message; dialog.DialogResult = false; }
+        };
+        timer.Start();
+        CheckFiles([first,second]);
+        await EnqueueVideo(false);
+        Check(prompts==0 && queue.Count==2,"same presets on different sources "+error);
+        queue.Clear();
+        var sample = new PageOptions { Audio=5, AudioIds=[1,2], Rate="4200" };
+        Check(BatchKey(sample).Equals(BatchKey(sample with { AudioIds=[1,2], Quality=3, Seconds="9" })) &&
+            !BatchKey(sample).Equals(BatchKey(sample with { AudioIds=[1] })), "active fields only");
         foreach (int tab in new[] { 0, 1, 2, 3, CaptionTab })
         {
             Nav.SelectedIndex = tab;
             if (tab == 3) LayoutMode.SelectedIndex = (int)Layout.Text;
             CheckFiles([]);
+            int before = prompts;
             async Task Submit()
             {
-                if (tab == CaptionTab) await SubmitCaptions(AddCaptions);
-                else Enqueue(AddQueueButton,new());
+                if (tab == CaptionTab) await SubmitCaptions(start ? StartCaptions : AddCaptions);
+                else await EnqueueVideo(start);
+                Check(error == null, error ?? "");
             }
             Check(!(tab == CaptionTab ? AddCaptions.IsEnabled || StartCaptions.IsEnabled :
                 AddQueueButton.IsEnabled || StartButton.IsEnabled), "empty " + tab);
@@ -97,11 +138,17 @@ public partial class MainWindow
             if (tab == CaptionTab) CaptionFormat.SelectedIndex=1;
             CheckFiles([third,first]);
             UpdateLayout();
-            Check(SyncOptions.IsVisible && SyncOptions.IsEnabled && Equals(SyncOptions.Content,"应用到已勾选")
-                && SyncOptions.ToolTip.ToString()!.Contains(third.Name),"batch header");
+            Check(prompts==before,"no prompt for empty or single");
             Files.SelectedItem=first;
             Check(Quality.SelectedIndex==1 && Format.SelectedIndex==1 && ExportName.Text=="A","switch back "+tab);
+            share=null;
+            start=true;
             await Submit();
+            Check(prompts==before+1 && queue.Count==0 && !running,"cancel start "+tab);
+            start=false;
+            share=false;
+            await Submit();
+            Check(prompts==before+2,"individual prompt");
             Check(queue.Count==2 && queue.SelectMany(e=>e.Job.Files).SequenceEqual([first.Path,path]),"ordered "+tab);
             var a = queue[0].Job;
             var b = queue[1].Job;
@@ -112,24 +159,43 @@ public partial class MainWindow
             if (tab==3) Check(a.Extra=="First" && b.Extra=="Third","watermark");
             if (tab==CaptionTab) Check(a.Captions is {Recognition:SpeechModel.Fusion,Output:CaptionOutput.Burn}
                 && b.Captions?.Output==CaptionOutput.Soft,"speech");
-            Check(SyncOptions.ToolTip.ToString()!.Contains(first.Name),"source tooltip");
-            SyncOptions.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
-            Check(queue[1].Job==b,"queued snapshot");
+            share=true;
             queue.Clear();
             await Submit();
-            Check(queue.Count==2 && queue.All(e=>e.Job.Quality==18 && e.Job.Format=="mkv"),"sync "+tab);
+            Check(prompts==before+3 && queue.Count==2 && queue.All(e=>e.Job.Quality==18 && e.Job.Format=="mkv"),"one-time share "+tab);
+            if (tab==0) Check(queue[0].Job.OutputName=="A_001" && queue[1].Job.OutputName=="A_002","numbering");
             queue.Clear();
             Files.SelectedItem=third;
-            Check(Quality.SelectedIndex==1,"sync retained");
+            Check(Quality.SelectedIndex==4,"one-time only");
             Files.SelectedItem=second;
-            Check(!SyncOptions.IsEnabled && UseSourceRate,"excluded "+tab);
+            Check(UseSourceRate,"excluded "+tab);
+            if (tab==0)
+            {
+                await Submit();
+                Check(prompts==before+4 && queue.Count==2 && queue.All(e=>e.Job.Quality==18),"unchecked preview fallback");
+                queue.Clear();
+                Files.SelectedItem=third;
+                await Submit();
+                Check(queue.Count==2 && queue.All(e=>e.Job.Quality==25),"checked source is not first");
+                queue.Clear();
+                Files.SelectedItem=first;
+                for (int i=0; !Fast.IsEnabled && i<100; i++) await Task.Delay(50);
+                Check(Fast.IsEnabled, "copy available");
+                Fast.IsChecked=true;
+                third.CopyResults.Clear();
+                await Submit();
+                Check(queue.Count==2 && queue.All(e=>e.Job.Fast) && third.CopyResults.Count>0 &&
+                    !EditorOptions(third).Fast, "one-time copy probe");
+                queue.Clear();
+                Fast.IsChecked=false;
+            }
             Files.SelectedItem=first;
             if(tab==2)
             {
                 ToggleAllFiles(this,new());
                 Check(CheckAllFiles.IsChecked==true,"select all");
-                SyncSelected(this,new());
-                Check(Status.Text.Contains("未同步") && EditorOptions(second).Crop=="","reject incompatible sync");
+                await Submit();
+                Check(queue.Count==0 && Status.Text.Contains(second.Name) && EditorOptions(second).Crop=="","reject incompatible share");
                 ToggleAllFiles(this,new());
                 Check(!JobInputs().Any(),"clear checks");
                 CheckFiles([first,third]);
@@ -139,21 +205,33 @@ public partial class MainWindow
                 foreach (var layout in new[] { Layout.Join, Layout.Horizontal, Layout.Vertical })
                 {
                     LayoutMode.SelectedIndex = (int)layout;
-                    Check(!SyncOptions.IsVisible && JobInputs().Count==2,"group inputs");
+                    Check(JobInputs().Count==2,"group inputs");
                     Check(Estimate(first,"first").Seconds==first.Source.Duration*(layout==Layout.Join?2:1),"group time");
                     await Submit();
-                    Check(queue.Single().Job.Files.SequenceEqual([first.Path, third.Path]),"group "+layout);
+                    Check(prompts==before+3 && queue.Single().Job.Files.SequenceEqual([first.Path, third.Path]),"group "+layout);
                     queue.Clear();
                 }
             }
         }
+        Nav.SelectedIndex=0;
+        Files.SelectedItem=first;
+        CheckFiles([first,third]);
+        int prior = prompts;
+        start=true;
+        share=true;
+        await EnqueueVideo(true);
+        for(int i=0; running && i<600; i++) await Task.Delay(100);
+        Check(prompts==prior+1 && queue.Count==2 && queue.All(e => e.State=="已完成" && File.Exists(e.Result)),
+            "start shared "+error);
+        timer.Stop();
+        queue.Clear();
         Nav.SelectedIndex=0;
         CheckFiles([first]);
         Files.SelectedItem=first;
         ResetPage(this,new());
         Enqueue(AddQueueButton,new());
         Files.SelectedItem=third;
-        Check(Quality.SelectedIndex==1,"reset isolated");
+        Check(Quality.SelectedIndex==4,"reset isolated");
         Files.SelectedItem=second;
         CheckFiles([second]);
         Enqueue(AddQueueButton,new());

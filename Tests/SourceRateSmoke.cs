@@ -149,14 +149,14 @@ public partial class MainWindow
             Check(SelectedQuality==20 && RateHint.Text.Contains("介于高画质"),"quality hint "+mode);
             Quality.SelectedIndex=4;
             Check(SelectedQuality==25 && RateHint.Text.Contains("均衡压缩"),"balanced hint "+mode);
-            SyncSelected(this,new());
+            SetMatchingTestOptions();
             Enqueue(AddQueueButton,new());
             Check(queue.Count==(tab==3?1:2) && queue.All(e=>e.Job is {Quality:25, Bitrate:0} &&
                 e.Settings.Contains("均衡压缩 25")),"balanced snapshot "+mode);
             queue.Clear();
             Quality.SelectedIndex=0;
             sizes[480].IsChecked=true;
-            SyncSelected(this,new());
+            SetMatchingTestOptions();
             Enqueue(AddQueueButton,new());
             Check(queue.All(e=>e.Job.Heights.SequenceEqual([480])),"single resolution snapshot "+mode);
             Check(queue.Count==(tab==3?1:2) && queue.All(e=>e.Job.Bitrate==Processor.SourceKbps(
@@ -198,7 +198,7 @@ public partial class MainWindow
         Check(!UseSourceRate && !Quality.IsEnabled,"size");
         SizeTarget.SelectedIndex=0;
         sizes[480].IsChecked=true;
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         Enqueue(AddQueueButton,new());
         Check(queue.Count==2 && queue.Select(e=>e.Job.Bitrate).Distinct().Count()==2 &&
               queue.All(e=>e.Job.Heights.SequenceEqual([480])),"batch");

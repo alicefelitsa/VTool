@@ -127,11 +127,11 @@ public partial class MainWindow
         await Import([shorter]);
         CheckFiles(assets);
         End.Text="3";
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         Enqueue(AddQueueButton,new());
         Check(queue.Count==0,"reject whole invalid batch");
         End.Text="1.5";
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         Enqueue(AddQueueButton,new());
         Check(queue.Count==2 && queue[0].Job.Bitrate==expected &&
             queue[1].Job.Bitrate==Estimate(assets[1],"first").Rate(70,"mp4"),"per-file trim rates");
@@ -355,6 +355,7 @@ public partial class MainWindow
         File.Copy(first.Path,sameName);
         await Import([sameName,sameName]);
         CheckFiles(assets);
+        SetMatchingTestOptions();
         Enqueue(AddQueueButton,new());
         Check(queue.Count==2 && assets.Count==2 && Status.Text.Contains("已加入 1 项，已跳过 1 项"),"partial duplicate batch");
         Files.SelectedIndex=1;Manage(RemoveAssets,new());
@@ -502,7 +503,7 @@ public partial class MainWindow
         CheckFiles(assets);
         Check(Fast.IsVisible && Fast.IsEnabled && Fast.IsChecked==false,"compatible preview");
         Fast.IsChecked=true;RefreshOptions();
-        SyncSelected(this,new());
+        SetMatchingTestOptions();
         await Import([pcm,mpeg]);
         Check(Fast.IsEnabled && SliceCount.Text=="已勾选 2 / 4 项","new imports stay unchecked");
         CheckFiles(assets);

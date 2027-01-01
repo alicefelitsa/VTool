@@ -246,10 +246,10 @@ public partial class MainWindow
                     if (BurningExisting) CaptionScroll.ScrollToTop();
                     return;
                 }
-                EnqueueVideo(sender == StartCaptions, subtitles: matches);
+                await EnqueueVideo(sender == StartCaptions, subtitles: matches);
                 return;
             }
-            EnqueueVideo(sender == StartCaptions);
+            await EnqueueVideo(sender == StartCaptions);
         }
         catch (Exception ex) { Error(ex); }
     }

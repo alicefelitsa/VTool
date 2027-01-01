@@ -29,6 +29,19 @@ public partial class PromptDialog : Window
         Loaded += (_, _) => (action == null ? ConfirmButton : CancelButton).Focus();
     }
 
+    internal static PromptDialog Batch(int count, string source, string path, bool current, bool start)
+    {
+        var dialog = new PromptDialog("请选择批量处理方式", $"已勾选 {count} 个视频，处理参数不一致。",
+            start ? "开始处理" : "加入队列", "\uE8FD", false) { Width = 396 };
+        dialog.BatchOptions.Visibility = Visibility.Visible;
+        dialog.UseShared.Content = current ? "全部使用当前视频的参数" : "全部使用首个勾选视频的参数";
+        dialog.BatchSource.Text = $"参数来源  {source}";
+        dialog.BatchSource.ToolTip = path;
+        dialog.ConfirmButton.IsDefault = true;
+        dialog.Loaded += (_, _) => dialog.UseIndividual.Focus();
+        return dialog;
+    }
+
     internal static PromptDialog ClearTasks(int count) => new($"清空全部 {count} 项任务？",
         "仅移除任务记录，原视频和已导出的文件都会保留。", "清空队列", "\uE74D");
 

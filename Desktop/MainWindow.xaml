@@ -213,8 +213,6 @@
         <DockPanel>
           <DockPanel x:Name="AssetHeader" DockPanel.Dock="Top" Margin="0,0,0,5" SizeChanged="ArrangeAssetHeader">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-              <Button x:Name="SyncOptions" Content="应用到已勾选" Click="SyncSelected" Visibility="Collapsed"
-                      Style="{StaticResource BlueAction}" ContentTemplate="{x:Null}" Padding="7,5"/>
               <Button x:Name="AssetUp" Content="↑" Click="Manage" Tag="0" Padding="7,5" ToolTip="上移单个素材"/>
               <Button x:Name="AssetDown" Content="↓" Click="Manage" Tag="1" Padding="7,5" ToolTip="下移单个素材"/>
               <Button x:Name="RemoveAssets" Content="移除" Click="Manage" Tag="2" Background="{DynamicResource RedSoft}" Foreground="{DynamicResource RedInk}" Padding="7,5"/>

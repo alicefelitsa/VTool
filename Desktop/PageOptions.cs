@@ -92,32 +92,59 @@ public partial class MainWindow
         RefreshOptions();
     }
 
-    void SyncSelected(object sender, RoutedEventArgs e)
+    // Compare active choices before resolving source-dependent dimensions, rates and subtitle files.
+    object BatchKey(PageOptions p)
     {
-        if (Grouped || previewAsset?.Included != true) return;
-        var options = CapturePage();
-        var selected = JobInputs();
-        if (selected.Count < 2) return;
-        foreach (var asset in selected)
+        var speech = editingCaptions && !BurningExisting ? p.Speech : null;
+        if (speech != null)
         {
-            try
-            {
-                var video = asset.Source.Video;
-                var area = mode == Mode.Trim ? CropArea.Parse(options.Crop,video) : CropArea.Full(video);
-                if (!options.Fast && options.Height > area.Height)
-                    throw new ArgumentException("分辨率太低，请改选原始或更小的分辨率。");
-            }
-            catch (ArgumentException ex)
-            {
-                Status.Text = $"未同步 · {asset.Name} · {ex.Message}";
-                return;
-            }
+            if (speech.Text == CaptionText.Original) speech = speech with { Target = "", JapaneseModel = false };
+            else if (speech.Target != "zh" || speech.Language is not ("ja" or "auto"))
+                speech = speech with { JapaneseModel = false };
+            if (speech.Output != CaptionOutput.Burn) return speech;
         }
-        foreach (var asset in selected) asset.Settings[EditorKey] = options;
-        ClearAdded();
-        UpdateAssetActions();
-        UpdateRateHint();
-        Status.Text = $"已将「{previewAsset.Name}」的本页参数同步到 {selected.Count - 1} 个视频";
+        bool compose = mode == Mode.Compose, split = mode == Mode.Split;
+        bool fast = !editingCaptions && !compose && p.Fast;
+        var layout = compose ? editorLayout : Layout.Join;
+        bool overlay = layout is Layout.Pip or Layout.Watermark or Layout.Text;
+        bool hls = split && p.SliceType == 0;
+        var slice = hls ? (p.HlsFormat == 0 ? Slice.HlsTs : Slice.HlsMp4) : (Slice)p.SliceMode;
+        string rate = fast || p.Target != 0 ? "" : p.Rate.Trim();
+        string format = formats[fast ? p.CopyFormat : p.Format];
+        static string Number(string s) => double.TryParse(s, out var n) ? n.ToString() : s.Trim();
+        return new
+        {
+            speech, Name = OutputStem(p.Name, format, split).ToUpperInvariant(), Format = hls ? "" : format, fast,
+            Encoder = fast ? null : new
+            {
+                Codec = hls ? 0 : p.Codec, p.Device, p.Fallback, p.Height, p.Fps, p.Target,
+                Rate = Number(rate), Quality = p.Target == 0 && rate == "" ? p.Quality : 0
+            },
+            Audio = editingCaptions || layout == Layout.Audio ? null :
+                new { p.Audio, Ids = p.Audio == 5 ? string.Join(",", p.AudioIds) : "" },
+            Subs = editingCaptions || compose ? null :
+                new { p.Subs, Ids = p.Subs == 5 ? string.Join(",", p.SubIds) : "", p.Burn, External = PathKey(p.External) },
+            Split = !split ? null : new
+            {
+                slice, Prefix = p.Prefix.Trim(), Encrypt = slice == Slice.HlsTs && p.Encrypt,
+                Parameter = slice == Slice.Chapter ? "" : slice == Slice.Times ? p.Parameter.Trim() : Number(hls ? p.Seconds : p.Parameter)
+            },
+            Trim = mode != Mode.Trim ? null : new
+            {
+                Start = Number(p.Start), End = Number(p.End), Crop = p.Crop.Replace('，', ',').Trim()
+            },
+            Mix = !compose ? null : new
+            {
+                Extra = layout == Layout.Text ? p.Extra : PathKey(p.Extra), Tail = layout == Layout.Intro ? PathKey(p.Tail) : "",
+                Percent = overlay ? Number(p.Percent) : "", Position = overlay ? p.Position : 0
+            }
+        };
+    }
+
+    static string OutputStem(string text, string format, bool split)
+    {
+        string name = split ? "" : text.Trim();
+        return name.EndsWith("." + format, StringComparison.OrdinalIgnoreCase) ? name[..^(format.Length + 1)] : name;
     }
 
     IReadOnlyList<Asset> EditorInputs() => Grouped ? JobInputs() : Files.SelectedItem is Asset asset ? [asset] : [];

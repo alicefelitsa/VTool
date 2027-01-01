@@ -471,13 +471,7 @@ public partial class MainWindow : Window
         try { CheckAllFiles.IsChecked = included == 0 ? false : included == assets.Count ? true : null; }
         finally { refreshingChecks = false; }
         RefreshAssetHeader(included);
-        bool editingChecked = previewAsset?.Included == true;
-        ShowIt(SyncOptions, !Grouped && included > 1);
-        SyncOptions.IsEnabled = editingChecked;
-        SyncOptions.ToolTip = editingChecked
-            ? $"将「{previewAsset!.Name}」的本页参数复制给其他勾选视频。已有字幕仍按各自文件匹配。"
-            : "请先点击一个已勾选的视频，以它的参数为准。";
-        SliceCount.ToolTip = !Grouped && included > 0 && !editingChecked
+        SliceCount.ToolTip = !Grouped && included > 0 && previewAsset?.Included != true
             ? "当前预览未勾选，不会提交。"
             : "只处理勾选的视频。点击文件名预览和编辑参数。";
         UpdateSubmitActions();
@@ -494,10 +488,8 @@ public partial class MainWindow : Window
 
     void RefreshAssetHeader(int included)
     {
-        // Reserve space for the action even before it appears, so 全选 stays under the pointer.
-        bool compact = AssetHeader.ActualWidth < 530;
-        bool narrow = AssetHeader.ActualWidth < 400;
-        CheckAllFiles.Content = narrow && assets.Count >= 10 ? null : "全选";
+        bool compact = AssetHeader.ActualWidth < 450;
+        bool narrow = AssetHeader.ActualWidth < 365;
         ShowIt(FileCount, !compact);
         SliceCount.Text = compact ? $"{included}/{assets.Count}" : $"已勾选 {included} / {assets.Count} 项";
         int count = Files.SelectedItems.Count;
@@ -613,17 +605,18 @@ public partial class MainWindow : Window
         return string.Join(",", tracks);
     }
 
-    IReadOnlyList<Asset> JobInputs()
+    List<Asset> JobInputs()
     {
-        return assets.Where(a => a.Included).ToArray();
+        return assets.Where(a => a.Included).ToList();
     }
 
-    void Enqueue(object sender, RoutedEventArgs e) => EnqueueVideo(sender == StartButton);
+    async void Enqueue(object sender, RoutedEventArgs e) => await EnqueueVideo(sender == StartButton);
 
-    void EnqueueVideo(bool start, IReadOnlyDictionary<Asset, string>? subtitles = null)
+    async Task EnqueueVideo(bool start, IReadOnlyDictionary<Asset, string>? subtitles = null)
     {
         try
         {
+            if (checkingCopies) return;
             if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
             var inputs = JobInputs();
             if (inputs.Count == 0) { Status.Text = "请先勾选要处理的视频。"; return; }
@@ -638,12 +631,27 @@ public partial class MainWindow : Window
             if (Grouped && (inputs.Count < 2 || editorLayout != Layout.Join && inputs.Count != (editorLayout == Layout.Grid ? 4 : 2)))
                 throw new ArgumentException(LayoutLabel.Text);
             SaveEditor();
-            var pending = new List<Job>();
-            foreach (var asset in inputs)
+            var options = inputs.Select(EditorOptions).ToArray();
+            if (!Grouped && options.Length > 1)
             {
+                var key = BatchKey(options[0]);
+                if (options.Skip(1).Any(p => !key.Equals(BatchKey(p))))
+                {
+                    int current = inputs.IndexOf(previewAsset!);
+                    int source = Math.Max(0, current);
+                    var dialog = PromptDialog.Batch(inputs.Count, inputs[source].Name, inputs[source].Path, current >= 0, start);
+                    dialog.Owner = this;
+                    if (dialog.ShowDialog() != true || closing) return;
+                    if (dialog.UseShared.IsChecked == true) Array.Fill(options, options[source]);
+                }
+            }
+            var pending = new List<Job>();
+            for (int i = 0; i < inputs.Count; i++)
+            {
+                var asset = inputs[i];
                 try
                 {
-                    pending.Add(PrepareJob(asset, inputs, EditorOptions(asset), subtitles));
+                    pending.Add(PrepareJob(asset, inputs, options[i], subtitles));
                     if (Grouped) break;
                 }
                 catch (ArgumentException ex)
@@ -660,13 +668,15 @@ public partial class MainWindow : Window
                 }
             }
             // Only number repeated custom names. Distinct per-video names stay intact.
-            var repeated = pending.Where((j,i) => j.OutputName.Length > 0 && !string.IsNullOrWhiteSpace(EditorOptions(inputs[i]).Name))
+            var repeated = pending.Where((j,i) => j.OutputName.Length > 0 && !string.IsNullOrWhiteSpace(options[i].Name))
                 .GroupBy(j => j.OutputName, StringComparer.OrdinalIgnoreCase)
                 .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < pending.Count; i++)
-                if (repeated.Contains(pending[i].OutputName) && !string.IsNullOrWhiteSpace(EditorOptions(inputs[i]).Name))
+                if (repeated.Contains(pending[i].OutputName) && !string.IsNullOrWhiteSpace(options[i].Name))
                     pending[i] = pending[i] with { OutputName = $"{pending[i].OutputName}_{i+1:D3}" };
-            SubmitJobs(pending.ToArray(), start, editingCaptions);
+            bool captions = editingCaptions;
+            if (await CheckPendingCopies(inputs, pending))
+                SubmitJobs(pending.ToArray(), start, captions);
         }
         catch (Exception ex) { Error(ex); }
     }
@@ -696,9 +706,7 @@ public partial class MainWindow : Window
             (!int.TryParse(p.Percent, out percent) || percent is < 1 or > 100))
             throw new ArgumentException("相对大小应为 1 到 100。");
         string format = formats[fast ? p.CopyFormat : p.Format];
-        string name = split ? "" : p.Name.Trim();
-        if (name.EndsWith("." + format, StringComparison.OrdinalIgnoreCase))
-            name = name[..^(format.Length + 1)];
+        string name = OutputStem(p.Name, format, split);
         Processor.CheckOutputName(name);
         string audio = editingCaptions ? "all" : layout == Layout.Audio ? "" : TrackRule(true,p.Audio,p.AudioIds);
         int target = fast ? 0 : targets[p.Target];
@@ -738,15 +746,6 @@ public partial class MainWindow : Window
         else Processor.CheckContainer(job, asset.Source);
         if (split)
             Processor.PlanSplit(asset.Source, asset.Bytes, slice, format, job.Heights, audio, job.Quality, rate, target, fast, false);
-        if (fast && !hls)
-        {
-            if (!asset.CopyResults.TryGetValue((format,audio),out var problem))
-            {
-                if (!probingCopy) _=ProbeCopyAsync(asset,format,audio);
-                throw new ArgumentException("正在检查无损复制，请稍后重试。");
-            }
-            if (problem.Length>0) throw new ArgumentException(problem);
-        }
         return job;
     }
 
