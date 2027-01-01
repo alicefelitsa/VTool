@@ -659,7 +659,7 @@ public partial class MainWindow : Window
             {
                 int current = inputs.IndexOf(previewAsset!);
                 int source = Math.Max(0, current);
-                var dialog = PromptDialog.Batch(inputs.Count, inputs[source].Name, inputs[source].Path, current >= 0, start);
+                var dialog = PromptDialog.Batch(inputs.Count, inputs[source].Name, inputs[source].Path, inputs.Count == assets.Count, start);
                 dialog.Owner = this;
                 if (dialog.ShowDialog() != true || closing) return;
                 if (dialog.UseShared.IsChecked == true) Array.Fill(options, options[source]);

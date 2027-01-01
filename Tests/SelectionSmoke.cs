@@ -93,8 +93,7 @@ public partial class MainWindow
                     bool all = JobInputs().Count==assets.Count;
                     confirmationHeight ??= dialog.ActualHeight;
                     Check(dialog.ActualHeight==confirmationHeight && dialog.ActualHeight<210 &&
-                        dialog.ApplySource.Text==previewAsset?.Name && Equals(dialog.ApplySource.ToolTip,previewAsset?.Path) &&
-                        dialog.ApplyRange.Text==(all ? "所有视频将使用" : "已勾选的视频将使用") &&
+                        Equals(dialog.ApplyScope.Content,new PromptDialog.ParameterSource(previewAsset!.Name,previewAsset.Path,all)) &&
                         dialog.Details.Text=="将覆盖下列视频在本页的设置。已加入队列的任务不受影响。" &&
                         Equals(dialog.ConfirmButton.Content,"确认应用") && !dialog.ConfirmButton.IsDefault,"apply scope");
                     if (confirmations <= 3)
@@ -115,9 +114,20 @@ public partial class MainWindow
                     dialog.UseShared.IsChecked == false && dialog.ConfirmButton.IsDefault, "default " + dialog.Details.Text);
                 Check(Equals(dialog.ConfirmButton.Content,start ? "开始处理" : "加入队列"), "submit label");
                 var source = previewAsset?.Included == true ? previewAsset : JobInputs().First();
-                Check(Equals(dialog.BatchSource.ToolTip,source.Path) && dialog.BatchSource.Text.Contains(source.Name), "source");
+                bool allChecked = JobInputs().Count==assets.Count;
+                string lead = allChecked ? "所有视频将使用" : "已勾选的视频将使用";
+                Check(Equals(dialog.UseShared.Content,new PromptDialog.ParameterSource(source.Name,source.Path,allChecked)) &&
+                    System.Windows.Automation.AutomationProperties.GetName(dialog.UseShared)==$"{lead} {source.Name} 的参数来设置。" &&
+                    dialog.UseShared.ActualHeight <= dialog.UseIndividual.ActualHeight + 2 &&
+                    dialog.UseShared.ActualWidth <= dialog.BatchOptions.ActualWidth + 1, "inline source");
+                if (prompts<=2) CaptureWindow(dialog,Path.Combine(folder,$"choice-{prompts}.png"));
                 if (share == null) { dialog.DialogResult = false; return; }
-                if (share.Value) dialog.UseShared.IsChecked = true;
+                if (share.Value)
+                {
+                    var peer = new System.Windows.Automation.Peers.RadioButtonAutomationPeer(dialog.UseShared);
+                    ((System.Windows.Automation.Provider.ISelectionItemProvider)peer).Select();
+                    Check(dialog.UseShared.IsChecked==true && dialog.UseIndividual.IsChecked==false,"radio selection");
+                }
                 dialog.ConfirmButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             }
             catch (Exception ex) { error = ex.Message; dialog.DialogResult = false; }
@@ -144,6 +154,10 @@ public partial class MainWindow
         Apply(false);
         CheckFiles(assets);
         Apply(false);
+        share=null;
+        await EnqueueVideo(false);
+        Check(error==null && prompts==1 && queue.Count==0,"cancel full scope "+error);
+        share=false;
         for (int i=3; i<100; i++) assets.Add(new Asset(first.Source));
         CheckFiles(assets);
         Quality.SelectedIndex=1;
@@ -156,7 +170,7 @@ public partial class MainWindow
         CheckFiles([first,second]);
         while (assets.Count>3) assets.RemoveAt(assets.Count-1);
         await EnqueueVideo(false);
-        Check(prompts==0 && queue.Count==2,"same presets on different sources "+error);
+        Check(prompts==1 && queue.Count==2,"same presets on different sources "+error);
         queue.Clear();
         var sample = new PageOptions { Audio=5, AudioIds=[1,2], Rate="4200" };
         Check(BatchKey(sample).Equals(BatchKey(sample with { AudioIds=[1,2], Quality=3, Seconds="9" })) &&

@@ -3,6 +3,21 @@
  WindowStartupLocation="CenterOwner" ResizeMode="NoResize" ShowInTaskbar="False" Width="370" SizeToContent="Height"
  WindowStyle="None" AllowsTransparency="True" Background="Transparent"
  FontFamily="Microsoft YaHei UI" FontSize="13" Foreground="{DynamicResource Ink}">
+  <Window.Resources>
+    <DataTemplate x:Key="ParameterSentence">
+      <Grid HorizontalAlignment="Left">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding Lead}"/>
+        <TextBlock x:Name="ApplySource" Text="{Binding Name}" ToolTip="{Binding Path}" Grid.Column="1" TextTrimming="CharacterEllipsis" Margin="4,0"
+                   Foreground="{DynamicResource BlueInk}" FontWeight="SemiBold"/>
+        <TextBlock Grid.Column="2" Text="的参数来设置。"/>
+      </Grid>
+    </DataTemplate>
+  </Window.Resources>
   <WindowChrome.WindowChrome>
     <WindowChrome CaptionHeight="40" ResizeBorderThickness="0" GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
   </WindowChrome.WindowChrome>
@@ -18,22 +33,11 @@
       <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="230" Margin="0,14,0,20">
         <TextBlock x:Name="Details" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" LineHeight="21"/>
       </ScrollViewer>
-      <Grid x:Name="ApplyScope" Visibility="Collapsed" HorizontalAlignment="Left" Margin="0,-10,0,20">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto"/>
-          <ColumnDefinition Width="*"/>
-          <ColumnDefinition Width="Auto"/>
-        </Grid.ColumnDefinitions>
-        <TextBlock x:Name="ApplyRange"/>
-        <TextBlock x:Name="ApplySource" Grid.Column="1" TextTrimming="CharacterEllipsis" Margin="4,0"
-                   Foreground="{DynamicResource BlueInk}" FontWeight="SemiBold"/>
-        <TextBlock Grid.Column="2" Text="的参数来设置。"/>
-      </Grid>
+      <ContentPresenter x:Name="ApplyScope" Visibility="Collapsed" Margin="0,-10,0,20"
+                        ContentTemplate="{StaticResource ParameterSentence}"/>
       <StackPanel x:Name="BatchOptions" Visibility="Collapsed" Margin="0,-8,0,18">
         <RadioButton x:Name="UseIndividual" Content="使用每个视频各自的参数" IsChecked="True"/>
-        <RadioButton x:Name="UseShared" Margin="0,12,0,3"/>
-        <TextBlock x:Name="BatchSource" Foreground="{DynamicResource BlueInk}" Margin="21,2,0,0"
-                   TextTrimming="CharacterEllipsis"/>
+        <RadioButton x:Name="UseShared" Margin="0,12,0,3" ContentTemplate="{StaticResource ParameterSentence}"/>
         <TextBlock Text="仅本次提交生效，保留每个视频原来的设置。" Foreground="{DynamicResource Sub}"
                    Margin="0,16,0,0" TextWrapping="Wrap" FontSize="12"/>
       </StackPanel>

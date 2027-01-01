@@ -29,26 +29,30 @@ public partial class PromptDialog : Window
         Loaded += (_, _) => (action == null ? ConfirmButton : CancelButton).Focus();
     }
 
+    internal sealed record ParameterSource(string Name, string Path, bool AllChecked)
+    {
+        public string Lead => AllChecked ? "所有视频将使用" : "已勾选的视频将使用";
+        public override string ToString() => $"{Lead} {Name} 的参数来设置。";
+    }
+
     internal static PromptDialog ApplySettings(string source, string path, bool allChecked)
     {
         var dialog = new PromptDialog("应用当前视频参数？",
             "将覆盖下列视频在本页的设置。已加入队列的任务不受影响。",
             "确认应用", "\uE8FD", false) { Width = 414 };
         dialog.ApplyScope.Visibility = Visibility.Visible;
-        dialog.ApplyRange.Text = allChecked ? "所有视频将使用" : "已勾选的视频将使用";
-        dialog.ApplySource.Text = source;
-        dialog.ApplySource.ToolTip = path;
+        dialog.ApplyScope.Content = new ParameterSource(source, path, allChecked);
         return dialog;
     }
 
-    internal static PromptDialog Batch(int count, string source, string path, bool current, bool start)
+    internal static PromptDialog Batch(int count, string source, string path, bool allChecked, bool start)
     {
         var dialog = new PromptDialog("请选择批量处理方式", $"已勾选 {count} 个视频，处理参数不一致。",
-            start ? "开始处理" : "加入队列", "\uE8FD", false) { Width = 396 };
+            start ? "开始处理" : "加入队列", "\uE8FD", false) { Width = 414 };
         dialog.BatchOptions.Visibility = Visibility.Visible;
-        dialog.UseShared.Content = current ? "全部使用当前视频的参数" : "全部使用首个勾选视频的参数";
-        dialog.BatchSource.Text = $"参数来源  {source}";
-        dialog.BatchSource.ToolTip = path;
+        var parameters = new ParameterSource(source, path, allChecked);
+        dialog.UseShared.Content = parameters;
+        System.Windows.Automation.AutomationProperties.SetName(dialog.UseShared, parameters.ToString());
         dialog.ConfirmButton.IsDefault = true;
         dialog.Loaded += (_, _) => dialog.UseIndividual.Focus();
         return dialog;

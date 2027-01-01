@@ -112,8 +112,8 @@ public partial class MainWindow
         {
             var prompt = OwnedWindows.OfType<PromptDialog>().FirstOrDefault(d => d.IsVisible);
             if (prompt == null) return;
-            confirmed = prompt.ApplyScope.IsVisible && prompt.ApplySource.Text == Path.GetFileName(second) &&
-                Equals(prompt.ApplySource.ToolTip, second) && prompt.ApplyRange.Text == "所有视频将使用";
+            confirmed = prompt.ApplyScope.IsVisible && Equals(prompt.ApplyScope.Content,
+                new PromptDialog.ParameterSource(Path.GetFileName(second), second, true));
             prompt.DialogResult = confirmed;
         };
         scopeTimer.Start();
