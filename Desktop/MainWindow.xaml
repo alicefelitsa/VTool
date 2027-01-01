@@ -215,19 +215,29 @@
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
               <Button x:Name="AssetUp" Content="↑" Click="Manage" Tag="0" Padding="10,5" ToolTip="上移单个素材"/>
               <Button x:Name="AssetDown" Content="↓" Click="Manage" Tag="1" Padding="10,5" ToolTip="下移单个素材"/>
-              <Button x:Name="RemoveAssets" Content="移除" Click="Manage" Tag="2" Background="{DynamicResource RedSoft}" Foreground="{DynamicResource RedInk}" Padding="10,5" ToolTip="Ctrl 多选、Shift 连选、Ctrl+A 全选。只移除列表中的素材，保留原文件和队列任务。"/>
+              <Button x:Name="RemoveAssets" Content="移除" Click="Manage" Tag="2" Background="{DynamicResource RedSoft}" Foreground="{DynamicResource RedInk}" Padding="10,5" ToolTip="Ctrl 多选、Shift 连选、Ctrl+A 勾选全部。只移除列表中的素材，保留原文件和队列任务。"/>
               <Button Content="清空" Click="Manage" Tag="3" Margin="0" Foreground="{DynamicResource RedInk}" Padding="10,5" />
             </StackPanel>
             <WrapPanel VerticalAlignment="Center">
-              <TextBlock x:Name="FileCount" Style="{StaticResource Heading}" Text="素材列表   0" />
-              <TextBlock x:Name="SliceCount" Visibility="Collapsed" Margin="8,0,0,0" VerticalAlignment="Center"
-                         FontSize="12" Foreground="{DynamicResource BlueInk}" ToolTip="只切选中的视频。Ctrl 多选，Shift 连选，Ctrl+A 全选。"/>
+              <TextBlock x:Name="FileCount" Style="{StaticResource Heading}" Text="素材列表" />
+              <CheckBox x:Name="CheckAllFiles" Content="全选" Checked="ToggleAllFiles" Unchecked="ToggleAllFiles" Margin="10,0,0,0"
+                        VerticalAlignment="Center" ToolTip="勾选或取消勾选全部视频"/>
+              <TextBlock x:Name="SliceCount" Margin="8,0,0,0" VerticalAlignment="Center"
+                         FontSize="12" Foreground="{DynamicResource BlueInk}" ToolTip="只处理勾选的视频。点击文件名预览和编辑参数。"/>
             </WrapPanel>
+          </DockPanel>
+          <DockPanel x:Name="BatchSettings" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,5">
+            <Button x:Name="SyncOptions" Content="统一参数" Click="SyncSelected" DockPanel.Dock="Right" Padding="9,4" Margin="6,0,0,0"
+                    Style="{StaticResource BlueAction}" ToolTip="将当前视频在本页的参数复制给其他勾选视频。已有字幕仍按各自文件匹配。"/>
+            <TextBlock x:Name="EditingFile" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Sub}"
+                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
           </DockPanel>
           <ListBox x:Name="Files" SelectionMode="Extended">
             <ListBox.ItemTemplate>
               <DataTemplate>
                 <DockPanel ToolTip="{Binding Path}">
+                  <CheckBox x:Name="IncludeFile" IsChecked="{Binding Included, Mode=OneWay}" Checked="ToggleFile" Unchecked="ToggleFile"
+                            AutomationProperties.Name="{Binding Name}" VerticalAlignment="Center" Margin="0,0,9,0"/>
                   <TextBlock Text="{Binding Detail}" DockPanel.Dock="Right" Foreground="{DynamicResource Sub}" Margin="10,0,0,0" FontSize="12" />
                   <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
@@ -364,7 +374,7 @@
                 </DockPanel>
                 <StackPanel x:Name="NamePanel">
                   <TextBlock Style="{StaticResource Hint}" Text="输出文件名（可选，不含扩展名）" />
-                  <TextBox x:Name="ExportName" MaxLength="220" ToolTip="留空自动命名，批量自定义名称会追加序号" />
+                  <TextBox x:Name="ExportName" MaxLength="220" ToolTip="留空自动命名，批量使用同一自定义名称时会追加序号" />
                   <TextBlock x:Name="NameHint" Style="{StaticResource Hint}" />
                 </StackPanel>
                 <CheckBox x:Name="Fast" Content="无损复制（切点靠近关键帧）" IsChecked="false" />
@@ -449,7 +459,7 @@
             </Border>
             <Border Height="1" Background="{DynamicResource Line}" Margin="0,15" />
             <TextBlock Style="{StaticResource Heading}" Text="音轨与字幕" />
-            <TextBlock Style="{StaticResource Hint}" Text="音轨  ·  批量时应用于全部素材" />
+            <TextBlock Style="{StaticResource Hint}" Text="音轨" />
             <ComboBox x:Name="AudioRule" />
             <StackPanel x:Name="AudioTracks" />
             <StackPanel x:Name="SubBox">
@@ -553,12 +563,14 @@
         <StackPanel x:Name="EmptyQueue" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
           <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9D5;" Foreground="{DynamicResource BlueInk}" FontSize="28" HorizontalAlignment="Center"/>
           <TextBlock Text="暂无任务" HorizontalAlignment="Center" FontSize="15" FontWeight="SemiBold" Margin="0,12,0,6"/>
-          <TextBlock Text="在工作台选好素材和参数后，点击「加入队列」" Foreground="{DynamicResource Sub}"/>
+          <TextBlock Text="在工作台勾选素材并设置参数后，点击「加入队列」" Foreground="{DynamicResource Sub}"/>
         </StackPanel>
         <ListBox x:Name="Tasks" Background="Transparent" MouseDoubleClick="OpenResult" SelectionMode="Extended">
           <ListBox.ItemContainerStyle>
             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
               <Setter Property="Margin" Value="0,3"/>
+              <Setter Property="HorizontalAlignment" Value="Left"/>
+              <Setter Property="Width" Value="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ScrollContentPresenter}}"/>
               <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
               <Setter Property="Template">
                 <Setter.Value>

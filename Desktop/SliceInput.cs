@@ -54,7 +54,7 @@ public partial class MainWindow
         var slice = SelectedSlice;
         if (slice == Slice.Chapter) return true;
         var field = IsHls ? HlsSeconds : Parameter;
-        string text = field.Text;
+        return ValidateSlice(slice, field.Text, previewAsset?.Source.Duration ?? double.PositiveInfinity, Reject);
         bool Reject(string message)
         {
             SliceError.Text = message;
@@ -64,6 +64,11 @@ public partial class MainWindow
             SliceError.BringIntoView();
             return false;
         }
+    }
+
+    static bool ValidateSlice(Slice slice, string text, double duration, Func<string,bool> Reject)
+    {
+        if (slice == Slice.Chapter) return true;
         if (slice == Slice.Count)
             return (CanEditSlice(slice, text) && int.TryParse(text, out int count) && count is >= 2 and <= 10000)
                 || Reject("请输入 2 到 10000 之间的整数。");
@@ -88,8 +93,8 @@ public partial class MainWindow
             if (!double.IsFinite(value) || value <= previous) return Reject(hint);
             previous = value;
         }
-        if (slice == Slice.Times && JobInputs().Any(a => previous >= a.Source.Duration))
-            return Reject("最后一个切点须小于每个选中素材的时长。");
+        if (slice == Slice.Times && previous >= duration)
+            return Reject("最后一个切点须小于视频时长。");
         return true;
     }
 }

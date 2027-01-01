@@ -44,6 +44,8 @@ public partial class MainWindow
         File.Copy(a.Path,second);
         assets.Add(new Asset(a.Source with {Path=second}));
         ExportName.Text="批量";
+        CheckFiles(assets);
+        SyncSelected(this,new());
         Enqueue(AddQueueButton,new());
         Enqueue(AddQueueButton,new());
         Check(queue.Select(q=>q.Job.OutputName).SequenceEqual(new[]{"批量_001","批量_002"}),"batch names and dedup");
@@ -56,6 +58,7 @@ public partial class MainWindow
         for(int i=0;i<4;i++)
         {
             Nav.SelectedIndex=i;
+            if(i==3) LayoutMode.SelectedIndex=8;
             Bitrate.Text=(1000+i).ToString();
             Check(NamePanel.IsVisible==(i!=1),"rename visibility "+i);
             if(i!=1) ExportName.Text="成品"+i;
@@ -63,7 +66,7 @@ public partial class MainWindow
             QualityId=i;
             Format.SelectedIndex=i;
             if(i==1) HlsSeconds.Text="9";
-            if(i==3) { LayoutMode.SelectedIndex=8; Extra.Text="水印"; }
+            if(i==3) Extra.Text="水印";
         }
         Nav.SelectedIndex=2;
         Start.Text=".25"; End.Text="2.75";
@@ -76,7 +79,8 @@ public partial class MainWindow
         var before=CropEditor.Area;
         var small=a.Source.Video with {Width=320,Height=180};
         assets.Add(new Asset(a.Source with {Tracks=[small]}));
-        Enqueue(AddQueueButton,new());
+        CheckFiles(assets);
+        SyncSelected(this,new());
         Check(queue.Count==0 && Status.Text.Contains("320×180"),"reject entire mixed-size batch");
         assets.RemoveAt(1);
         Width=MinWidth;Height=MinHeight;ThemeClick(this,new());await Task.Delay(350);

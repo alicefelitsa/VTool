@@ -16,14 +16,28 @@ namespace Studio;
 
 public partial class MainWindow : Window
 {
-    record Asset(Source Source)
+    sealed class Asset(Source source) : System.ComponentModel.INotifyPropertyChanged
     {
+        public Source Source { get; } = source;
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        bool included;
+        public bool Included
+        {
+            get => included;
+            set
+            {
+                if (included == value) return;
+                included = value;
+                PropertyChanged?.Invoke(this, new(nameof(Included)));
+            }
+        }
         public Dictionary<(string Format,string Audio),string> CopyResults { get; } = new();
-        public string Key { get; } = PathKey(Source.Path);
-        public long Bytes { get; } = new FileInfo(Source.Path).Length;
+        public Dictionary<int, PageOptions> Settings { get; } = new();
+        public string Key { get; } = PathKey(source.Path);
+        public long Bytes { get; } = new FileInfo(source.Path).Length;
         public string Name => System.IO.Path.GetFileName(Path);
         public string Path => Source.Path;
-        public string Detail { get; } = $"{Source.Video.Width}×{Source.Video.Height}    {Time(Source.Duration)}    {new FileInfo(Source.Path).Length / 1048576d:F1} MB";
+        public string Detail { get; } = $"{source.Video.Width}×{source.Video.Height}    {Time(source.Duration)}    {new FileInfo(source.Path).Length / 1048576d:F1} MB";
     }
     readonly ObservableCollection<Asset> assets = [];
     readonly ObservableCollection<Entry> queue = [];
@@ -101,22 +115,35 @@ public partial class MainWindow : Window
         ApplyPage(pages[mode]);
         ApplyTheme();
         Nav.SelectedIndex = 0;
-        foreach (var selector in new System.Windows.Controls.Primitives.Selector[] { Nav, SliceType, HlsFormat, SliceMode, LayoutMode, AudioRule, SubRule })
+        foreach (var selector in new System.Windows.Controls.Primitives.Selector[] { Nav, SliceType, HlsFormat, SliceMode, AudioRule, SubRule })
             selector.SelectionChanged += (_, _) => RefreshOptions();
-        LayoutMode.SelectionChanged += (_, _) => Extra.Clear();
+        LayoutMode.SelectionChanged += (_, _) => ChangeLayout();
         Codec.SelectionChanged += async (_, _) => { if (!applyingPage) await Detect(); };
         Fast.Click += (_, _) => RefreshOptions();
+        Files.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.A && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                CheckFiles(assets);
+                e.Handled = true;
+            }
+        };
         Files.SelectionChanged += (_, _) =>
         {
-            UpdateAssetActions();
-            if (mode == Mode.Split) ClearAdded();
+            ClearAdded();
             if (ReferenceEquals(previewAsset, Files.SelectedItem))
             {
-                if (mode == Mode.Split || BurningExisting) UpdateRateHint();
+                UpdateAssetActions();
+                if (mode == Mode.Trim) RefreshCrop();
+                UpdateRateHint();
                 return;
             }
+            SaveEditor();
             previewAsset = Files.SelectedItem as Asset;
             SelectFile();
+            ApplyPage(EditorOptions(previewAsset));
+            RefreshOptions();
+            UpdateAssetActions();
         };
         assets.CollectionChanged += (_, _) => { UpdateAssetActions(); RefreshCrop(); };
         UpdateAssetActions();
@@ -250,8 +277,7 @@ public partial class MainWindow : Window
         var nextMode = captions ? Mode.Encode : (Mode)n;
         if (editingCaptions != captions || mode != nextMode)
         {
-            if (editingCaptions) captionOutput = CapturePage();
-            else pages[mode] = CapturePage();
+            SaveEditor();
             // Share the same output controls but keep independent page snapshots.
             if (editingCaptions != captions)
             {
@@ -260,7 +286,7 @@ public partial class MainWindow : Window
             }
             editingCaptions = captions;
             mode = nextMode;
-            ApplyPage(captions ? captionOutput : pages[mode]);
+            ApplyPage(EditorOptions(previewAsset));
             if (mode==Mode.Trim) RefreshCrop();
         }
         if (captions) RefreshCaptions();
@@ -286,7 +312,7 @@ public partial class MainWindow : Window
         ShowIt(Encrypt, hls && SelectedSlice == Slice.HlsTs);
         ShowIt(SliceError, false);
         int l = LayoutMode.SelectedIndex;
-        LayoutLabel.Text = new[] { "按素材列表顺序拼接，使用 ↑ ↓ 调整顺序", "片头视频（片头或片尾至少填一项）", "叠加视频", "选择透明 PNG 或其他图片", "按列表顺序放入两个视频", "按列表顺序放入两个视频", "按列表顺序放入四个视频", "外部音轨，替换每个素材的原声", "水印文字" }[l];
+        LayoutLabel.Text = new[] { "请勾选至少两个视频，按素材列表顺序拼接", "片头视频（片头或片尾至少填一项）", "叠加视频", "选择透明 PNG 或其他图片", "请勾选两个视频，按列表顺序排列", "请勾选两个视频，按列表顺序排列", "请勾选四个视频，按列表顺序排列", "外部音轨，替换所选素材的原声", "水印文字" }[l];
         ShowIt(ExtraBox, l is 1 or 2 or 3 or 7 or 8); ShowIt(TailBox, l == 1); ShowIt(PlaceBox, l is 2 or 3 or 8);
         ShowIt((UIElement)((DockPanel)Extra.Parent).Children[0], l != 8);
     }
@@ -408,13 +434,48 @@ public partial class MainWindow : Window
         finally { importsActive--; UpdateCopyStatus(); _ = RefreshSubtitleFile(); }
     }
     Asset? previewAsset;
+    void CheckFiles(IEnumerable<Asset> items)
+    {
+        var selected = items.ToHashSet();
+        foreach (var asset in assets) asset.Included = selected.Contains(asset);
+        CheckedFilesChanged();
+    }
+    bool refreshingChecks;
+    void ToggleAllFiles(object sender, RoutedEventArgs e)
+    {
+        if (!refreshingChecks) CheckFiles(assets.All(a => a.Included) ? [] : assets);
+    }
+
+    void ToggleFile(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { DataContext: Asset asset } box) return;
+        if (asset.Included == (box.IsChecked == true)) return;
+        asset.Included = box.IsChecked == true;
+        if (asset.Included && previewAsset?.Included != true) Files.SelectedItem = asset;
+        CheckedFilesChanged();
+    }
+
+    void CheckedFilesChanged()
+    {
+        ClearAdded();
+        UpdateAssetActions();
+        UpdateRateHint();
+    }
+
     void UpdateAssetActions()
     {
         int count = Files.SelectedItems.Count;
-        bool selectionOnly = Nav.SelectedIndex == (int)Mode.Split || BurningExisting;
-        FileCount.Text = selectionOnly ? "素材列表" : $"素材列表   {assets.Count}";
-        ShowIt(SliceCount, selectionOnly);
-        SliceCount.Text = $"已选 {count} / {assets.Count} 项";
+        int included = assets.Count(a => a.Included);
+        CheckAllFiles.IsEnabled = assets.Count > 0;
+        refreshingChecks = true;
+        try { CheckAllFiles.IsChecked = included == 0 ? false : included == assets.Count ? true : null; }
+        finally { refreshingChecks = false; }
+        SliceCount.Text = $"已勾选 {included} / {assets.Count} 项";
+        ShowIt(BatchSettings, !Grouped && (included > 1 || included == 1 && previewAsset?.Included != true));
+        ShowIt(SyncOptions, included > 1);
+        SyncOptions.IsEnabled = previewAsset?.Included == true;
+        EditingFile.Text = previewAsset?.Included == true ? $"各自参数 · 当前编辑 {previewAsset.Name}" : "当前预览未勾选，不会提交";
+        UpdateSubmitActions();
         _ = RefreshSubtitleFile();
         RemoveAssets.Content = count > 1 ? $"移除选中 ({count})" : "移除";
         RemoveAssets.IsEnabled = count > 0;
@@ -519,129 +580,153 @@ public partial class MainWindow : Window
     string Rule(bool audio)
     {
         var selector = audio ? AudioRule : SubRule;
-        if (selector.SelectedIndex < 5) return new[] { audio ? "first" : "", "all", audio ? "" : "first", "@chi|zho|zh|Chinese|Mandarin|中文|简体|繁体|国语|普通话", "@eng|en|English|英文|英语" }[selector.SelectedIndex];
-        var tracks = audio ? AudioTracks : SubTracks;
-        string ids = string.Join(",", tracks.Children.Cast<CheckBox>().Where(c => c.IsChecked == true).Select(c => c.Tag));
-        if (ids == "") throw new ArgumentException("按流编号模式请勾选轨道，或更换选择规则。");
-        return ids;
+        return TrackRule(audio, selector.SelectedIndex, CheckedIds(audio ? AudioTracks : SubTracks));
     }
+
+    static string TrackRule(bool audio, int index, int[] tracks)
+    {
+        if (index < 5) return new[] { audio ? "first" : "", "all", audio ? "" : "first", "@chi|zho|zh|Chinese|Mandarin|中文|简体|繁体|国语|普通话", "@eng|en|English|英文|英语" }[index];
+        if (tracks.Length == 0) throw new ArgumentException("按流编号模式请勾选轨道，或更换选择规则。");
+        return string.Join(",", tracks);
+    }
+
     IReadOnlyList<Asset> JobInputs()
     {
-        if (mode != Mode.Split && !BurningExisting) return assets;
-        var selected = Files.SelectedItems.Cast<Asset>().ToHashSet(ReferenceEqualityComparer.Instance);
-        return assets.Where(selected.Contains).ToArray();
+        return assets.Where(a => a.Included).ToArray();
     }
 
     void Enqueue(object sender, RoutedEventArgs e) => EnqueueVideo(sender == StartButton);
 
-    void EnqueueVideo(bool start, CaptionOptions? captions = null, IReadOnlyDictionary<Asset, string>? subtitles = null)
+    void EnqueueVideo(bool start, IReadOnlyDictionary<Asset, string>? subtitles = null)
     {
         try
         {
-            if (mode == Mode.Split && !ValidateSliceInput()) return;
-            if (mode == Mode.Trim && !CheckCropBatch()) return;
             if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
             var inputs = JobInputs();
-            if (inputs.Count == 0) { Status.Text = "请先在素材列表中选择要切片的视频。"; return; }
-            if (!IsHls && Fast.IsChecked == true && !Fast.IsEnabled) { Status.Text=CopyStatus.Text; return; }
-            if (IsHls && importsActive > 0) { Status.Text = "正在检测素材，请等待导入完成。"; return; }
+            if (inputs.Count == 0) { Status.Text = "请先勾选要处理的视频。"; return; }
+            if (previewAsset?.Included == true)
+            {
+                if (mode == Mode.Split && !ValidateSliceInput()) return;
+                if (mode == Mode.Trim && !CheckCropBatch()) return;
+                if (!editingCaptions && !IsHls && Fast.IsChecked == true && !Fast.IsEnabled) { Status.Text=CopyStatus.Text; return; }
+            }
+            if (importsActive > 0) { Status.Text = "正在检测素材，请等待导入完成。"; return; }
             if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
-            bool compose = mode == Mode.Compose, fast = Fast.IsChecked == true;
-            int layout = LayoutMode.SelectedIndex;
-            bool group = compose && layout is 0 or 4 or 5 or 6;
-            if (group && (assets.Count < 2 || layout != 0 && assets.Count != (layout == 6 ? 4 : 2))) throw new ArgumentException(LayoutLabel.Text);
-            int rate = 0;
-            int sizePercent = TargetPercent;
-            if (!fast && sizePercent == 0 && !string.IsNullOrWhiteSpace(Bitrate.Text) &&
-                (!int.TryParse(Bitrate.Text, out rate) || rate is < 1 or > 1000000))
-                throw new ArgumentException("视频码率请填写 1 到 1000000 的整数，或留空。");
-            int percent = compose && (layout is 2 or 3 or 8) ? int.Parse(Percent.Text) : 25;
-            if (percent is < 1 or > 100) throw new ArgumentException("相对大小应为 1 到 100。");
-            var job = new Job
+            if (Grouped && (inputs.Count < 2 || editorLayout != Layout.Join && inputs.Count != (editorLayout == Layout.Grid ? 4 : 2)))
+                throw new ArgumentException(LayoutLabel.Text);
+            SaveEditor();
+            var pending = new List<Job>();
+            foreach (var asset in inputs)
             {
-                Files = inputs.Select(a => a.Path).ToArray(),
-                Output = Output.Text,
-                Captions = captions,
-                Mode = mode,
-                Layout = (Layout)layout,
-                Slice = SelectedSlice,
-                Parameter = IsHls ? HlsSeconds.Text : Parameter.Text,
-                Prefix = Prefix.Text.Trim(),
-                Extra = Extra.Text,
-                EndClip = EndClip.Text,
-                Position = Position.SelectedIndex,
-                Percent = percent,
-                Codec = codecs[Codec.SelectedIndex],
-                Device = available[Device.SelectedIndex],
-                Format = formats[(fast ? CopyFormat : Format).SelectedIndex],
-                Fps = Fps.SelectedIndex == 0 ? 0 : int.Parse((string)Fps.SelectedItem),
-                Quality = SelectedQuality,
-                SplitSizePercent = mode == Mode.Split ? sizePercent : 0,
-                Heights = [fast ? 0 : SelectedHeight],
-                LimitToSource = true,
-                Bitrate = rate,
-                Fast = fast,
-                Fallback = Fallback.IsChecked == true,
-                Encrypt = IsHls && SelectedSlice == Slice.HlsTs && Encrypt.IsChecked == true,
-                Start = mode == Mode.Trim ? TrimTime(Start.Text) : 0,
-                End = mode == Mode.Trim ? TrimTime(End.Text) : 0,
-                Crop = Crop.Text,
-                Audio = compose && layout == 7 ? "" : Rule(true),
-                Subs = compose ? "" : Rule(false),
-                Burn = captions != null || BurningExisting || !compose && Burn.IsChecked == true,
-                External = compose ? "" : External.Text
-            };
-            // Validate the whole batch before adding anything to the queue.
-            int RateFor(Asset asset)
-            {
-                int target = UseSourceRate ? Processor.SourceKbps(asset.Source, asset.Bytes) : rate;
-                if (mode != Mode.Split) return sizePercent == 0 ? target : Estimate(asset, job.Audio).Rate(sizePercent, job.Format);
-                Processor.PlanSplit(asset.Source, asset.Bytes, job.Slice, job.Format, job.Heights,
-                    job.Audio, job.Quality, target, sizePercent, fast, job.ScaleSourceRate);
-                return target;
-            }
-            string name = mode == Mode.Split ? "" : ExportName.Text.Trim();
-            if (name.EndsWith("." + job.Format, StringComparison.OrdinalIgnoreCase))
-                name = name[..^(job.Format.Length + 1)];
-            Processor.CheckOutputName(name);
-            job = job with { OutputName = name };
-            Job[] pending;
-            try
-            {
-                Job ForAsset(Asset asset, int index)
+                try
                 {
-                    var item = job with
+                    pending.Add(PrepareJob(asset, inputs, EditorOptions(asset), subtitles));
+                    if (Grouped) break;
+                }
+                catch (ArgumentException ex)
+                {
+                    Status.Text = inputs.Count > 1 ? $"{asset.Name} · {ex.Message}" : ex.Message;
+                    if (BurningExisting)
                     {
-                        OutputName = name.Length > 0 && inputs.Count > 1 ? $"{name}_{index+1:D3}" : name,
-                        Files = [asset.Path]
-                    };
-                    if (subtitles != null) item = Processor.WithSubtitle(item, subtitles[asset], CaptionOutput.Burn);
-                    Processor.CheckContainer(item, asset.Source);
-                    return item with { Bitrate = RateFor(asset) };
+                        SubtitleScope.Text = Status.Text;
+                        ShowIt(SubtitleScope, true);
+                        CaptionScroll.ScrollToTop();
+                    }
+                    else RateHint.Text = Status.Text;
+                    return;
                 }
-                if (group)
-                {
-                    foreach (var asset in inputs) Processor.CheckContainer(job, asset.Source);
-                    pending = [job with { Bitrate = RateFor(inputs[0]) }];
-                }
-                else pending = inputs.Select(ForAsset).ToArray();
             }
-            catch (ArgumentException ex)
-            {
-                Status.Text = ex.Message;
-                if (BurningExisting)
-                {
-                    SubtitleScope.Text = ex.Message;
-                    ShowIt(SubtitleScope, true);
-                    CaptionScroll.ScrollToTop();
-                }
-                else RateHint.Text = ex.Message;
-                return;
-            }
-            SubmitJobs(pending, start, captions != null || BurningExisting);
+            // Only number repeated custom names. Distinct per-video names stay intact.
+            var repeated = pending.Where((j,i) => j.OutputName.Length > 0 && !string.IsNullOrWhiteSpace(EditorOptions(inputs[i]).Name))
+                .GroupBy(j => j.OutputName, StringComparer.OrdinalIgnoreCase)
+                .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < pending.Count; i++)
+                if (repeated.Contains(pending[i].OutputName) && !string.IsNullOrWhiteSpace(EditorOptions(inputs[i]).Name))
+                    pending[i] = pending[i] with { OutputName = $"{pending[i].OutputName}_{i+1:D3}" };
+            SubmitJobs(pending.ToArray(), start, editingCaptions);
         }
         catch (Exception ex) { Error(ex); }
     }
+
+    Job PrepareJob(Asset asset, IReadOnlyList<Asset> inputs, PageOptions p, IReadOnlyDictionary<Asset,string>? subtitles)
+    {
+        var captions = editingCaptions && subtitles == null ? p.Speech : null;
+        if (captions != null && !asset.Source.Audio.Skip(captions.Audio).Any())
+            throw new ArgumentException("请重新选择识别音轨。");
+        if (captions != null && captions.Output != CaptionOutput.Burn)
+            return new Job { Files = [asset.Path], Output = Output.Text, Captions = captions };
+
+        bool compose = mode == Mode.Compose, split = mode == Mode.Split, trim = mode == Mode.Trim;
+        var layout = compose ? editorLayout : Layout.Join;
+        bool fast = !editingCaptions && !compose && p.Fast;
+        bool hls = split && p.SliceType == 0;
+        var slice = hls ? (p.HlsFormat == 0 ? Slice.HlsTs : Slice.HlsMp4) : (Slice)p.SliceMode;
+        string parameter = hls ? p.Seconds : p.Parameter;
+        if (split) ValidateSlice(slice, parameter, asset.Source.Duration, error => throw new ArgumentException(error));
+        if (trim && p.Crop.Length > 0)
+        {
+            if (fast) throw new ArgumentException("画面裁剪需要重新编码，请关闭无损复制。");
+            CropArea.Parse(p.Crop,asset.Source.Video);
+        }
+        int percent = 25;
+        if (layout is Layout.Pip or Layout.Watermark or Layout.Text &&
+            (!int.TryParse(p.Percent, out percent) || percent is < 1 or > 100))
+            throw new ArgumentException("相对大小应为 1 到 100。");
+        string format = formats[fast ? p.CopyFormat : p.Format];
+        string name = split ? "" : p.Name.Trim();
+        if (name.EndsWith("." + format, StringComparison.OrdinalIgnoreCase))
+            name = name[..^(format.Length + 1)];
+        Processor.CheckOutputName(name);
+        string audio = editingCaptions ? "all" : layout == Layout.Audio ? "" : TrackRule(true,p.Audio,p.AudioIds);
+        int target = fast ? 0 : targets[p.Target];
+        int rate = 0;
+        if (!fast && target == 0)
+        {
+            if (string.IsNullOrWhiteSpace(p.Rate))
+            {
+                if (p.Quality == AutoQuality) rate = Processor.SourceKbps(asset.Source, asset.Bytes);
+            }
+            else if (!int.TryParse(p.Rate, out rate) || rate is < 1 or > 1000000)
+                throw new ArgumentException("视频码率请填写 1 到 1000000 的整数，或留空。");
+        }
+        else if (target > 0 && !split) rate = Estimate(asset, audio, p).Rate(target, format);
+
+        var job = new Job
+        {
+            Files = Grouped ? inputs.Select(a=>a.Path).ToArray() : [asset.Path],
+            Output = Output.Text, OutputName = name, Captions = captions,
+            Mode = mode, Layout = layout, Slice = slice, Parameter = parameter, Prefix = p.Prefix.Trim(),
+            Extra = compose ? p.Extra : "", EndClip = compose ? p.Tail : "", Position = p.Position, Percent = percent,
+            Codec = codecs[p.Codec], Device = p.Device, Format = format,
+            Fps = p.Fps == 0 ? 0 : int.Parse((string)Fps.Items[p.Fps]),
+            Quality = p.Quality == AutoQuality ? 22 : QualityPresets.Levels[p.Quality],
+            SplitSizePercent = split ? target : 0,
+            Heights = [fast ? 0 : p.Height], LimitToSource = true, Bitrate = rate, Fast = fast, Fallback = p.Fallback,
+            Encrypt = hls && slice == Slice.HlsTs && p.Encrypt,
+            Start = trim ? TrimTime(p.Start) : 0, End = trim ? TrimTime(p.End) : 0, Crop = trim ? p.Crop : "",
+            Audio = audio, Subs = compose || editingCaptions ? "" : TrackRule(false,p.Subs,p.SubIds),
+            Burn = editingCaptions || !compose && p.Burn, External = compose || editingCaptions ? "" : p.External
+        };
+        if (subtitles != null) job = Processor.WithSubtitle(job, subtitles[asset], CaptionOutput.Burn);
+        if (Grouped)
+        {
+            foreach (var input in inputs) Processor.CheckContainer(job, input.Source);
+        }
+        else Processor.CheckContainer(job, asset.Source);
+        if (split)
+            Processor.PlanSplit(asset.Source, asset.Bytes, slice, format, job.Heights, audio, job.Quality, rate, target, fast, false);
+        if (fast && !hls)
+        {
+            if (!asset.CopyResults.TryGetValue((format,audio),out var problem))
+            {
+                if (!probingCopy) _=ProbeCopyAsync(asset,format,audio);
+                throw new ArgumentException("正在检查无损复制，请稍后重试。");
+            }
+            if (problem.Length>0) throw new ArgumentException(problem);
+        }
+        return job;
+    }
+
     void SubmitJobs(Job[] pending, bool start, bool captions = false)
     {
         var keys = ActiveJobKeys();
@@ -670,7 +755,7 @@ public partial class MainWindow : Window
         if (!captions) ConfirmAdded(additions.Length, skipped > 0 && start ? Status.Text : "");
         if (start)
         {
-            var scope = captions || mode == Mode.Split ? pending.Select(JobKey).ToHashSet(StringComparer.Ordinal) : null;
+            var scope = pending.Select(JobKey).ToHashSet(StringComparer.Ordinal);
             Nav.SelectedIndex = QueueTab;
             RunQueue(scope);
         }

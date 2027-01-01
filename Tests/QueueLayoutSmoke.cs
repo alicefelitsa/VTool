@@ -104,6 +104,22 @@ public partial class MainWindow
         UpdateLayout();
         var finished = (ListBoxItem)Tasks.ItemContainerGenerator.ContainerFromItem(active);
         Check(Children(finished).All(c=>c.Name!="ProgressDetails" || !c.IsVisible),"stale progress");
+        // A virtualized row formerly retained the widest cached item after a resize.
+        for (int i = 0; i < 25; i++) Add(job with { Files=[new string('长', 90)+i+".mp4"] });
+        Width = 1160;
+        Height = 780;
+        UpdateLayout();
+        Tasks.ScrollIntoView(queue.Last());
+        await Task.Delay(180);
+        Width = MinWidth;
+        Height = MinHeight;
+        await Task.Delay(300);
+        UpdateLayout();
+        var visible = Children(Tasks).OfType<ListBoxItem>()
+            .Where(item => item.TranslatePoint(new Point(), Tasks).Y >= 0 && item.TranslatePoint(new Point(), Tasks).Y < Tasks.ActualHeight).ToList();
+        Check(visible.Count >= 3 && visible.All(item =>
+            item.ActualWidth <= Tasks.ActualWidth && Children(item).OfType<TextBlock>().Single(x=>x.Name=="StateLabel")
+                .TranslatePoint(new Point(), Tasks).X < Tasks.ActualWidth - 20), "queue resize while scrolled");
         queue.Clear();
         RefreshQueueBadge();
     }

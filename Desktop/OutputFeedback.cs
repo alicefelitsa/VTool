@@ -73,6 +73,7 @@ public partial class MainWindow
             ShowIt(Fast, false);
             ShowIt(CopyStatus, false);
             ShowIt(DisableCopy, false);
+            UpdateSubmitActions();
             return;
         }
         bool hls = IsHls;
@@ -81,7 +82,7 @@ public partial class MainWindow
         bool available = !hls;
         if (hls)
         {
-            var inputs = JobInputs();
+            var inputs = EditorInputs();
             if (importsActive > 0) message = "正在检测素材…";
             else if (assets.Count == 0) message = "添加视频后自动检测是否支持原画直切。";
             else if (inputs.Count == 0) message = "请在素材列表中选中要切片的视频。";
@@ -114,7 +115,7 @@ public partial class MainWindow
         }
         else
         {
-            var inputs=JobInputs();
+            var inputs=EditorInputs();
             available=false;
             if (mode!=Mode.Compose && importsActive==0 && inputs.Count>0 && Format.SelectedIndex>=0 && AudioRule.SelectedIndex>=0)
             {
@@ -162,7 +163,23 @@ public partial class MainWindow
         ShowIt(CopyStatus, hls || message.Length > 0);
         CopyStatus.Text = message;
         Fast.IsEnabled = available;
-        UpdateSliceActions();
+        if (!probingCopy && importsActive == 0 && mode != Mode.Compose)
+        {
+            // Validate off-screen copy settings too, one FFmpeg probe at a time.
+            foreach (var item in assets)
+            {
+                if (!item.Included || item == previewAsset) continue;
+                var saved = EditorOptions(item);
+                if (!saved.Fast || mode == Mode.Split && saved.SliceType == 0) continue;
+                if (saved.Audio == 5 && saved.AudioIds.Length == 0) continue;
+                string audio = TrackRule(true, saved.Audio, saved.AudioIds);
+                string format = formats[saved.CopyFormat];
+                if (item.CopyResults.ContainsKey((format, audio))) continue;
+                _ = ProbeCopyAsync(item, format, audio);
+                break;
+            }
+        }
+        UpdateSubmitActions();
         // Keep an explicit copy request intact until the user opts into encoding.
         ShowIt(DisableCopy, !available && Fast.IsChecked == true && importsActive == 0 && (!hls || Files.SelectedItems.Count > 0));
     }
@@ -185,10 +202,11 @@ public partial class MainWindow
         UpdateCopyStatus();
     }
 
-    void UpdateSliceActions()
+    void UpdateSubmitActions()
     {
-        bool empty = mode == Mode.Split && Files.SelectedItems.Count == 0;
-        bool blocked = empty || (Fast.IsChecked == true && !Fast.IsEnabled);
+        bool empty = importsActive > 0 || !assets.Any(a => a.Included);
+        AddCaptions.IsEnabled = StartCaptions.IsEnabled = !empty;
+        bool blocked = empty || (previewAsset?.Included == true && Fast.IsChecked == true && !Fast.IsEnabled);
         AddQueueButton.IsEnabled = !blocked;
         StartButton.IsEnabled = !blocked;
         StartButton.ToolTip = StartCaptions.ToolTip = running ? "当前任务完成后，按队列顺序处理。" : null;
@@ -198,7 +216,7 @@ public partial class MainWindow
 
     void UpdateHeightChoices()
     {
-        var inputs = JobInputs();
+        var inputs = EditorInputs();
         int limit = int.MaxValue;
         var layout = (Layout)LayoutMode.SelectedIndex;
         var original = Resolutions.First();
@@ -230,6 +248,21 @@ public partial class MainWindow
             }
         }
         if (dimensions.Count == 1) current = dimensions.First();
+        // Other checked videos have independent crops and must not cap the current editor.
+        if (!Grouped && previewAsset?.Included == true)
+        {
+            foreach (var a in JobInputs())
+            {
+                if (ReferenceEquals(a,previewAsset)) continue;
+                var video = a.Source.Video;
+                try
+                {
+                    var area = mode == Mode.Trim ? CropArea.Parse(EditorOptions(a).Crop,video) : CropArea.Full(video);
+                    dimensions.Add($"{area.Width}×{area.Height}");
+                }
+                catch (ArgumentException) { /* Incomplete edits are reported on submission. */ }
+            }
+        }
         original.Content = current == null ? "原始" : $"原始({current})";
         bool mixed = dimensions.Count > 1;
         original.ToolTip = mixed ? string.Join("、", dimensions) : null;
@@ -268,8 +301,8 @@ public partial class MainWindow
 
     void UpdateRateHint()
     {
-        if (updatingHeights) return;
-        if (!applyingPage) UpdateHeightChoices();
+        if (updatingHeights || applyingPage) return;
+        UpdateHeightChoices();
         UpdateCopyStatus();
         if (mode != Mode.Compose || LayoutMode.SelectedIndex != (int)Layout.Intro || clipPaths != (Extra.Text, EndClip.Text))
         {
@@ -289,9 +322,9 @@ public partial class MainWindow
         bool manual = percent == 0 && !string.IsNullOrWhiteSpace(Bitrate.Text);
         Bitrate.IsEnabled = percent == 0;
         Quality.IsEnabled = percent == 0 && !manual;
-        var asset = Files.SelectedItem as Asset ?? (mode == Mode.Split ? null : assets.FirstOrDefault());
+        var asset = Files.SelectedItem as Asset;
         bool group = mode == Mode.Compose && LayoutMode.SelectedIndex is 0 or 4 or 5 or 6;
-        var reference = group ? assets.FirstOrDefault() : asset;
+        var reference = group ? JobInputs().FirstOrDefault() : asset;
         int selected = SelectedHeight;
         string autoRate = "自动识别";
         string label = "原片码率";
@@ -439,7 +472,7 @@ public partial class MainWindow
 
     void RefreshQueueBadge()
     {
-        UpdateSliceActions();
+        UpdateSubmitActions();
         int waiting = queue.Count(item => item.State == "等待中");
         QueueCount.Text = waiting > 99 ? "99+" : waiting.ToString();
         QueueBadge.ToolTip = $"{waiting} 项等待处理";

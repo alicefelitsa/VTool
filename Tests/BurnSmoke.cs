@@ -19,6 +19,7 @@ public partial class MainWindow
         assets.Clear();
         ExistingMode.IsChecked = true;
         await Import([first, second]);
+        CheckFiles([assets[0]]);
         var srt = Path.ChangeExtension(first, ".srt");
         var vtt = Path.ChangeExtension(second, ".vtt");
         File.WriteAllText(Path.ChangeExtension(first, ".zh.srt"), "not an exact match");
@@ -36,19 +37,20 @@ public partial class MainWindow
         capture("existing");
         await SubmitCaptions(AddCaptions);
         Check(queue.Count == 1 && queue[0].Job.External == srt, "single selection");
-        Files.SelectAll();
+        CheckFiles(assets);
         await SubmitCaptions(AddCaptions);
-        Check(queue.Count == 1 && !ChooseSubtitle.IsEnabled && SubtitleScope.Text.Contains(assets[1].Name), "missing pair");
+        Check(queue.Count == 1 && ChooseSubtitle.IsEnabled && SubtitleScope.Text.Contains(assets[1].Name), "missing pair");
         File.WriteAllText(Path.ChangeExtension(second, ".VTT"), "WEBVTT\n\n00:00:00.500 --> 00:00:01.800\nSecond\n");
         var originals = new[] { srt, vtt }.ToDictionary(f => f, File.ReadAllText);
         Files.UnselectAll();
         Files.SelectedIndex = 1;
+        CheckFiles([assets[1]]);
         Nav.SelectedIndex = 0;
         Check(!ExistingPanel.IsVisible && External.Text == "" && Burn.IsChecked != true, "encode isolation");
         Nav.SelectedIndex = CaptionTab;
         await RefreshSubtitleFile();
         Check(SubtitleName.Text == Path.GetFileName(vtt) && JobInputs().Count == 1, "restore");
-        Files.SelectAll();
+        CheckFiles(assets);
         ThemeClick(this, new());
         await RefreshSubtitleFile();
         Check(SubtitleName.Text.Contains("2 / 2") && burnFiles.Count == 0, "automatic batch");
@@ -85,6 +87,7 @@ public partial class MainWindow
             "Dialogue: Marked=0,0:00:00.50,0:00:01.80,Default,,0,0,0,,Legacy");
         Files.UnselectAll();
         Files.SelectedIndex = 0;
+        CheckFiles([assets[0]]);
         File.Copy(ass, Path.ChangeExtension(first, ".ass"));
         await SubmitCaptions(AddCaptions);
         Check(queue.Count == 2 && SubtitleScope.Text.Contains("多个同名"), "ambiguous file");
@@ -93,15 +96,17 @@ public partial class MainWindow
         Check(queue.Count == 2 && SubtitleScope.Text.Contains("不存在"), "missing manual override");
         UseSubtitle(ass);
         Files.SelectedIndex = 1;
+        CheckFiles([assets[1]]);
         await RefreshSubtitleFile();
         Check(SubtitleName.Text == Path.GetFileName(vtt), "ignore stale selection");
         UseSubtitle(ssa);
-        Files.SelectAll();
+        CheckFiles(assets);
         Format.SelectedIndex = 1;
         Bitrate.Text = "1200";
         ExportName.Text = "Styled";
         for (int n = 0; n < 150 && !Device.IsEnabled; n++) await Task.Delay(100);
         Device.SelectedIndex = 1;
+        SyncSelected(this,new());
         await SubmitCaptions(StartCaptions);
         for (int i = 0; i < 600 && running; i++) await Task.Delay(100);
         Check(!running && !requested && queue.Count == 4 && queue.Skip(2).All(t => t.State == "已完成" &&
@@ -144,6 +149,7 @@ public partial class MainWindow
             Format.SelectedIndex == 0 && Codec.SelectedIndex == 0 && ExportName.Text=="" &&
             UseSourceRate && SelectedHeight==0 && lower.IsVisible,"defaults");
         capture("burn-default");
+        SyncSelected(this,new());
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==2,"enqueue");
         for (int i=0;i<assets.Count;i++)
@@ -153,6 +159,7 @@ public partial class MainWindow
                 job.Heights.SequenceEqual(new[]{0}) && job.Bitrate==Processor.SourceKbps(assets[i].Source,assets[i].Bytes),
                 "per-file rate, resolution and audio");
         }
+        SyncSelected(this,new());
         QueueCaptions(StartCaptions,new());
         await Finish();
         Nav.SelectedIndex = CaptionTab;
@@ -160,6 +167,7 @@ public partial class MainWindow
             !CaptionFormat.Text.Contains("SRT"), "video only");
         Format.SelectedIndex = 3;
         Codec.SelectedIndex = 2;
+        SyncSelected(this,new());
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==2 && RateHint.Text.Contains("AV1"),"invalid codec/container");
         Format.SelectedIndex = 1;
@@ -173,6 +181,7 @@ public partial class MainWindow
         ExportName.Text = "测试.mkv";
         SizeTarget.SelectedIndex = 1;
         Check(!Quality.IsEnabled && !Bitrate.IsEnabled,"size priority");
+        SyncSelected(this,new());
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==4 && queue[2].Job.Bitrate==Estimate(assets[0],"all").Rate(TargetPercent,"mkv"),"size budget");
         queue.RemoveAt(3);
@@ -183,6 +192,7 @@ public partial class MainWindow
         Quality.SelectedIndex = 1;
         CaptionFormat.SelectedIndex = 1;
         Check(!VideoSettings.IsVisible,"soft hide");
+        SyncSelected(this,new());
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==4 && queue[2].Job.Captions?.Output==CaptionOutput.Soft &&
             !queue[2].Job.Burn && queue[2].Job.OutputName=="","soft isolation");
@@ -197,6 +207,7 @@ public partial class MainWindow
         Quality.BringIntoView();
         UpdateLayout();
         capture("burn-settings");
+        SyncSelected(this,new());
         QueueCaptions(AddCaptions,new());
         var custom = queue[2].Job;
         Check(queue.Count==4 && custom.OutputName=="测试_001" && custom.Quality==18 && custom.Bitrate==0 &&

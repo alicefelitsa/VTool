@@ -70,6 +70,7 @@ public partial class MainWindow
         Nav.SelectedIndex=3;LayoutMode.SelectedIndex=0;
         await Import([first.Path]);
         Check(assets.Count==2,"allow repeated composition source");
+        CheckFiles(assets);
         Enqueue(AddQueueButton,new());Enqueue(AddQueueButton,new());
         Check(queue.Single().Job.Files.Length==2,"deduplicate composition as a whole");
         Nav.SelectedIndex=0;Enqueue(AddQueueButton,new());
@@ -103,6 +104,7 @@ public partial class MainWindow
         await ExportBudget(first.Source.Duration,first.Bytes,"side by side");
         Files.SelectedIndex=1;Manage(RemoveAssets,new());
         LayoutMode.SelectedIndex=(int)Layout.Intro;
+        SizeTarget.SelectedIndex=2;
         Extra.Text=bad;
         Extra.Text=copy;
         EndClip.Text=first.Path;
@@ -123,10 +125,13 @@ public partial class MainWindow
         Check(queue.Count==0 && RateHint.Text.Contains("起止"),"invalid trim rejected");
         Start.Text="0";End.Clear();
         await Import([shorter]);
+        CheckFiles(assets);
         End.Text="3";
+        SyncSelected(this,new());
         Enqueue(AddQueueButton,new());
         Check(queue.Count==0,"reject whole invalid batch");
         End.Text="1.5";
+        SyncSelected(this,new());
         Enqueue(AddQueueButton,new());
         Check(queue.Count==2 && queue[0].Job.Bitrate==expected &&
             queue[1].Job.Bitrate==Estimate(assets[1],"first").Rate(70,"mp4"),"per-file trim rates");
@@ -137,6 +142,7 @@ public partial class MainWindow
         double mixBytes=first.Bytes*mixLength/first.Source.Duration;
         await ExportBudget(mixLength,mixBytes,"vertical");
         await Import([first.Path,shorter]);
+        CheckFiles(assets);
         LayoutMode.SelectedIndex=(int)Layout.Grid;
         Check(assets.Count==4 && Math.Abs(Estimate(first,"first").Seconds-2)<.2,"four-way shortest duration");
         await ExportBudget(mixLength,mixBytes,"grid");
@@ -145,6 +151,7 @@ public partial class MainWindow
         foreach(var overlay in new[]{Layout.Pip,Layout.Watermark,Layout.Text,Layout.Audio})
         {
             LayoutMode.SelectedIndex=(int)overlay;
+            SizeTarget.SelectedIndex=2;
             Extra.Text=overlay switch
             {
                 Layout.Text=>"视频样例",
@@ -347,6 +354,7 @@ public partial class MainWindow
         var sameName=Path.Combine(Directory.CreateDirectory(Path.Combine(folder,"another")).FullName,first.Name);
         File.Copy(first.Path,sameName);
         await Import([sameName,sameName]);
+        CheckFiles(assets);
         Enqueue(AddQueueButton,new());
         Check(queue.Count==2 && assets.Count==2 && Status.Text.Contains("已加入 1 项，已跳过 1 项"),"partial duplicate batch");
         Files.SelectedIndex=1;Manage(RemoveAssets,new());
@@ -490,40 +498,32 @@ public partial class MainWindow
             Check(proc.ExitCode==0,"generate incompatible samples");
         }
         await Import([first.Path,copy]);
-        Check(SliceCount.IsVisible && SliceCount.Text=="已选 1 / 2 项","first import selection");
-        Files.SelectAll();
-        Check(Fast.IsVisible && Fast.IsEnabled && CopyStatus.Text.Contains("2 个支持") && Fast.IsChecked==false,"compatible batch");
+        Check(SliceCount.IsVisible && SliceCount.Text=="已勾选 0 / 2 项","unchecked import");
+        CheckFiles(assets);
+        Check(Fast.IsVisible && Fast.IsEnabled && Fast.IsChecked==false,"compatible preview");
         Fast.IsChecked=true;RefreshOptions();
+        SyncSelected(this,new());
         await Import([pcm,mpeg]);
-        Check(Fast.IsEnabled && SliceCount.Text=="已选 2 / 4 项","unselected import does not block");
-        Files.SelectAll();
-        Check(Fast.Visibility==Visibility.Collapsed && !Fast.IsEnabled && CopyStatus.Text.Contains("共 4 个视频，2 个支持") && CopyStatus.Text.Contains("AAC-LC"),"mixed batch");
+        Check(Fast.IsEnabled && SliceCount.Text=="已勾选 2 / 4 项","new imports stay unchecked");
+        CheckFiles(assets);
+        Files.SelectedIndex=2;
+        Check(!Fast.IsEnabled && CopyStatus.Text.Contains("AAC-LC"),"incompatible audio");
         Files.SelectedIndex=3;
-        Check(CopyStatus.Text.Contains("MPEG4") && DisableCopy.IsVisible,"selected video reason");
+        Check(!Fast.IsEnabled && CopyStatus.Text.Contains("MPEG4") && Fast.IsChecked==false,"incompatible video");
+        CheckFiles([assets[3]]);
         Enqueue(AddQueueButton,new());
-        Check(queue.Count==0 && Fast.IsChecked==true,"no silent fallback");
-        DisableCopyClick(this,new());
-        Check(!Fast.IsEnabled && Fast.IsChecked==false && EncodeBox.IsVisible,"explicit encode");
-        Check(SliceCount.Text=="已选 1 / 4 项","single selection scope");
-        Check(Fast.Visibility==Visibility.Collapsed && !Fast.IsEnabled && CopyStatus.Text.Contains("MPEG4"),"incompatible selected");
-        Enqueue(AddQueueButton,new());
-        Check(queue.Single().Job.Files.Single()==mpeg,"queue selected encode");
-        Files.UnselectAll();
-        Check(!Fast.IsEnabled && !StartButton.IsEnabled && !AddQueueButton.IsEnabled,"empty scope");
+        Check(queue.Single().Job.Files.Single()==mpeg,"queue checked encode");
+        CheckFiles([]);
+        Check(!StartButton.IsEnabled && !AddQueueButton.IsEnabled,"empty scope");
         Enqueue(AddQueueButton,new());
         Check(queue.Count==1,"never enqueue all on empty selection");
         Files.SelectedIndex=1;
-        Check(Fast.IsEnabled && SliceCount.Text=="已选 1 / 4 项","compatible selected");
-        Fast.IsChecked=true;RefreshOptions();
-        Files.SelectedItems.Add(assets[2]);
-        Check(Fast.Visibility==Visibility.Collapsed && !Fast.IsEnabled && CopyStatus.Text.Contains("AAC-LC"),"multi change same preview");
-        Files.SelectedItems.Remove(assets[2]);
-        Files.SelectedItems.Add(assets[0]);
-        Check(Fast.IsEnabled && SliceCount.Text=="已选 2 / 4 项","multi compatible");
+        CheckFiles([assets[1],assets[0]]);
+        Check(Fast.IsEnabled && Fast.IsChecked==true && SliceCount.Text=="已勾选 2 / 4 项","compatible settings restored");
         Enqueue(AddQueueButton,new());
         Check(queue.Skip(1).Select(x=>x.Job.Files.Single()).SequenceEqual(new[]{first.Path,copy}) &&
-            queue.Skip(1).All(x=>x.Job.Fast),"queue selected in list order");
-        Files.UnselectAll();Files.SelectedIndex=1;
+            queue.Skip(1).All(x=>x.Job.Fast),"queue checked in list order");
+        CheckFiles([assets[1]]);
         Enqueue(StartButton,new());
         await WaitForQueue();
         Check(queue.Count==3 && queue[2].State=="已完成" && File.Exists(Path.Combine(queue[2].Result,"index.m3u8"))
@@ -542,12 +542,12 @@ public partial class MainWindow
         Check(Fast.IsEnabled && ReferenceEquals(Files.SelectedItem,assets[1]) && Files.SelectedItems.Count==1,"reset preserves selection");
         Files.SelectedIndex=3;
         Manage(RemoveAssets,new());
-        Files.SelectAll();
+        Files.SelectedIndex=2;
         AudioRule.SelectedIndex=2;
         HlsFormat.SelectedIndex=1;
-        Check(Fast.IsVisible && Fast.IsEnabled && CopyStatus.Text.Contains("3 个支持"),"fmp4 omit incompatible audio");
+        Check(Fast.IsVisible && Fast.IsEnabled,"fmp4 omit incompatible audio");
         AudioRule.SelectedIndex=0;
-        Check(Fast.Visibility==Visibility.Collapsed && !Fast.IsEnabled && CopyStatus.Text.Contains("pcm.mkv"),"audio recheck");
+        Check(Fast.Visibility==Visibility.Collapsed && !Fast.IsEnabled && CopyStatus.Text.Contains("AAC-LC"),"audio recheck");
         SliceType.SelectedIndex=1;
         for(int i=0;i<200 && probingCopy;i++) await Task.Delay(50);
         Check(!probingCopy && Fast.IsVisible==Fast.IsEnabled && (Fast.IsVisible || CopyStatus.IsVisible),"ordinary split checks the selected streams");

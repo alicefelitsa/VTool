@@ -98,11 +98,11 @@ public partial class MainWindow
     {
         int revision = ++subtitleRevision;
         if (!BurningExisting || Nav.SelectedIndex != CaptionTab) return null;
-        var selected = Files.SelectedItems.Cast<Asset>().Select(a => (Asset: a, Manual: burnFiles.GetValueOrDefault(a))).ToArray();
-        ChooseSubtitle.IsEnabled = selected.Length == 1;
+        var selected = JobInputs().Select(a => (Asset: a, Manual: burnFiles.GetValueOrDefault(a))).ToArray();
+        ChooseSubtitle.IsEnabled = previewAsset != null;
         SubtitleName.ToolTip = null;
         SubtitleScope.ToolTip = null;
-        SubtitleName.Text = selected.Length == 0 ? "请先选择视频" : "正在匹配同名字幕…";
+        SubtitleName.Text = selected.Length == 0 ? "请先勾选视频" : "正在匹配同名字幕…";
         SubtitleScope.Text = "自动匹配视频同目录下的同名字幕。";
         if (selected.Length == 0 || importsActive > 0) return null;
 
@@ -125,7 +125,7 @@ public partial class MainWindow
         });
         if (revision != subtitleRevision || closing || importsActive > 0 || !BurningExisting || Nav.SelectedIndex != CaptionTab)
             return null;
-        if (selected.Length == 1)
+        if (selected.Length == 1 && ReferenceEquals(previewAsset, selected[0].Asset))
         {
             var path = matches.GetValueOrDefault(selected[0].Asset);
             SubtitleName.Text = path == null ? "待选择字幕" : Path.GetFileName(path);
@@ -135,8 +135,8 @@ public partial class MainWindow
         else
         {
             SubtitleName.Text = $"已配字幕 {matches.Count} / {selected.Length} 项";
-            SubtitleScope.Text = problem == null ? "仅烧录选中的视频，手动选择的字幕优先。" :
-                problem + "单选该视频即可指定字幕。";
+            SubtitleScope.Text = problem == null ? "仅烧录勾选的视频，手动选择的字幕优先。" :
+                problem + "点击该视频的文件名即可指定字幕。";
         }
         SubtitleScope.ToolTip = problemPath;
         return problem == null ? matches : null;
@@ -144,7 +144,7 @@ public partial class MainWindow
 
     void PickSubtitle(object sender, RoutedEventArgs e)
     {
-        if (previewAsset == null || Files.SelectedItems.Count != 1) return;
+        if (previewAsset == null) return;
         var dialog = new OpenFileDialog { Filter = SubtitleFilter, InitialDirectory = Path.GetDirectoryName(previewAsset.Path) };
         if (dialog.ShowDialog(this) == true) UseSubtitle(dialog.FileName);
     }
@@ -173,19 +173,20 @@ public partial class MainWindow
         {
             CaptionOutput.Soft => "保留原音视频，仅输出 MKV。播放时可开关字幕。",
             CaptionOutput.Burn => "字幕固定在画面上，保留全部音轨，仅输出视频。",
-            _ => "处理列表中全部视频，每个视频单独生成 SRT。"
+            _ => "为每个勾选的视频单独生成 SRT。"
         };
     }
 
     void ResetCaptions(object sender, RoutedEventArgs e)
     {
-        burnFiles.Clear();
+        if (previewAsset != null) burnFiles.Remove(previewAsset);
         GenerateMode.IsChecked = true;
         foreach (var box in new[]{Spoken,TranslateTo,CaptionContent,CaptionFormat,SpeechTrack,RecognitionModel})
             box.SelectedIndex = 0;
         DetectSpeech.IsChecked = true;
         JapaneseModel.IsChecked = true;
-        ApplyPage(captionOutput = new PageOptions { Audio=1 });
+        ApplyPage(new PageOptions { Audio=1 });
+        SaveEditor();
         UpdateRateHint();
         Status.Text = "AI 字幕设置已重置";
     }
@@ -217,7 +218,6 @@ public partial class MainWindow
 
     void RefreshCaptions()
     {
-        if (BurningExisting) return;
         int tracks = Math.Max(1, previewAsset?.Source.Audio.Count() ?? 0);
         if (SpeechTrack.Items.Count != tracks)
         {
@@ -225,7 +225,7 @@ public partial class MainWindow
             Init(SpeechTrack, Enumerable.Range(1,tracks).Select(n=>$"第 {n} 条音轨").ToArray());
             if (previous >= 0 && previous < tracks) SpeechTrack.SelectedIndex = previous;
         }
-        RefreshModelInfo();
+        if (!BurningExisting) RefreshModelInfo();
     }
 
     async void QueueCaptions(object sender, RoutedEventArgs e) => await SubmitCaptions(sender);
@@ -236,10 +236,10 @@ public partial class MainWindow
         {
             if (importsActive > 0) throw new ArgumentException("请等待素材导入完成。");
             if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
+            if (!assets.Any(a => a.Included)) { Status.Text = "请先勾选要处理的视频。"; return; }
             if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
             if (BurningExisting)
             {
-                if (Files.SelectedItems.Count == 0) throw new ArgumentException("请先选择要烧录的视频。");
                 var matches = await RefreshSubtitleFile();
                 if (matches == null)
                 {
@@ -249,14 +249,7 @@ public partial class MainWindow
                 EnqueueVideo(sender == StartCaptions, subtitles: matches);
                 return;
             }
-            var options = CaptionSettings();
-            if (options.Output == CaptionOutput.Burn)
-            {
-                EnqueueVideo(sender == StartCaptions, options);
-                return;
-            }
-            var jobs = assets.Select(a => new Job { Files = [a.Path], Output = Output.Text, Captions = options }).ToArray();
-            SubmitJobs(jobs, sender == StartCaptions, true);
+            EnqueueVideo(sender == StartCaptions);
         }
         catch (Exception ex) { Error(ex); }
     }

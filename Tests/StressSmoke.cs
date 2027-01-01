@@ -35,6 +35,8 @@ public partial class MainWindow
         SizeTarget.SelectedIndex=2;
         Device.SelectedIndex=0;
         AudioRule.SelectedIndex=3;
+        CheckFiles(assets);
+        SyncSelected(this,new());
         var remaining=assets.Skip(20).ToArray();
         foreach(var asset in remaining)assets.Remove(asset);
         Enqueue(AddQueueButton,new());

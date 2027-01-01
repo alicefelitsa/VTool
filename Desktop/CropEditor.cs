@@ -43,14 +43,18 @@ public partial class MainWindow
     void ChooseRatio(Asset asset)
     {
         var video=asset.Source.Video;
-        var full=CropArea.Full(video);
+        CropEditor.Ratio=CropAspect(video);
+        if (CropEditor.Ratio>0) SetCrop(CropSurface.Centered(CropArea.Full(video),CropEditor.Ratio));
+    }
+
+    double CropAspect(Track video)
+    {
         double ratio=CropRatio.SelectedIndex switch
         {
             1=>video.DisplayAspect, 2=>16d/9, 3=>9d/16, 4=>1, 5=>4d/3, 6=>3d/4, _=>0
         };
         // Convert display ratios to sample coordinates for non-square pixels.
-        CropEditor.Ratio=video.DisplayAspect>0 ? ratio*video.Width/video.Height/video.DisplayAspect : ratio;
-        if (ratio>0) SetCrop(CropSurface.Centered(full,CropEditor.Ratio));
+        return video.DisplayAspect>0 ? ratio*video.Width/video.Height/video.DisplayAspect : ratio;
     }
 
     void SetCrop(CropArea area)
@@ -71,8 +75,7 @@ public partial class MainWindow
         {
             var area=CropArea.Parse(Crop.Text,asset.Source.Video);
             CropEditor.SetArea(area);
-            CropHint.Text=(Crop.Text=="" ? "完整画面" : "保留区域") + $" · {area.Width} × {area.Height}" +
-                (assets.Count>1 ? " · 应用全部素材" : "");
+            CropHint.Text=(Crop.Text=="" ? "完整画面" : "保留区域") + $" · {area.Width} × {area.Height}";
         }
         catch (ArgumentException e)
         {
@@ -197,7 +200,7 @@ public partial class MainWindow
         if (cropRequest!=null) { Status.Text="请等待画面分析完成。"; return false; }
         if (Crop.Text=="") return true;
         if (Fast.IsChecked==true) { Status.Text=CropHint.Text="画面裁剪需要重新编码，请关闭无损复制。"; return false; }
-        foreach (var a in assets)
+        foreach (var a in EditorInputs())
         {
             try { CropArea.Parse(Crop.Text,a.Source.Video); }
             catch (ArgumentException e)

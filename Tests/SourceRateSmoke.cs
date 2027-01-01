@@ -60,10 +60,9 @@ public partial class MainWindow
             assets.Remove(sample);
             Files.SelectedItem=first;
         }
-        foreach(var page in pages.Keys.ToArray()) pages[page]=pages[page] with {Quality=2};
         QualityId=2;
         Nav.SelectedIndex=0;
-        Check(pages.Values.All(p=>p.Quality==2),"remember explicit standard");
+        Check(first.Settings[(int)Mode.Split].Quality==2 && UseSourceRate,"remember explicit standard on split only");
         var sizes=Resolutions.ToDictionary(c=>(int)c.Tag);
         Check(sizes.Keys.SequenceEqual([0,2160,1440,1080,720,480]),"output height choices");
         int[] VisibleSizes() => sizes.Where(p=>p.Value.Visibility==System.Windows.Visibility.Visible).Select(p=>p.Key).ToArray();
@@ -119,9 +118,10 @@ public partial class MainWindow
         Crop.Clear();
         Check(sizes[720].Visibility==System.Windows.Visibility.Visible,"restore crop height");
         await Import([Path.Combine(Path.GetDirectoryName(first.Path)!,"second.mp4")]);
-        Check(VisibleSizes().SequenceEqual([0,480]),"batch height");
+        Check(VisibleSizes().SequenceEqual([0,720,480]),"ignore unselected height");
+        CheckFiles(assets);
+        Check(VisibleSizes().SequenceEqual([0,720,480]),"batch height");
         Nav.SelectedIndex=0;
-        Files.SelectedItem=first;
         Original("原始(1920×1080)");
         Check(OriginalSizesHint.IsVisible && OriginalSizesHint.Text.Contains("1920×1080") &&
               OriginalSizesHint.Text.Contains("1280×720"),"visible mixed sizes");
@@ -132,12 +132,13 @@ public partial class MainWindow
         Check(sizes[0].ToolTip is string tip && tip.Contains("1920×1080") && tip.Contains("1280×720"),"mixed dimensions");
         Nav.SelectedIndex=1;
         Files.SelectedItem=first;
+        CheckFiles([first]);
         Original("原始(1920×1080)");
         Check(!OriginalSizesHint.IsVisible,"hide batch hint for single split");
         Check(VisibleSizes().SequenceEqual([0,720,480]),"selected source height");
         sizes[720].IsChecked=true;
-        Files.SelectAll();
-        Check(VisibleSizes().SequenceEqual([0,480]) && SelectedHeight==0,"selected batch height");
+        CheckFiles(assets);
+        Check(VisibleSizes().SequenceEqual([0,720,480]) && SelectedHeight==720,"selected batch height");
         Output.Text=folder;
         foreach(int tab in new[]{0,2,3})
         {
@@ -148,12 +149,14 @@ public partial class MainWindow
             Check(SelectedQuality==20 && RateHint.Text.Contains("介于高画质"),"quality hint "+mode);
             Quality.SelectedIndex=4;
             Check(SelectedQuality==25 && RateHint.Text.Contains("均衡压缩"),"balanced hint "+mode);
+            SyncSelected(this,new());
             Enqueue(AddQueueButton,new());
             Check(queue.Count==(tab==3?1:2) && queue.All(e=>e.Job is {Quality:25, Bitrate:0} &&
                 e.Settings.Contains("均衡压缩 25")),"balanced snapshot "+mode);
             queue.Clear();
             Quality.SelectedIndex=0;
             sizes[480].IsChecked=true;
+            SyncSelected(this,new());
             Enqueue(AddQueueButton,new());
             Check(queue.All(e=>e.Job.Heights.SequenceEqual([480])),"single resolution snapshot "+mode);
             Check(queue.Count==(tab==3?1:2) && queue.All(e=>e.Job.Bitrate==Processor.SourceKbps(
@@ -182,10 +185,12 @@ public partial class MainWindow
             await Task.Delay(120);
             capture(asset==first?"first-rate":"second-rate");
         }
+        CheckFiles([]);
         Files.UnselectAll();
         Original("原始");
         Check(sourceRateOption.Label=="原片码率","clear rate");
-        Files.SelectAll();
+        Files.SelectedItem=first;
+        CheckFiles(assets);
         Check(UseSourceRate && RateHint.Text.Contains("原片视频码率"),"auto");
         Bitrate.Text="2100";
         Check(!UseSourceRate && !Quality.IsEnabled,"manual");
@@ -193,6 +198,7 @@ public partial class MainWindow
         Check(!UseSourceRate && !Quality.IsEnabled,"size");
         SizeTarget.SelectedIndex=0;
         sizes[480].IsChecked=true;
+        SyncSelected(this,new());
         Enqueue(AddQueueButton,new());
         Check(queue.Count==2 && queue.Select(e=>e.Job.Bitrate).Distinct().Count()==2 &&
               queue.All(e=>e.Job.Heights.SequenceEqual([480])),"batch");

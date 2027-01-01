@@ -14,7 +14,7 @@ public partial class MainWindow
         Nav.SelectedIndex = CaptionTab;
         UpdateLayout();
         Check(CaptionPanel.IsVisible && !Options.IsVisible && !QueuePage.IsVisible &&
-            !SliceCount.IsVisible && CaptionSettings() == new CaptionOptions(), "defaults");
+            SliceCount.IsVisible && SliceCount.Text=="已勾选 1 / 1 项" && CaptionSettings() == new CaptionOptions(), "defaults");
         capture("ai");
         bool sawPrompt = false;
         var closer = new System.Windows.Threading.DispatcherTimer { Interval=TimeSpan.FromMilliseconds(100) };
@@ -63,17 +63,20 @@ public partial class MainWindow
             await ExistingBurnSmoke(folder, capture);
             return;
         }
+        CheckFiles(assets);
         if (Environment.GetEnvironmentVariable("VTOOL_BURN_TEST") == "1")
         {
             await BurnSmoke(folder, capture);
             return;
         }
         RecognitionModel.SelectedIndex=2;
+        SyncSelected(this,new());
         QueueCaptions(AddCaptions,new());
         QueueCaptions(AddCaptions,new());
         Check(queue.Count==2 && queue.All(t=>t.Job.Captions is
             { Text: CaptionText.Original, Recognition: SpeechModel.Fusion } &&
             t.Settings.Contains("智能融合")), "fusion batch dedupe");
+        SyncSelected(this,new());
         QueueCaptions(StartCaptions,new());
         RecognitionModel.SelectedIndex=0;
         for (int i=0; i<2100 && running; i++) await Task.Delay(100);
@@ -87,9 +90,11 @@ public partial class MainWindow
         Check(Options.IsVisible && !CaptionPanel.IsVisible,"navigation");
         Nav.SelectedIndex = CaptionTab;
         CaptionFormat.SelectedIndex = (int)CaptionOutput.Soft;
+        CheckFiles(assets);
         Check(CaptionFormat.Text.Contains("MKV") && !CaptionFormat.Text.Contains("SRT") &&
             !CaptionOutputHint.Text.Contains("SRT"), "MKV only option");
         var originals = Directory.GetFiles(folder, "*.srt").ToDictionary(f => f, File.ReadAllText);
+        SyncSelected(this,new());
         QueueCaptions(StartCaptions,new());
         for (int i=0; i<1200 && running; i++) await Task.Delay(100);
         Check(!running && queue.Count==4 && queue.Skip(2).All(t=>t.State=="已完成" && File.Exists(t.Result) &&

@@ -6,6 +6,7 @@ public partial class MainWindow
 {
     (string Head, string Tail)? clipPaths;
     Asset[]? clips;
+    readonly Dictionary<(string Head, string Tail), Asset[]> clipCache = [];
     string clipHint = "";
     CancellationTokenSource? clipProbe;
 
@@ -25,7 +26,7 @@ public partial class MainWindow
                 if (!System.IO.File.Exists(path)) throw new ArgumentException();
                 list.Add(new Asset(await processor.Inspect(path, probe.Token)));
             }
-            if (!probe.IsCancellationRequested) clips = list.ToArray();
+            if (!probe.IsCancellationRequested) clips = clipCache[paths] = list.ToArray();
         }
         catch (Exception) when (probe.IsCancellationRequested) { }
         catch (Exception) { clipHint = "无法读取片头或片尾，请检查视频文件。"; }
@@ -56,29 +57,41 @@ public partial class MainWindow
         return value;
     }
 
-    Budget Estimate(Asset asset, string audio)
+    Budget Estimate(Asset asset, string audio, PageOptions? settings = null)
     {
         Layout? layout = mode == Mode.Compose ? (Layout)LayoutMode.SelectedIndex : null;
         bool mix = layout is Layout.Horizontal or Layout.Vertical or Layout.Grid;
+        IReadOnlyList<Asset> inputs = mix || layout == Layout.Join ? JobInputs() : [asset];
         if (mix || layout == Layout.Join)
         {
             int required = layout == Layout.Grid ? 4 : 2;
-            if (assets.Count < required || mix && assets.Count != required)
-                throw new ArgumentException(layout == Layout.Join ? "拼接请添加至少两个视频。" : $"此布局需要 {required} 个视频。");
-            asset = assets[0];
+            if (inputs.Count < required || mix && inputs.Count != required)
+                throw new ArgumentException(layout == Layout.Join ? "拼接请至少选择两个视频。" : $"此布局需要选中 {required} 个视频。");
+            asset = inputs[0];
         }
         static double Duration(Asset part) => double.IsFinite(part.Source.Duration) && part.Source.Duration > 0
             ? part.Source.Duration : throw new ArgumentException($"无法获取 {part.Name} 的时长。");
         double duration = Duration(asset);
         if (layout is Layout.Join or Layout.Intro)
         {
-            IEnumerable<Asset> parts = assets;
+            IEnumerable<Asset> parts = inputs;
             if (layout == Layout.Intro)
             {
-                if (Extra.Text == "" && EndClip.Text == "") throw new ArgumentException("请选择片头或片尾。");
-                if (clipPaths != (Extra.Text, EndClip.Text)) ReadClips((Extra.Text, EndClip.Text));
-                if (clips == null) throw new ArgumentException(clipHint);
-                parts = clips.Prepend(asset);
+                var paths = (settings?.Extra ?? Extra.Text, settings?.Tail ?? EndClip.Text);
+                if (paths == ("","")) throw new ArgumentException("请选择片头或片尾。");
+                if (settings != null && clipCache.TryGetValue(paths, out var cached))
+                    parts = cached.Prepend(asset);
+                else
+                {
+                    if (clipPaths != paths)
+                    {
+                        clipProbe?.Cancel();
+                        clips = null;
+                        ReadClips(paths);
+                    }
+                    if (clips == null) throw new ArgumentException(clipHint);
+                    parts = clips.Prepend(asset);
+                }
             }
             double total = 0, bytes = 0;
             int tracks = 0;
@@ -93,10 +106,10 @@ public partial class MainWindow
             }
             return new(total, bytes, tracks);
         }
-        double seconds = mix ? assets.Min(Duration) : duration;
+        double seconds = mix ? inputs.Min(Duration) : duration;
         if (mode == Mode.Trim)
         {
-            double start = TrimTime(Start.Text), end = TrimTime(End.Text);
+            double start = TrimTime(settings?.Start ?? Start.Text), end = TrimTime(settings?.End ?? End.Text);
             if (end == 0) end = duration;
             if (end <= start || end > duration + .1) throw new ArgumentException($"请检查 {asset.Name} 的起止时间。");
             seconds = end - start;

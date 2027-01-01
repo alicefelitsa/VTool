@@ -124,6 +124,7 @@ public partial class MainWindow
                     throw new Exception("默认封面或初始播放位置异常");
                 if(Icon is not BitmapFrame frame || frame.Decoder?.Frames.Count < 8)
                     throw new Exception("窗口未加载多尺寸 VTool 图标");
+                if(Environment.GetEnvironmentVariable("VTOOL_SELECTION_TEST")!="1") CheckFiles(assets);
                 if(Environment.GetEnvironmentVariable("VTOOL_WMV_TEST")=="1")
                 {
                     var source=assets.Single().Source;
@@ -188,6 +189,7 @@ public partial class MainWindow
                     }
                     Nav.SelectedIndex=0;
                     await Import(outputs);
+                    CheckFiles(assets);
                     Nav.SelectedIndex=3;
                     if(Fast.IsVisible || Fast.IsChecked==true) throw new Exception("compose copy");
                     await RunNewJob();
@@ -253,6 +255,11 @@ public partial class MainWindow
                     assets.Clear();
                     VerifyCodecs("");
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS codecs");
+                    Close();return;
+                }
+                if(Environment.GetEnvironmentVariable("VTOOL_SELECTION_TEST")=="1"){
+                    await SelectionSmoke(folder,Capture);
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS selected jobs");
                     Close();return;
                 }
                 if(Environment.GetEnvironmentVariable("VTOOL_RATE_TEST")=="1"){
@@ -554,7 +561,9 @@ public partial class MainWindow
                     }
                     await Import([pcmPath]);
                     ExpectDirect(true);
-                    Files.SelectAll();
+                    CheckFiles(assets);
+                    ExpectDirect(true);
+                    Files.SelectedIndex=1;
                     ExpectDirect(false);
                     if(!CopyStatus.Text.Contains("AAC-LC")) throw new Exception("缺少音轨提示");
                     AudioRule.SelectedIndex=2;
@@ -574,10 +583,14 @@ public partial class MainWindow
                     SliceType.SelectedIndex=1;
                     SliceMode.SelectedIndex=(int)VideoEngine.Slice.Times;
                     Parameter.Text="3";
-                    Files.SelectAll();
+                    CheckFiles(assets);
                     if(ValidateSliceInput()) throw new Exception("短片切点越界未拦截");
                     Files.SelectedIndex=0;
-                    if(!ValidateSliceInput()) throw new Exception("未选中的短片阻止切片");
+                    CheckFiles([assets[0]]);
+                    SliceType.SelectedIndex=1;
+                    SliceMode.SelectedIndex=(int)VideoEngine.Slice.Times;
+                    Parameter.Text="3";
+                    if(!ValidateSliceInput()) throw new Exception("未勾选的短片阻止切片");
                     Files.SelectedIndex=1;
                     SliceMode.SelectedIndex=0;
                     Parameter.Text="6";
