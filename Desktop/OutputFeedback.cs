@@ -247,6 +247,7 @@ public partial class MainWindow
     void UpdateSubmitActions()
     {
         bool empty = checkingCopies || importsActive > 0 || !assets.Any(a => a.Included);
+        ApplyParameters.IsEnabled = !empty && previewAsset?.Included == true && ApplyParameters.Visibility == Visibility.Visible;
         AddCaptions.IsEnabled = StartCaptions.IsEnabled = !empty;
         bool blocked = empty || (previewAsset?.Included == true && Fast.IsChecked == true && !Fast.IsEnabled);
         AddQueueButton.IsEnabled = !blocked;

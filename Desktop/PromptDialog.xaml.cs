@@ -29,6 +29,19 @@ public partial class PromptDialog : Window
         Loaded += (_, _) => (action == null ? ConfirmButton : CancelButton).Focus();
     }
 
+    internal static PromptDialog ApplySettings(string source, string[] targets)
+    {
+        var dialog = new PromptDialog("应用当前视频参数？",
+            "将覆盖下列视频在本页的设置。已加入队列的任务不受影响。",
+            "确认应用", "\uE8FD", false) { Width = 414 };
+        dialog.ApplyScope.Visibility = Visibility.Visible;
+        dialog.ApplySource.Text = source;
+        dialog.ApplySource.ToolTip = source;
+        dialog.ApplyRange.Text = $"应用到其他 {targets.Length} 个已勾选视频";
+        dialog.ApplyTargets.Text = string.Join(Environment.NewLine, targets);
+        return dialog;
+    }
+
     internal static PromptDialog Batch(int count, string source, string path, bool current, bool start)
     {
         var dialog = new PromptDialog("请选择批量处理方式", $"已勾选 {count} 个视频，处理参数不一致。",

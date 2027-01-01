@@ -18,6 +18,15 @@
       <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="230" Margin="0,14,0,20">
         <TextBlock x:Name="Details" TextWrapping="Wrap" Foreground="{DynamicResource Sub}" LineHeight="21"/>
       </ScrollViewer>
+      <StackPanel x:Name="ApplyScope" Visibility="Collapsed" Margin="0,-8,0,18">
+        <TextBlock Text="参数来源" Foreground="{DynamicResource Sub}" FontSize="12"/>
+        <TextBlock x:Name="ApplySource" TextWrapping="Wrap" Margin="0,3,0,12" MaxHeight="70"
+                   TextTrimming="CharacterEllipsis" Foreground="{DynamicResource BlueInk}" FontWeight="SemiBold"/>
+        <TextBlock x:Name="ApplyRange" Foreground="{DynamicResource Sub}" FontSize="12"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="128" Margin="0,4,0,0" HorizontalScrollBarVisibility="Disabled">
+          <TextBlock x:Name="ApplyTargets" TextWrapping="Wrap" LineHeight="22"/>
+        </ScrollViewer>
+      </StackPanel>
       <StackPanel x:Name="BatchOptions" Visibility="Collapsed" Margin="0,-8,0,18">
         <RadioButton x:Name="UseIndividual" Content="使用每个视频各自的参数" IsChecked="True"/>
         <RadioButton x:Name="UseShared" Margin="0,12,0,3"/>

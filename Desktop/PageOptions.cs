@@ -92,6 +92,77 @@ public partial class MainWindow
         RefreshOptions();
     }
 
+    async void ApplyCurrentParameters(object sender, RoutedEventArgs e)
+    {
+        try { await ApplyToChecked(); }
+        catch (Exception ex) { Error(ex); }
+    }
+
+    async Task ApplyToChecked()
+    {
+        if (Grouped || previewAsset is not { Included: true } source || importsActive != 0 || checkingCopies) return;
+        var inputs = JobInputs();
+        var targets = inputs.Where(item => item != source).ToArray();
+        if (targets.Length == 0 || mode == Mode.Trim && !CheckCropBatch()) return;
+
+        var settings = CapturePage();
+        var pending = new List<Job>();
+        // Validate before writing any target. Existing sidecars are resolved separately at submission.
+        foreach (var item in inputs)
+        {
+            try
+            {
+                if (BurningExisting)
+                {
+                    if (settings.Height > Processor.OutputHeightLimit(item.Source.Video, mode, ""))
+                        throw new ArgumentException("输出分辨率超出原片范围，请重新选择。");
+                }
+                else
+                {
+                    var job = PrepareJob(item, inputs, settings, null);
+                    if (job.Fast) pending.Add(job);
+                }
+            }
+            catch (ArgumentException ex)
+            {
+                Status.Text = $"未应用 · {item.Name} · {ex.Message}";
+                PromptDialog.Notice(this, "无法应用当前视频参数", $"{item.Name}\n{ex.Message}\n所有视频的设置均保持不变。");
+                return;
+            }
+        }
+
+        if (pending.Count > 0)
+        {
+            int page = Nav.SelectedIndex;
+            var key = BatchKey(settings);
+            if (!await CheckPendingCopies(inputs, pending)) return;
+            if (page != Nav.SelectedIndex || previewAsset != source || importsActive != 0 ||
+                !key.Equals(BatchKey(CapturePage())))
+            {
+                Status.Text = "当前视频或参数已变化，请重新应用。";
+                return;
+            }
+        }
+
+        var repeated = inputs.GroupBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string Label(Asset asset) => repeated.Contains(asset.Name) ? asset.Path : asset.Name;
+        var dialog = PromptDialog.ApplySettings(Label(source), targets.Select(Label).ToArray());
+        dialog.Owner = this;
+        if (dialog.ShowDialog() != true || closing) return;
+        foreach (var target in targets)
+        {
+            // Keep the other AI workflow's hidden fields and each file's subtitle association.
+            target.Settings[EditorKey] = BurningExisting ? settings with { Speech = EditorOptions(target).Speech }
+                : editingCaptions && settings.Speech.Output != CaptionOutput.Burn
+                    ? EditorOptions(target) with { Speech = settings.Speech }
+                    : settings;
+        }
+        ClearAdded();
+        UpdateRateHint();
+        Status.Text = $"已将「{source.Name}」的参数应用到其他 {targets.Length} 个视频";
+    }
+
     // Compare active choices before resolving source-dependent dimensions, rates and subtitle files.
     object BatchKey(PageOptions p)
     {

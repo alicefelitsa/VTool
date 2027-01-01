@@ -55,10 +55,12 @@ public partial class MainWindow
             CheckFiles(assets);
             UpdateLayout();
             double right=SliceCount.TranslatePoint(new(),AssetHeader).X + SliceCount.ActualWidth;
-            Check(SliceCount.Text.Contains("100") &&
-                right < AssetUp.TranslatePoint(new(),AssetHeader).X &&
-                Files.TranslatePoint(new(),AssetHeader).Y==listTop,"single header row " + width);
             capture("header-"+width);
+            Check(ApplyParameters.IsVisible && SliceCount.Text.Contains("100") &&
+                right < ApplyParameters.TranslatePoint(new(),AssetHeader).X &&
+                ApplyParameters.ActualWidth + 1 >= ApplyParameters.DesiredSize.Width - ApplyParameters.Margin.Right &&
+                ApplyParameters.TranslatePoint(new(),AssetHeader).X+ApplyParameters.ActualWidth < AssetUp.TranslatePoint(new(),AssetHeader).X &&
+                Files.TranslatePoint(new(),AssetHeader).Y==listTop,"single header row " + width);
         }
         Height=initialHeight;
         Files.SelectedItem=first;
@@ -66,16 +68,42 @@ public partial class MainWindow
         while (assets.Count>3) assets.RemoveAt(assets.Count-1);
         UpdateLayout();
         var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-        int prompts = 0;
+        int prompts = 0, confirmations = 0, rejected = 0;
+        string? error = null;
+        bool confirmApply = false;
+        void Apply(bool confirm)
+        {
+            confirmApply = confirm;
+            ApplyParameters.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            Check(error == null, error ?? "");
+        }
         bool? share = false;
         bool start = false;
-        string? error = null;
         timer.Tick += (_,_) =>
         {
             var dialog = OwnedWindows.OfType<PromptDialog>().FirstOrDefault(d => d.IsVisible);
             if (dialog == null) return;
             try
             {
+                if (dialog.ApplyScope.IsVisible)
+                {
+                    confirmations++;
+                    var others = JobInputs().Where(a=>a!=previewAsset).Select(a=>a.Name).ToArray();
+                    Check(dialog.ApplySource.Text==previewAsset?.Name &&
+                        dialog.ApplyTargets.Text==string.Join(Environment.NewLine,others) &&
+                        dialog.ApplyRange.Text.Contains(others.Length.ToString()) &&
+                        Equals(dialog.ConfirmButton.Content,"确认应用") && !dialog.ConfirmButton.IsDefault,"apply scope");
+                    if (!confirmApply) dialog.DialogResult=false;
+                    else dialog.ConfirmButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                    return;
+                }
+                if (dialog.Title=="无法应用当前视频参数")
+                {
+                    rejected++;
+                    Check(dialog.Details.Text.Contains(second.Name),"rejection source");
+                    dialog.DialogResult=false;
+                    return;
+                }
                 prompts++;
                 Check(dialog.BatchOptions.IsVisible && dialog.UseIndividual.IsChecked == true &&
                     dialog.UseShared.IsChecked == false && dialog.ConfirmButton.IsDefault, "default " + dialog.Details.Text);
@@ -117,7 +145,7 @@ public partial class MainWindow
             Check(SliceCount.Text == "已勾选 1 / 3 项" && CheckAllFiles.IsChecked==null, "count " + tab);
             if (tab == 3) Extra.Text="Second";
             Files.SelectedItem=first;
-            Check(JobInputs().Single()==second,"preview cannot change checked files");
+            Check(!ApplyParameters.IsVisible && JobInputs().Single()==second,"preview cannot change checked files");
             await Submit();
             Check(queue.Single().Job.Files.SequenceEqual([file]), "single " + tab);
             queue.Clear();
@@ -168,7 +196,7 @@ public partial class MainWindow
             Files.SelectedItem=third;
             Check(Quality.SelectedIndex==4,"one-time only");
             Files.SelectedItem=second;
-            Check(UseSourceRate,"excluded "+tab);
+            Check(UseSourceRate && ApplyParameters.IsVisible && !ApplyParameters.IsEnabled,"excluded "+tab);
             if (tab==0)
             {
                 await Submit();
@@ -194,21 +222,45 @@ public partial class MainWindow
             {
                 ToggleAllFiles(this,new());
                 Check(CheckAllFiles.IsChecked==true,"select all");
+                Apply(true);
+                Check(rejected==1 && EditorOptions(third).Crop=="" && EditorOptions(second).Crop=="","reject entire copy");
                 await Submit();
                 Check(queue.Count==0 && Status.Text.Contains(second.Name) && EditorOptions(second).Crop=="","reject incompatible share");
                 ToggleAllFiles(this,new());
                 Check(!JobInputs().Any(),"clear checks");
                 CheckFiles([first,third]);
             }
+            int originalPrompts = prompts;
+            var excluded = EditorOptions(second);
+            int priorConfirmations = confirmations;
+            Check(ApplyParameters.IsEnabled && first.EditorLabel==System.Windows.Visibility.Visible,"apply enabled "+tab);
+            Apply(false);
+            Check(confirmations==priorConfirmations+1 && EditorOptions(third).Quality==3,"cancel apply "+tab);
+            Apply(true);
+            Check(confirmations==priorConfirmations+2 && EditorOptions(second)==excluded && queue.Count==0,"apply targets "+tab);
+            Files.SelectedItem=third;
+            Check(Quality.SelectedIndex==1 && Format.SelectedIndex==1 && third.EditorLabel==System.Windows.Visibility.Visible &&
+                first.EditorLabel==System.Windows.Visibility.Collapsed,"applied editor "+tab);
+            await Submit();
+            Check(prompts==originalPrompts && queue.Count==2 && queue.All(e=>e.Job.Quality==18),"direct enqueue "+tab);
+            Quality.SelectedIndex=4;
+            share=null;
+            await Submit();
+            Check(prompts==originalPrompts+1 && queue.Count==2,"prompt after individual edit "+tab);
+            Apply(true);
+            Check(queue.All(e=>e.Job.Quality==18) && EditorOptions(first).Quality==3,"reverse copy keeps queued snapshots");
+            queue.Clear();
+            Files.SelectedItem=first;
+            Quality.SelectedIndex=1;
             if (tab==3)
             {
                 foreach (var layout in new[] { Layout.Join, Layout.Horizontal, Layout.Vertical })
                 {
                     LayoutMode.SelectedIndex = (int)layout;
-                    Check(JobInputs().Count==2,"group inputs");
+                    Check(!ApplyParameters.IsVisible && JobInputs().Count==2,"group inputs");
                     Check(Estimate(first,"first").Seconds==first.Source.Duration*(layout==Layout.Join?2:1),"group time");
                     await Submit();
-                    Check(prompts==before+3 && queue.Single().Job.Files.SequenceEqual([first.Path, third.Path]),"group "+layout);
+                    Check(prompts==originalPrompts+1 && queue.Single().Job.Files.SequenceEqual([first.Path, third.Path]),"group "+layout);
                     queue.Clear();
                 }
             }
@@ -219,9 +271,10 @@ public partial class MainWindow
         int prior = prompts;
         start=true;
         share=true;
+        Apply(true);
         await EnqueueVideo(true);
         for(int i=0; running && i<600; i++) await Task.Delay(100);
-        Check(prompts==prior+1 && queue.Count==2 && queue.All(e => e.State=="已完成" && File.Exists(e.Result)),
+        Check(prompts==prior && queue.Count==2 && queue.All(e => e.State=="已完成" && File.Exists(e.Result)),
             "start shared "+error);
         timer.Stop();
         queue.Clear();
@@ -231,7 +284,7 @@ public partial class MainWindow
         ResetPage(this,new());
         Enqueue(AddQueueButton,new());
         Files.SelectedItem=third;
-        Check(Quality.SelectedIndex==4,"reset isolated");
+        Check(Quality.SelectedIndex==1,"reset isolated");
         Files.SelectedItem=second;
         CheckFiles([second]);
         Enqueue(AddQueueButton,new());

@@ -106,7 +106,19 @@ public partial class MainWindow
         ExportName.Text = "Styled";
         for (int n = 0; n < 150 && !Device.IsEnabled; n++) await Task.Delay(100);
         Device.SelectedIndex = 1;
-        SetMatchingTestOptions();
+        bool confirmed = false;
+        var scopeTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        scopeTimer.Tick += (_, _) =>
+        {
+            var prompt = OwnedWindows.OfType<PromptDialog>().FirstOrDefault(d => d.IsVisible);
+            if (prompt == null) return;
+            confirmed = prompt.ApplyScope.IsVisible && prompt.ApplySource.Text == second && prompt.ApplyTargets.Text == first;
+            prompt.DialogResult = confirmed;
+        };
+        scopeTimer.Start();
+        try { await ApplyToChecked(); }
+        finally { scopeTimer.Stop(); }
+        Check(confirmed && EditorOptions(assets[0]).Rate=="1200", "same name paths and apply");
         await SubmitCaptions(StartCaptions);
         for (int i = 0; i < 600 && running; i++) await Task.Delay(100);
         Check(!running && !requested && queue.Count == 4 && queue.Skip(2).All(t => t.State == "已完成" &&

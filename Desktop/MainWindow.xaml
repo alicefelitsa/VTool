@@ -213,6 +213,9 @@
         <DockPanel>
           <DockPanel x:Name="AssetHeader" DockPanel.Dock="Top" Margin="0,0,0,5" SizeChanged="ArrangeAssetHeader">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+              <Button x:Name="ApplyParameters" Content="应用当前视频参数" Click="ApplyCurrentParameters"
+                      Visibility="Collapsed" Padding="7,5" Background="{DynamicResource BlueSoft}"
+                      Foreground="{DynamicResource BlueInk}" ToolTipService.ShowOnDisabled="True"/>
               <Button x:Name="AssetUp" Content="↑" Click="Manage" Tag="0" Padding="7,5" ToolTip="上移单个素材"/>
               <Button x:Name="AssetDown" Content="↓" Click="Manage" Tag="1" Padding="7,5" ToolTip="下移单个素材"/>
               <Button x:Name="RemoveAssets" Content="移除" Click="Manage" Tag="2" Background="{DynamicResource RedSoft}" Foreground="{DynamicResource RedInk}" Padding="7,5"/>
@@ -233,6 +236,8 @@
                   <CheckBox x:Name="IncludeFile" IsChecked="{Binding Included, Mode=OneWay}" Checked="ToggleFile" Unchecked="ToggleFile"
                             AutomationProperties.Name="{Binding Name}" VerticalAlignment="Center" Margin="0,0,9,0"/>
                   <TextBlock Text="{Binding Detail}" DockPanel.Dock="Right" Foreground="{DynamicResource Sub}" Margin="10,0,0,0" FontSize="12" />
+                  <TextBlock DockPanel.Dock="Right" Text="当前编辑" Margin="8,0,0,0" VerticalAlignment="Center"
+                             FontSize="12" Foreground="{DynamicResource BlueInk}" Visibility="{Binding EditorLabel}"/>
                   <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
               </DataTemplate>

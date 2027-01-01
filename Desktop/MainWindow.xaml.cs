@@ -20,6 +20,16 @@ public partial class MainWindow : Window
     {
         public Source Source { get; } = source;
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public Visibility EditorLabel
+        {
+            get;
+            set
+            {
+                if (field == value) return;
+                field = value;
+                PropertyChanged?.Invoke(this, new(nameof(EditorLabel)));
+            }
+        } = Visibility.Collapsed;
         bool included;
         public bool Included
         {
@@ -139,6 +149,7 @@ public partial class MainWindow : Window
                 return;
             }
             SaveEditor();
+            if (previewAsset != null) previewAsset.EditorLabel = Visibility.Collapsed;
             previewAsset = Files.SelectedItem as Asset;
             SelectFile();
             ApplyPage(EditorOptions(previewAsset));
@@ -470,6 +481,10 @@ public partial class MainWindow : Window
         refreshingChecks = true;
         try { CheckAllFiles.IsChecked = included == 0 ? false : included == assets.Count ? true : null; }
         finally { refreshingChecks = false; }
+        ShowIt(ApplyParameters, !Grouped && included > 1);
+        ApplyParameters.ToolTip = previewAsset?.Included == true
+            ? $"将「{previewAsset.Name}」的本页参数应用到其他 {included - 1} 个已勾选视频。"
+            : "请点击一个已勾选视频的文件名，选择参数来源。";
         RefreshAssetHeader(included);
         SliceCount.ToolTip = !Grouped && included > 0 && previewAsset?.Included != true
             ? "当前预览未勾选，不会提交。"
@@ -488,8 +503,16 @@ public partial class MainWindow : Window
 
     void RefreshAssetHeader(int included)
     {
-        bool compact = AssetHeader.ActualWidth < 450;
-        bool narrow = AssetHeader.ActualWidth < 365;
+        // Keep the select-all checkbox stationary when the batch action appears.
+        bool compact = AssetHeader.ActualWidth < 565;
+        bool narrow = AssetHeader.ActualWidth < 455;
+        bool minimal = AssetHeader.ActualWidth < 400;
+        if (previewAsset != null)
+            previewAsset.EditorLabel = !compact && !Grouped && included > 1 ? Visibility.Visible : Visibility.Collapsed;
+        CheckAllFiles.Content = minimal ? null : "全选";
+        AssetUp.Padding = AssetDown.Padding = minimal ? new Thickness(6,5,6,5) : new Thickness(7,5,7,5);
+        RemoveAssets.Padding = minimal ? new Thickness(3,5,3,5) : new Thickness(7,5,7,5);
+        ApplyParameters.FontSize = minimal ? 12 : 13;
         ShowIt(FileCount, !compact);
         SliceCount.Text = compact ? $"{included}/{assets.Count}" : $"已勾选 {included} / {assets.Count} 项";
         int count = Files.SelectedItems.Count;
