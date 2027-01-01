@@ -13,19 +13,24 @@ public partial class MainWindow
         }
         var first=assets.Single();
         Check(QualityPresets.ReferenceLevel(1080,4000)=="26" && QualityPresets.ReferenceLevel(1080,5200)=="22" &&
-              QualityPresets.ReferenceLevel(1080,8000)=="≤18" && QualityPresets.ReferenceLevel(1080,1000)=="≥32","reference levels");
+              QualityPresets.ReferenceLevel(1080,8000)=="≤18" && QualityPresets.ReferenceLevel(1080,1000)=="≥28","reference levels");
+        Check(QualityPresets.ReferenceLevel(1080,3380)=="28" && Processor.ExampleKbps(1080,32)==2340,"last preset and legacy target");
         Check(QualityPresets.ReferenceLevel(1080,6500)=="20" && Processor.ExampleKbps(1080,20)==6500,"quality 20");
         Check(QualityPresets.ReferenceLevel(1080,4290)=="25" && Processor.ExampleKbps(1080,25)==4290,"quality 25");
         Check(UseSourceRate && pages.Values.All(p=>p.Quality==AutoQuality),"new defaults");
         Nav.SelectedIndex=1;
         Check(Quality.SelectedIndex==0 && Quality.SelectedItem==sourceRateOption,"auto first");
-        int[] levels=[18,20,22,25,28,32];
+        int[] levels=[18,20,22,25,28];
         Check(Quality.Items.Count==levels.Length+1 && Quality.Items[4].ToString()=="均衡压缩 · 25","preset menu");
         for(int i=0;i<levels.Length;i++)
         {
             Quality.SelectedIndex=i+1;
             Check(QualityId==i && SelectedQuality==levels[i] && !UseSourceRate,"preset mapping");
         }
+        Nav.SelectedIndex=0;
+        Check(UseSourceRate,"independent defaults");
+        Nav.SelectedIndex=1;
+        Check(SelectedQuality==28 && !UseSourceRate,"last preset restore");
         Quality.SelectedIndex=4;
         foreach(int kind in new[]{1,0})
         {

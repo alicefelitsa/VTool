@@ -9,6 +9,7 @@ public partial class Processor
         <= 1440 => 9500, <= 2160 => 19000, _ => 38000
     };
 
+    // Keep the old 32 target for jobs already in the queue.
     public static int ExampleKbps(int height, int quality) =>
         (int)(StandardKbps(height) * (quality switch { 18 => 1.5, 20 => 1.25, 25 => .825, 28 => .65, 32 => .45, _ => 1 }));
     public sealed record SplitVariant(int Height, int Kbps, double MB);
