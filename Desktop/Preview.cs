@@ -215,7 +215,7 @@ public partial class MainWindow
         View.Height = Math.Min(h, w / ratio);
     }
 
-    void OpenPreview(Asset a, double start, bool paused, bool forceSoftware = false, string? subtitles = null)
+    void OpenPreview(Asset a, double start, bool paused, bool forceSoftware = false)
     {
         EndCrop();
         seekDelay.Stop();
@@ -241,7 +241,6 @@ public partial class MainWindow
         if (paused) media.AddOption(":start-paused");
         pendingPausedSeek = paused && start > 0 ? (long)(start * 1000) : null;
         if (!paused && start > 0) media.AddOption(FormattableString.Invariant($":start-time={start:F3}"));
-        if (subtitles != null) media.AddOption(":sub-file=" + subtitles);
         player.Play(media);
         ApplyVolume();
     }

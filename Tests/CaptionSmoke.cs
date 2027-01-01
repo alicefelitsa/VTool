@@ -58,6 +58,11 @@ public partial class MainWindow
         await Import([Path.Combine(root,"chinese.mp4")]);
         Output.Text = folder;
         CaptionContent.SelectedIndex = 2;
+        if (Environment.GetEnvironmentVariable("VTOOL_BURN_TEST") == "existing")
+        {
+            await ExistingBurnSmoke(folder, capture);
+            return;
+        }
         if (Environment.GetEnvironmentVariable("VTOOL_BURN_TEST") == "1")
         {
             await BurnSmoke(folder, capture);
@@ -76,20 +81,8 @@ public partial class MainWindow
         Nav.SelectedIndex = CaptionTab;
         Files.SelectedIndex = 0;
         UpdateLayout();
-        Check(cues.Length>0 && CueEditor.IsVisible, "load generated SRT");
-        var original = File.ReadAllText(queue[0].Result);
-        CueText.Text = "字幕校对测试";
-        var edited = Path.Combine(folder,"校对.srt");
-        WriteCues(edited);
-        Check(Cue.Read(edited)[0].Text == CueText.Text && File.ReadAllText(queue[0].Result)==original,"edit copy");
-        PreviewCue(this,new());
-        for (int i=0;i<60 && (!player.IsPlaying || player.Spu<0);i++) await Task.Delay(100);
-        Check(player.IsPlaying && player.Spu>=0, $"VLC cue preview {player.State} {player.Spu}");
-        capture("ai-edit");
+        Check(queue.All(t => Cue.Read(t.Result).Length > 0), "generated SRT");
         ThemeClick(this,new());
-        Files.SelectedIndex = 1;
-        Files.SelectedIndex = 0;
-        Check(CueText.Text=="字幕校对测试","draft");
         Nav.SelectedIndex = 2;
         Check(Options.IsVisible && !CaptionPanel.IsVisible,"navigation");
         Nav.SelectedIndex = CaptionTab;
@@ -105,7 +98,6 @@ public partial class MainWindow
         Check(Directory.GetFiles(folder,"*.srt").Length == originals.Count &&
             originals.All(p => File.ReadAllText(p.Key) == p.Value), "preserve sidecars");
         Nav.SelectedIndex = CaptionTab;
-        Check(CueText.Text=="字幕校对测试", "keep draft after MKV export");
         using (var media = new LibVLCSharp.Shared.Media(vlc,new Uri(queue[2].Result)))
         {
             media.AddOption(":no-sub-autodetect-file");
@@ -123,6 +115,6 @@ public partial class MainWindow
         ResetCaptions(this,new());
         Check(CaptionSettings()==new CaptionOptions(),"reset");
         capture("ai-dark");
-        File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS local captions, MKV toggle, queue, drafts, player, themes");
+        File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS local captions, MKV toggle, queue, player, themes");
     }
 }

@@ -162,17 +162,12 @@ public partial class MainWindow
 
     void CheckCaptionAndDialogBounds(bool small, Action<bool,string> Check)
     {
-        string key=assets.First().Key;
-        drafts[key]=("test.srt",[new(0,1000,"测试\n字幕")]);
-        RefreshCaptions();
-        CaptionFormat.SelectedIndex=2;
+        ExistingMode.IsChecked = true;
         UpdateLayout();
-        Check(CueText.IsVisible && CueText.Text.Contains("字幕"),"multiline subtitles");
-        CheckControlBounds(CueEditor,Check);
+        Check(ExistingPanel.IsVisible && !RecognitionPanel.IsVisible, "existing subtitles");
+        CheckControlBounds(ExistingPanel,Check);
         CheckControlBounds(CaptionOutputHost,Check);
-        CaptionFormat.SelectedIndex=0;
-        drafts.Remove(key);
-        RefreshCaptions();
+        GenerateMode.IsChecked = true;
         if(!small)
         {
             var offer=new ReleaseUpdate(new Version(99,0,0),"https://example.invalid/test.zip",new string('a',64),1024);

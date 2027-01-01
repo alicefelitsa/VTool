@@ -473,56 +473,57 @@
           <Button x:Name="AddCaptions" Margin="0,0,5,0" Content="加入队列" Tag="&#xE710;" Style="{StaticResource BlueAction}" Click="QueueCaptions"/>
           <Button x:Name="StartCaptions" Margin="5,0,0,0" Content="开始处理" Tag="&#xE768;" Style="{StaticResource RunAction}" Click="QueueCaptions"/>
         </UniformGrid>
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="CaptionScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="0,0,4,0">
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="重置" Click="ResetCaptions" Margin="0" Padding="9,4"/>
-              <TextBlock Style="{StaticResource Heading}" Text="识别与翻译"/>
+              <TextBlock Style="{StaticResource Heading}" Text="字幕处理"/>
             </DockPanel>
-            <UniformGrid Columns="2">
-              <StackPanel Margin="0,0,5,0">
-                <TextBlock Style="{StaticResource Hint}" Text="视频语言"/>
-                <ComboBox x:Name="Spoken" AutomationProperties.Name="视频语言"/>
-              </StackPanel>
-              <StackPanel Margin="5,0,0,0">
-                <TextBlock Style="{StaticResource Hint}" Text="翻译为"/>
-                <ComboBox x:Name="TranslateTo" AutomationProperties.Name="翻译为"/>
-              </StackPanel>
-              <StackPanel Margin="0,0,5,0">
-                <TextBlock Style="{StaticResource Hint}" Text="字幕内容"/>
-                <ComboBox x:Name="CaptionContent" AutomationProperties.Name="字幕内容"/>
-              </StackPanel>
-              <StackPanel Margin="5,0,0,0">
-                <TextBlock Style="{StaticResource Hint}" Text="识别音轨"/>
-                <ComboBox x:Name="SpeechTrack" AutomationProperties.Name="识别音轨"/>
-              </StackPanel>
-            </UniformGrid>
-            <TextBlock Style="{StaticResource Hint}" Text="输出方式"/>
-            <ComboBox x:Name="CaptionFormat" AutomationProperties.Name="输出方式"/>
+            <WrapPanel Margin="0,2,0,0">
+              <RadioButton x:Name="GenerateMode" Content="识别与翻译" IsChecked="True" Margin="0,6,18,3"/>
+              <RadioButton x:Name="ExistingMode" Content="已有字幕烧录" Margin="0,6,0,3"/>
+            </WrapPanel>
+            <StackPanel x:Name="ExistingPanel" Visibility="Collapsed">
+              <TextBlock Style="{StaticResource Hint}" Text="字幕文件 · SRT / ASS / SSA / VTT"/>
+              <DockPanel>
+                <Button x:Name="ChooseSubtitle" DockPanel.Dock="Right" Content="选择字幕" Click="PickSubtitle" Margin="8,0,0,0"/>
+                <TextBlock x:Name="SubtitleName" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+              <TextBlock x:Name="SubtitleScope" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <StackPanel x:Name="RecognitionPanel">
+              <UniformGrid Columns="2">
+                <StackPanel Margin="0,0,5,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="视频语言"/>
+                  <ComboBox x:Name="Spoken" AutomationProperties.Name="视频语言"/>
+                </StackPanel>
+                <StackPanel Margin="5,0,0,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="翻译为"/>
+                  <ComboBox x:Name="TranslateTo" AutomationProperties.Name="翻译为"/>
+                </StackPanel>
+                <StackPanel Margin="0,0,5,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="字幕内容"/>
+                  <ComboBox x:Name="CaptionContent" AutomationProperties.Name="字幕内容"/>
+                </StackPanel>
+                <StackPanel Margin="5,0,0,0">
+                  <TextBlock Style="{StaticResource Hint}" Text="识别音轨"/>
+                  <ComboBox x:Name="SpeechTrack" AutomationProperties.Name="识别音轨"/>
+                </StackPanel>
+              </UniformGrid>
+              <TextBlock Style="{StaticResource Hint}" Text="输出方式"/>
+              <ComboBox x:Name="CaptionFormat" AutomationProperties.Name="输出方式"/>
+            </StackPanel>
             <TextBlock x:Name="CaptionOutputHint" Style="{StaticResource Hint}" TextWrapping="Wrap"/>
             <Border x:Name="CaptionOutputHost" Margin="0,9,0,0" Visibility="Collapsed"/>
-            <Separator Margin="0,14,0,14"/>
-            <TextBlock Style="{StaticResource Heading}" Text="本地模型"/>
-            <TextBlock Style="{StaticResource Hint}" Text="语音识别"/>
-            <ComboBox x:Name="RecognitionModel" AutomationProperties.Name="语音识别模型"/>
-            <CheckBox x:Name="DetectSpeech" IsChecked="True" Content="先检测人声，减少片头干扰" Margin="0,8,0,0"/>
-            <CheckBox x:Name="JapaneseModel" IsChecked="True" Content="日译中使用专用模型" Margin="0,8,0,0"
-                      ToolTip="仅在日语翻译为简体中文时使用 HY-MT，取消勾选可使用通用模型 Qwen。"/>
-            <TextBlock Style="{StaticResource Hint}" x:Name="ModelInfo" TextWrapping="Wrap" LineHeight="19"/>
-            <Separator Margin="0,14,0,14"/>
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Content="打开 SRT" Click="OpenCaptions" Margin="0" Padding="9,4"/>
-              <TextBlock Style="{StaticResource Heading}" Text="字幕校对"/>
-            </DockPanel>
-            <TextBlock Style="{StaticResource Hint}" x:Name="EditHint" TextWrapping="Wrap"/>
-            <StackPanel x:Name="CueEditor" Visibility="Collapsed">
-              <ComboBox x:Name="CuePicker" AutomationProperties.Name="选择字幕" Margin="0,6,0,0"/>
-              <TextBox x:Name="CueText" AutomationProperties.Name="编辑字幕" AcceptsReturn="True" TextWrapping="Wrap" Height="83"
-                       VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" Margin="0,8"/>
-              <UniformGrid Columns="2">
-                <Button Content="预览本句" Click="PreviewCue" Style="{StaticResource BlueAction}" Tag="&#xE768;" Margin="0,0,5,0"/>
-                <Button Content="保存副本" Click="SaveCues" Margin="5,0,0,0"/>
-              </UniformGrid>
+            <StackPanel x:Name="CaptionModelsPanel">
+              <Separator Margin="0,14,0,14"/>
+              <TextBlock Style="{StaticResource Heading}" Text="本地模型"/>
+              <TextBlock Style="{StaticResource Hint}" Text="语音识别"/>
+              <ComboBox x:Name="RecognitionModel" AutomationProperties.Name="语音识别模型"/>
+              <CheckBox x:Name="DetectSpeech" IsChecked="True" Content="先检测人声，减少片头干扰" Margin="0,8,0,0"/>
+              <CheckBox x:Name="JapaneseModel" IsChecked="True" Content="日译中使用专用模型" Margin="0,8,0,0"
+                        ToolTip="仅在日语翻译为简体中文时使用 HY-MT，取消勾选可使用通用模型 Qwen。"/>
+              <TextBlock Style="{StaticResource Hint}" x:Name="ModelInfo" TextWrapping="Wrap" LineHeight="19"/>
             </StackPanel>
           </StackPanel>
         </ScrollViewer>

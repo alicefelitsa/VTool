@@ -112,7 +112,7 @@ public partial class MainWindow : Window
             if (mode == Mode.Split) ClearAdded();
             if (ReferenceEquals(previewAsset, Files.SelectedItem))
             {
-                if (mode == Mode.Split) UpdateRateHint();
+                if (mode == Mode.Split || BurningExisting) UpdateRateHint();
                 return;
             }
             previewAsset = Files.SelectedItem as Asset;
@@ -196,7 +196,7 @@ public partial class MainWindow : Window
                 return;
             }
             addedTimer.Stop(); seekDelay.Stop(); RememberWindow(); signals.Stop(); lifetime.Cancel(); timer.Stop(); SaveSettings(); SaveQueue(); store.Dispose();
-            View.MediaPlayer = null; player.Stop(); player.Dispose(); vlc.Dispose(); ClearCuePreviews(); Log.CloseAndFlush();
+            View.MediaPlayer = null; player.Stop(); player.Dispose(); vlc.Dispose(); Log.CloseAndFlush();
         };
     }
     void SaveSettings()
@@ -410,9 +410,11 @@ public partial class MainWindow : Window
     void UpdateAssetActions()
     {
         int count = Files.SelectedItems.Count;
-        FileCount.Text = Nav.SelectedIndex == (int)Mode.Split ? "素材列表" : $"素材列表   {assets.Count}";
-        ShowIt(SliceCount, Nav.SelectedIndex == (int)Mode.Split);
+        bool selectionOnly = Nav.SelectedIndex == (int)Mode.Split || BurningExisting;
+        FileCount.Text = selectionOnly ? "素材列表" : $"素材列表   {assets.Count}";
+        ShowIt(SliceCount, selectionOnly);
         SliceCount.Text = $"已选 {count} / {assets.Count} 项";
+        RefreshSubtitleFile();
         RemoveAssets.Content = count > 1 ? $"移除选中 ({count})" : "移除";
         RemoveAssets.IsEnabled = count > 0;
         AssetUp.IsEnabled = count == 1 && Files.SelectedIndex > 0;
@@ -500,6 +502,7 @@ public partial class MainWindow : Window
             case "3": assets.Clear(); break;
         }
     }
+    const string SubtitleFilter = "字幕|*.srt;*.ass;*.ssa;*.vtt";
     void Browse(object s, RoutedEventArgs e)
     {
         var box = (TextBox)FindName((string)((Button)s).Tag);
@@ -509,7 +512,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            var d = new OpenFileDialog { Filter = box == External ? "字幕|*.srt;*.ass;*.ssa;*.vtt|所有文件|*.*" : "所有文件|*.*" };
+            var d = new OpenFileDialog { Filter = box == External ? SubtitleFilter + "|所有文件|*.*" : "所有文件|*.*" };
             if (d.ShowDialog() == true) box.Text = d.FileName;
         }
     }
@@ -524,7 +527,7 @@ public partial class MainWindow : Window
     }
     IReadOnlyList<Asset> JobInputs()
     {
-        if (mode != Mode.Split) return assets;
+        if (mode != Mode.Split && !BurningExisting) return assets;
         var selected = Files.SelectedItems.Cast<Asset>().ToHashSet(ReferenceEqualityComparer.Instance);
         return assets.Where(selected.Contains).ToArray();
     }
@@ -585,7 +588,7 @@ public partial class MainWindow : Window
                 Crop = Crop.Text,
                 Audio = compose && layout == 7 ? "" : Rule(true),
                 Subs = compose ? "" : Rule(false),
-                Burn = captions != null || !compose && Burn.IsChecked == true,
+                Burn = captions != null || BurningExisting || !compose && Burn.IsChecked == true,
                 External = compose ? "" : External.Text
             };
             // Validate the whole batch before adding anything to the queue.
@@ -605,19 +608,37 @@ public partial class MainWindow : Window
             Job[] pending;
             try
             {
-                foreach (var asset in inputs) Processor.CheckContainer(job, asset.Source);
-                pending = group ? [job with { Bitrate = RateFor(inputs[0]) }] : inputs.Select((asset,index) => job with
+                Job ForAsset(Asset asset, int index)
                 {
-                    OutputName = name.Length > 0 && inputs.Count > 1 ? $"{name}_{index+1:D3}" : name,
-                    Files = [asset.Path], Bitrate = RateFor(asset)
-                }).ToArray();
+                    var item = job with
+                    {
+                        OutputName = name.Length > 0 && inputs.Count > 1 ? $"{name}_{index+1:D3}" : name,
+                        Files = [asset.Path]
+                    };
+                    if (BurningExisting) item = Processor.WithSubtitle(item, BurnFile(asset), CaptionOutput.Burn);
+                    Processor.CheckContainer(item, asset.Source);
+                    return item with { Bitrate = RateFor(asset) };
+                }
+                if (group)
+                {
+                    foreach (var asset in inputs) Processor.CheckContainer(job, asset.Source);
+                    pending = [job with { Bitrate = RateFor(inputs[0]) }];
+                }
+                else pending = inputs.Select(ForAsset).ToArray();
             }
             catch (ArgumentException ex)
             {
-                Status.Text = RateHint.Text = ex.Message;
+                Status.Text = ex.Message;
+                if (BurningExisting)
+                {
+                    SubtitleScope.Text = ex.Message;
+                    ShowIt(SubtitleScope, true);
+                    CaptionScroll.ScrollToTop();
+                }
+                else RateHint.Text = ex.Message;
                 return;
             }
-            SubmitJobs(pending, start, captions != null);
+            SubmitJobs(pending, start, captions != null || BurningExisting);
         }
         catch (Exception ex) { Error(ex); }
     }

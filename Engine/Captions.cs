@@ -335,17 +335,20 @@ public partial class Processor
         EmbedCaptions(new Job { Files=[video], Output=output }, srt, kind, progress, ct);
 
     Task<string[]> EmbedCaptions(Job job, string srt, CaptionOutput kind, IProgress<Update>? progress, CancellationToken ct)
+        => RunTask(WithSubtitle(job, srt, kind), progress, ct);
+
+    public static Job WithSubtitle(Job job, string path, CaptionOutput kind)
     {
         var video = job.Files[0];
         bool burn = kind == CaptionOutput.Burn;
         // Reuse the queued encoder settings only for burned subtitles. Avoid running recognition again.
         var encoding = burn ? job : new Job { Files=[video], Output=job.Output, Format="mkv" };
-        return RunTask(encoding with
+        return encoding with
         {
-            Captions = null, Mode = Mode.Encode, Fast = !burn, Burn = burn, External = srt, Subs = "",
+            Captions = null, Mode = Mode.Encode, Fast = !burn, Burn = burn, External = path, Subs = "",
             Audio = "all", LimitToSource = true,
             OutputName = encoding.OutputName.Length > 0 ? encoding.OutputName : Path.GetFileNameWithoutExtension(video)+"_字幕"
-        }, progress, ct);
+        };
     }
 
     // Short, standalone courtesies often acquire a fabricated action or subject.

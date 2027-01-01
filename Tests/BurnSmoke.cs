@@ -6,6 +6,87 @@ namespace Studio;
 
 public partial class MainWindow
 {
+    async Task ExistingBurnSmoke(string folder, Action<string> capture)
+    {
+        void Check(bool ok, string what) { if (!ok) throw new Exception("Existing burn " + what); }
+        bool requested = false;
+        processor.ConfirmModelDownload = (_, _) => { requested = true; return Task.FromResult(false); };
+        var srt = Path.Combine(folder, "校对 副本.srt");
+        var vtt = Path.Combine(folder, "second.vtt");
+        File.WriteAllText(srt, Cue.Serialize([new Cue(500, 1800, "中文字幕 Test")]));
+        File.WriteAllText(vtt, "WEBVTT\n\n00:00:00.500 --> 00:00:01.800\nSecond\n");
+        var originals = Directory.GetFiles(folder, "*.srt").Append(vtt).ToDictionary(f => f, File.ReadAllText);
+        Files.SelectedIndex = 0;
+        ExistingMode.IsChecked = true;
+        UpdateLayout();
+        Check(ExistingPanel.IsVisible && !RecognitionPanel.IsVisible && !RecognitionModel.IsVisible &&
+              VideoSettings.IsVisible && !Fast.IsVisible && UseSourceRate && SelectedHeight == 0, "mode");
+        QueueCaptions(AddCaptions, new());
+        Check(queue.Count == 0 && SubtitleScope.Text.Contains("选择字幕"), "missing file");
+        UseSubtitle(srt);
+        capture("existing");
+        QueueCaptions(AddCaptions, new());
+        Check(queue.Count == 1 && queue[0].Job.External == srt, "single selection");
+        Files.SelectAll();
+        QueueCaptions(AddCaptions, new());
+        Check(queue.Count == 1 && !ChooseSubtitle.IsEnabled && SubtitleScope.Text.Contains(assets[1].Name), "missing pair");
+        Files.UnselectAll();
+        Files.SelectedIndex = 1;
+        UseSubtitle(vtt);
+        Nav.SelectedIndex = 0;
+        Check(!ExistingPanel.IsVisible && External.Text == "" && Burn.IsChecked != true, "encode isolation");
+        Nav.SelectedIndex = CaptionTab;
+        Check(SubtitleName.Text == "second.vtt" && JobInputs().Count == 1, "restore");
+        Files.SelectAll();
+        ThemeClick(this, new());
+        capture("existing-batch");
+        QueueCaptions(StartCaptions, new());
+        for (int i = 0; i < 600 && running; i++) await Task.Delay(100);
+        Check(!requested && !running && queue.Count == 2 && queue.All(t => t.State == "已完成" &&
+            t.Job is { Captions: null, Fast: false, Burn: true, Audio: "all" } && t.Settings.Contains("已有字幕烧录")),
+            string.Join(" / ", queue.Select(t => t.Info)));
+        Check(queue[1].Job.External == vtt && originals.All(p => File.ReadAllText(p.Key) == p.Value)
+            && Directory.GetFiles(folder, "*.srt").Length == 1, "file isolation");
+        foreach (var t in queue)
+        {
+            var output = await processor.Inspect(t.Result);
+            var source = assets.Single(a => a.Path == t.Job.Files[0]).Source;
+            Check(t.Result.EndsWith("_字幕.mp4") && !output.Subs.Any() &&
+                  output.Audio.Count() == source.Audio.Count() && output.Video.Height == source.Video.Height, "streams");
+        }
+        Nav.SelectedIndex = CaptionTab;
+        ResetCaptions(this, new());
+        UpdateLayout();
+        Check(!BurningExisting && !ExistingPanel.IsVisible && RecognitionModel.IsVisible &&
+            burnFiles.Count == 0 && queue[0].Job.External == srt && CaptionSettings() == new CaptionOptions(), "reset");
+        ExistingMode.IsChecked = true;
+        var ass = Path.Combine(folder, "styled.ass");
+        var ssa = Path.Combine(folder, "legacy.ssa");
+        File.WriteAllText(ass, "[Script Info]\nScriptType: v4.00+\n[Events]\n" +
+            "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+            "Dialogue: 0,0:00:00.50,0:00:01.80,Default,,0,0,0,,Styled");
+        File.WriteAllText(ssa, "[Script Info]\nScriptType: v4.00\n[Events]\n" +
+            "Format: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+            "Dialogue: Marked=0,0:00:00.50,0:00:01.80,Default,,0,0,0,,Legacy");
+        Files.UnselectAll();
+        Files.SelectedIndex = 0;
+        UseSubtitle(ass);
+        Files.SelectedIndex = 1;
+        UseSubtitle(ssa);
+        Files.SelectAll();
+        Format.SelectedIndex = 1;
+        Bitrate.Text = "1200";
+        ExportName.Text = "Styled";
+        for (int n = 0; n < 150 && !Device.IsEnabled; n++) await Task.Delay(100);
+        Device.SelectedIndex = 1;
+        QueueCaptions(StartCaptions, new());
+        for (int i = 0; i < 600 && running; i++) await Task.Delay(100);
+        Check(!running && !requested && queue.Count == 4 && queue.Skip(2).All(t => t.State == "已完成" &&
+              t.Job is { Device: "cpu", Format: "mkv", Bitrate: 1200 } && File.Exists(t.Result)),
+              string.Join(" / ", queue.Select(t => t.Info)));
+        File.WriteAllText(Path.Combine(folder, "result.txt"), "PASS existing subtitles, selected batch, no models, reset and isolation");
+    }
+
     async Task BurnSmoke(string folder, Action<string> capture)
     {
         void Check(bool ok, string what) { if (!ok) throw new Exception("AI burn " + what); }
@@ -49,7 +130,7 @@ public partial class MainWindow
         QueueCaptions(StartCaptions,new());
         await Finish();
         Nav.SelectedIndex = CaptionTab;
-        Check(!CueEditor.IsVisible && !CaptionOutputHint.Text.Contains("SRT") &&
+        Check(!CaptionOutputHint.Text.Contains("SRT") &&
             !CaptionFormat.Text.Contains("SRT"), "video only");
         Format.SelectedIndex = 3;
         Codec.SelectedIndex = 2;

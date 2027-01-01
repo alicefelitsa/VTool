@@ -39,7 +39,7 @@ public class Entry(Job job) : INotifyPropertyChanged
     {
         get
         {
-            string prefix = "";
+            string prefix = Job.Burn && Job.External.Length > 0 ? "已有字幕烧录   ·   " : "";
             if (Job.Captions is { } opt)
             {
                 var language = Processor.Languages.GetValueOrDefault(opt.Language,"自动识别");

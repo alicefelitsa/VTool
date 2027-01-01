@@ -1,6 +1,5 @@
 using Microsoft.Win32;
 using System.IO;
-using System.Text;
 using System.Windows;
 using VideoEngine;
 
@@ -9,20 +8,25 @@ namespace Studio;
 public partial class MainWindow
 {
     static readonly string[] Languages = Processor.Languages.Keys.ToArray();
-    readonly Dictionary<string, (string Path, Cue[] Cues)> drafts = [];
-    readonly HashSet<string> editedDrafts = [];
-    readonly List<string> cuePreviews = [];
-    Cue[] cues = [];
-    bool switchingCue;
+    readonly Dictionary<Asset, string> burnFiles = new(ReferenceEqualityComparer.Instance);
+    bool BurningExisting => editingCaptions && ExistingMode.IsChecked == true;
     readonly HashSet<(bool Translation,long Bytes)> declinedModels = [];
 
     void SetupCaptions()
     {
+        assets.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset) burnFiles.Clear();
+            else if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Remove)
+                foreach (Asset removed in e.OldItems!) burnFiles.Remove(removed);
+        };
         Init(Spoken, ["自动识别", .. Processor.Languages.Values]);
         Init(TranslateTo, Languages.Select(Processor.TargetName).ToArray());
         Init(CaptionContent, "译文", "双语 · 译文在上", "仅原文");
         Init(CaptionFormat, "外挂字幕 · SRT", "可开关字幕 · 仅 MKV", "烧录到画面 · 仅视频");
         CaptionFormat.SelectionChanged += (_, _) => RefreshCaptionOutput();
+        GenerateMode.Checked += (_, _) => SwitchCaptionMode();
+        ExistingMode.Checked += (_, _) => SwitchCaptionMode();
         RefreshCaptionOutput();
         Init(SpeechTrack, "第 1 条音轨");
         Init(RecognitionModel, "快速 · Whisper Turbo", "高精度 · Whisper large-v2", "智能融合 · 双模型");
@@ -43,20 +47,6 @@ public partial class MainWindow
             declinedModels.Add((translation,bytes));
             return false;
         }).Task;
-        CuePicker.SelectionChanged += (_, _) =>
-        {
-            switchingCue = true;
-            int i = CuePicker.SelectedIndex;
-            CueText.Text = i >= 0 ? cues[i].Text : "";
-            switchingCue = false;
-        };
-        CueText.TextChanged += (_, _) =>
-        {
-            int i = CuePicker.SelectedIndex;
-            if (switchingCue || i < 0 || previewAsset == null) return;
-            cues[i] = cues[i] with { Text = CueText.Text };
-            editedDrafts.Add(previewAsset.Key);
-        };
     }
 
     CaptionOptions CaptionSettings() => new(Spoken.SelectedIndex == 0 ? "auto" : Languages[Spoken.SelectedIndex-1],
@@ -65,11 +55,69 @@ public partial class MainWindow
         Target: Languages[TranslateTo.SelectedIndex], DetectSpeech: DetectSpeech.IsChecked == true,
         JapaneseModel: JapaneseModel.IsChecked == true, Recognition: (SpeechModel)RecognitionModel.SelectedIndex);
 
+    void SwitchCaptionMode()
+    {
+        RefreshCaptionOutput();
+        if (!BurningExisting) RefreshCaptions();
+        UpdateAssetActions();
+        UpdateRateHint();
+        CaptionScroll.ScrollToTop();
+    }
+
+    void RefreshSubtitleFile()
+    {
+        if (!BurningExisting) return;
+        var selected = Files.SelectedItems.Cast<Asset>().ToArray();
+        ChooseSubtitle.IsEnabled = selected.Length == 1;
+        var path = selected.Length == 1 ? burnFiles.GetValueOrDefault(selected[0]) : null;
+        SubtitleName.Text = selected.Length switch
+        {
+            0 => "请先选择视频",
+            1 => path == null ? "未选择字幕" : Path.GetFileName(path),
+            _ => $"已配字幕 {selected.Count(burnFiles.ContainsKey)} / {selected.Length} 项"
+        };
+        SubtitleName.ToolTip = path;
+        ShowIt(SubtitleScope, assets.Count > 1);
+        SubtitleScope.Text = "只处理选中的视频。逐个选择字幕后，可多选视频批量烧录。";
+    }
+
+    void PickSubtitle(object sender, RoutedEventArgs e)
+    {
+        if (previewAsset == null || Files.SelectedItems.Count != 1) return;
+        var dialog = new OpenFileDialog { Filter = SubtitleFilter, InitialDirectory = Path.GetDirectoryName(previewAsset.Path) };
+        if (dialog.ShowDialog(this) == true) UseSubtitle(dialog.FileName);
+    }
+
+    void UseSubtitle(string path)
+    {
+        if (previewAsset == null) return;
+        if (Path.GetExtension(path).ToLowerInvariant() is not (".srt" or ".ass" or ".ssa" or ".vtt"))
+        {
+            Error(new ArgumentException("请选择 SRT、ASS、SSA 或 VTT 字幕文件。"));
+            return;
+        }
+        burnFiles[previewAsset] = path;
+        Status.Text = "已选择字幕  ·  " + Path.GetFileName(path);
+        RefreshSubtitleFile();
+    }
+
+    string BurnFile(Asset asset)
+    {
+        if (!burnFiles.TryGetValue(asset, out var path))
+            throw new ArgumentException($"请为「{asset.Name}」选择字幕文件。");
+        if (!File.Exists(path) || new FileInfo(path).Length == 0)
+            throw new ArgumentException($"「{asset.Name}」的字幕文件不存在或为空，请重新选择。");
+        return path;
+    }
+
     void RefreshCaptionOutput()
     {
         var mode = (CaptionOutput)CaptionFormat.SelectedIndex;
-        ShowIt(CaptionOutputHost, mode == CaptionOutput.Burn);
-        CaptionOutputHint.Text = mode switch
+        ShowIt(ExistingPanel, BurningExisting);
+        ShowIt(RecognitionPanel, !BurningExisting);
+        ShowIt(CaptionModelsPanel, !BurningExisting);
+        ShowIt(CaptionOutputHost, BurningExisting || mode == CaptionOutput.Burn);
+        CaptionOutputHint.Text = BurningExisting ? "跳过识别与翻译，直接将字幕烧入画面。保留全部音轨，仅输出视频。" : mode switch
         {
             CaptionOutput.Soft => "保留原音视频，仅输出 MKV。播放时可开关字幕。",
             CaptionOutput.Burn => "字幕固定在画面上，保留全部音轨，仅输出视频。",
@@ -79,6 +127,8 @@ public partial class MainWindow
 
     void ResetCaptions(object sender, RoutedEventArgs e)
     {
+        burnFiles.Clear();
+        GenerateMode.IsChecked = true;
         foreach (var box in new[]{Spoken,TranslateTo,CaptionContent,CaptionFormat,SpeechTrack,RecognitionModel})
             box.SelectedIndex = 0;
         DetectSpeech.IsChecked = true;
@@ -115,6 +165,7 @@ public partial class MainWindow
 
     void RefreshCaptions()
     {
+        if (BurningExisting) return;
         int tracks = Math.Max(1, previewAsset?.Source.Audio.Count() ?? 0);
         if (SpeechTrack.Items.Count != tracks)
         {
@@ -123,22 +174,6 @@ public partial class MainWindow
             if (previous >= 0 && previous < tracks) SpeechTrack.SelectedIndex = previous;
         }
         RefreshModelInfo();
-        var a = previewAsset;
-        var recent = a == null ? null : queue.LastOrDefault(t => t.Job.Captions != null && t.State == "已完成" &&
-            PathKey(t.Job.Files[0]) == a.Key && t.Result.EndsWith(".srt", StringComparison.OrdinalIgnoreCase) && File.Exists(t.Result));
-        if (a != null && recent != null && !editedDrafts.Contains(a.Key) && drafts.GetValueOrDefault(a.Key).Path != recent.Result)
-        {
-            try { drafts[a.Key] = (recent.Result, Cue.Read(recent.Result)); }
-            catch (Exception ex) { Status.Text = ex.Message; }
-        }
-        var draft = a == null ? default : drafts.GetValueOrDefault(a.Key);
-        cues = draft.Cues ?? [];
-        CuePicker.ItemsSource = cues.Select((c,i) => $"{i+1}   ·   {c.Range}").ToArray();
-        CuePicker.SelectedIndex = cues.Length == 0 ? -1 : 0;
-        ShowIt(CueEditor, cues.Length > 0);
-        EditHint.Text = cues.Length == 0 ? "生成外挂字幕后可在这里校对，也可以打开已有的 SRT。" :
-            Path.GetFileName(draft.Path) + (recent != null && draft.Path != recent.Result ? " · 已保留当前校对稿" : "");
-        EditHint.ToolTip = draft.Path;
     }
 
     void QueueCaptions(object sender, RoutedEventArgs e)
@@ -148,6 +183,13 @@ public partial class MainWindow
             if (importsActive > 0) throw new ArgumentException("请等待素材导入完成。");
             if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
             if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
+            if (BurningExisting)
+            {
+                if (Files.SelectedItems.Count == 0) throw new ArgumentException("请先选择要烧录的视频。");
+                RefreshSubtitleFile();
+                EnqueueVideo(sender == StartCaptions);
+                return;
+            }
             var options = CaptionSettings();
             if (options.Output == CaptionOutput.Burn)
             {
@@ -156,68 +198,6 @@ public partial class MainWindow
             }
             var jobs = assets.Select(a => new Job { Files = [a.Path], Output = Output.Text, Captions = options }).ToArray();
             SubmitJobs(jobs, sender == StartCaptions, true);
-        }
-        catch (Exception ex) { Error(ex); }
-    }
-
-    void OpenCaptions(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            if (previewAsset == null) throw new ArgumentException("请先选择视频。");
-            var dialog = new OpenFileDialog { Filter = "UTF-8 字幕|*.srt" };
-            if (dialog.ShowDialog(this) != true) return;
-            if (cues.Length > 0 && new PromptDialog("替换当前校对稿？","尚未保存的修改会丢失。","替换") { Owner=this }.ShowDialog()!=true) return;
-            drafts[previewAsset.Key] = (dialog.FileName, Cue.Read(dialog.FileName));
-            editedDrafts.Add(previewAsset.Key);
-            RefreshCaptions();
-        }
-        catch (Exception ex) { Error(ex); }
-    }
-
-    void WriteCues(string path)
-    {
-        if (cues.Any(c => string.IsNullOrWhiteSpace(c.Text) || c.Text.Trim().ReplaceLineEndings("\n").Split('\n').Any(string.IsNullOrWhiteSpace)))
-            throw new ArgumentException("字幕内容不能留空或包含空行。");
-        using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
-        using var writer = new StreamWriter(stream, new UTF8Encoding(true));
-        writer.Write(Cue.Serialize(cues));
-    }
-
-    void PreviewCue(object sender, RoutedEventArgs e)
-    {
-        if (previewAsset == null || CuePicker.SelectedIndex < 0) return;
-        try
-        {
-            var path = Path.Combine(Path.GetTempPath(), $"VTool-preview-{Guid.NewGuid():N}.srt");
-            WriteCues(path);
-            ClearCuePreviews();
-            cuePreviews.Add(path);
-            OpenPreview(previewAsset, cues[CuePicker.SelectedIndex].Start/1000d, false, subtitles:path);
-        }
-        catch (Exception ex) { Error(ex); }
-    }
-
-    void ClearCuePreviews()
-    {
-        foreach (var file in cuePreviews.ToArray())
-        {
-            try { File.Delete(file); cuePreviews.Remove(file); }
-            catch (IOException) { } // VLC may still be reading the previous cue. Retry at exit.
-        }
-    }
-
-    void SaveCues(object sender, RoutedEventArgs e)
-    {
-        if (previewAsset == null) return;
-        try
-        {
-            var dialog = new SaveFileDialog { Filter="UTF-8 字幕|*.srt", DefaultExt=".srt", OverwritePrompt=false,
-                FileName=Path.GetFileNameWithoutExtension(previewAsset.Path)+"_校对.srt", InitialDirectory=Output.Text };
-            if (dialog.ShowDialog(this) != true) return;
-            if (File.Exists(dialog.FileName)) throw new IOException("文件已存在，请换一个名称保存副本。");
-            WriteCues(dialog.FileName);
-            Status.Text = "已保存校对字幕  ·  " + dialog.FileName;
         }
         catch (Exception ex) { Error(ex); }
     }

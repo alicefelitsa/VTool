@@ -47,6 +47,8 @@ public partial class MainWindow
                 if(dark!=(theme=="dark")) ThemeClick(this,new());
                 Nav.SelectedIndex=CaptionTab;
                 UpdateLayout();
+                CheckHitArea(GenerateMode);
+                CheckHitArea(ExistingMode);
                 CheckHitArea(DetectSpeech);
                 CheckHitArea(JapaneseModel);
                 CheckControlBounds(CaptionPanel,Check);
