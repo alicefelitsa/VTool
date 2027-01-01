@@ -211,26 +211,22 @@
       </DockPanel>
       <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12">
         <DockPanel>
-          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,5">
+          <DockPanel x:Name="AssetHeader" DockPanel.Dock="Top" Margin="0,0,0,5" SizeChanged="ArrangeAssetHeader">
             <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
-              <Button x:Name="AssetUp" Content="↑" Click="Manage" Tag="0" Padding="10,5" ToolTip="上移单个素材"/>
-              <Button x:Name="AssetDown" Content="↓" Click="Manage" Tag="1" Padding="10,5" ToolTip="下移单个素材"/>
-              <Button x:Name="RemoveAssets" Content="移除" Click="Manage" Tag="2" Background="{DynamicResource RedSoft}" Foreground="{DynamicResource RedInk}" Padding="10,5" ToolTip="Ctrl 多选、Shift 连选、Ctrl+A 勾选全部。只移除列表中的素材，保留原文件和队列任务。"/>
-              <Button Content="清空" Click="Manage" Tag="3" Margin="0" Foreground="{DynamicResource RedInk}" Padding="10,5" />
+              <Button x:Name="SyncOptions" Content="应用到已勾选" Click="SyncSelected" Visibility="Collapsed"
+                      Style="{StaticResource BlueAction}" ContentTemplate="{x:Null}" Padding="7,5"/>
+              <Button x:Name="AssetUp" Content="↑" Click="Manage" Tag="0" Padding="7,5" ToolTip="上移单个素材"/>
+              <Button x:Name="AssetDown" Content="↓" Click="Manage" Tag="1" Padding="7,5" ToolTip="下移单个素材"/>
+              <Button x:Name="RemoveAssets" Content="移除" Click="Manage" Tag="2" Background="{DynamicResource RedSoft}" Foreground="{DynamicResource RedInk}" Padding="7,5"/>
+              <Button Content="清空" Click="Manage" Tag="3" Margin="0" Foreground="{DynamicResource RedInk}" Padding="7,5" />
             </StackPanel>
-            <WrapPanel VerticalAlignment="Center">
-              <TextBlock x:Name="FileCount" Style="{StaticResource Heading}" Text="素材列表" />
-              <CheckBox x:Name="CheckAllFiles" Content="全选" Checked="ToggleAllFiles" Unchecked="ToggleAllFiles" Margin="10,0,0,0"
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock x:Name="FileCount" Style="{StaticResource Heading}" Text="素材列表" Margin="0,0,10,0"/>
+              <CheckBox x:Name="CheckAllFiles" AutomationProperties.Name="全选" Content="全选" Checked="ToggleAllFiles" Unchecked="ToggleAllFiles" Margin="0"
                         VerticalAlignment="Center" ToolTip="勾选或取消勾选全部视频"/>
-              <TextBlock x:Name="SliceCount" Margin="8,0,0,0" VerticalAlignment="Center"
-                         FontSize="12" Foreground="{DynamicResource BlueInk}" ToolTip="只处理勾选的视频。点击文件名预览和编辑参数。"/>
-            </WrapPanel>
-          </DockPanel>
-          <DockPanel x:Name="BatchSettings" DockPanel.Dock="Top" Visibility="Collapsed" Margin="0,0,0,5">
-            <Button x:Name="SyncOptions" Content="统一参数" Click="SyncSelected" DockPanel.Dock="Right" Padding="9,4" Margin="6,0,0,0"
-                    Style="{StaticResource BlueAction}" ToolTip="将当前视频在本页的参数复制给其他勾选视频。已有字幕仍按各自文件匹配。"/>
-            <TextBlock x:Name="EditingFile" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Sub}"
-                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+              <TextBlock x:Name="SliceCount" Margin="6,0,0,0" VerticalAlignment="Center"
+                         FontSize="12" Foreground="{DynamicResource BlueInk}" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
           </DockPanel>
           <ListBox x:Name="Files" SelectionMode="Extended">
             <ListBox.ItemTemplate>

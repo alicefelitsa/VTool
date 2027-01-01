@@ -32,6 +32,31 @@ public partial class MainWindow
         var third = assets[2];
         Output.Text = folder;
         Check(!JobInputs().Any() && CheckAllFiles.IsChecked==false,"unchecked import");
+        var initialWidth = Width;
+        var initialHeight = Height;
+        for (int i=3; i<100; i++) assets.Add(new Asset(first.Source));
+        Files.SelectAll();
+        foreach (var width in new[] { MinWidth, initialWidth })
+        {
+            Width=width;
+            Height=MinHeight;
+            await Task.Delay(150);
+            CheckFiles([]);
+            UpdateLayout();
+            double listTop=Files.TranslatePoint(new(),AssetHeader).Y;
+            CheckFiles(assets);
+            UpdateLayout();
+            double right=SliceCount.TranslatePoint(new(),AssetHeader).X + SliceCount.ActualWidth;
+            Check(SyncOptions.IsVisible && SliceCount.Text.Contains("100") &&
+                right < SyncOptions.TranslatePoint(new(),AssetHeader).X &&
+                Files.TranslatePoint(new(),AssetHeader).Y==listTop,"single header row " + width);
+            capture("header-"+width);
+        }
+        Height=initialHeight;
+        Files.SelectedItem=first;
+        CheckFiles([]);
+        while (assets.Count>3) assets.RemoveAt(assets.Count-1);
+        UpdateLayout();
         foreach (int tab in new[] { 0, 1, 2, 3, CaptionTab })
         {
             Nav.SelectedIndex = tab;
@@ -71,7 +96,9 @@ public partial class MainWindow
             if (tab == 3) Extra.Text="Third";
             if (tab == CaptionTab) CaptionFormat.SelectedIndex=1;
             CheckFiles([third,first]);
-            Check(BatchSettings.IsVisible && SyncOptions.IsEnabled,"batch header");
+            UpdateLayout();
+            Check(SyncOptions.IsVisible && SyncOptions.IsEnabled && Equals(SyncOptions.Content,"应用到已勾选")
+                && SyncOptions.ToolTip.ToString()!.Contains(third.Name),"batch header");
             Files.SelectedItem=first;
             Check(Quality.SelectedIndex==1 && Format.SelectedIndex==1 && ExportName.Text=="A","switch back "+tab);
             await Submit();
@@ -85,7 +112,8 @@ public partial class MainWindow
             if (tab==3) Check(a.Extra=="First" && b.Extra=="Third","watermark");
             if (tab==CaptionTab) Check(a.Captions is {Recognition:SpeechModel.Fusion,Output:CaptionOutput.Burn}
                 && b.Captions?.Output==CaptionOutput.Soft,"speech");
-            SyncSelected(this,new());
+            Check(SyncOptions.ToolTip.ToString()!.Contains(first.Name),"source tooltip");
+            SyncOptions.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
             Check(queue[1].Job==b,"queued snapshot");
             queue.Clear();
             await Submit();
@@ -111,7 +139,7 @@ public partial class MainWindow
                 foreach (var layout in new[] { Layout.Join, Layout.Horizontal, Layout.Vertical })
                 {
                     LayoutMode.SelectedIndex = (int)layout;
-                    Check(!BatchSettings.IsVisible && JobInputs().Count==2,"group inputs");
+                    Check(!SyncOptions.IsVisible && JobInputs().Count==2,"group inputs");
                     Check(Estimate(first,"first").Seconds==first.Source.Duration*(layout==Layout.Join?2:1),"group time");
                     await Submit();
                     Check(queue.Single().Job.Files.SequenceEqual([first.Path, third.Path]),"group "+layout);

@@ -470,18 +470,41 @@ public partial class MainWindow : Window
         refreshingChecks = true;
         try { CheckAllFiles.IsChecked = included == 0 ? false : included == assets.Count ? true : null; }
         finally { refreshingChecks = false; }
-        SliceCount.Text = $"已勾选 {included} / {assets.Count} 项";
-        ShowIt(BatchSettings, !Grouped && (included > 1 || included == 1 && previewAsset?.Included != true));
-        ShowIt(SyncOptions, included > 1);
-        SyncOptions.IsEnabled = previewAsset?.Included == true;
-        EditingFile.Text = previewAsset?.Included == true ? $"各自参数 · 当前编辑 {previewAsset.Name}" : "当前预览未勾选，不会提交";
+        RefreshAssetHeader(included);
+        bool editingChecked = previewAsset?.Included == true;
+        ShowIt(SyncOptions, !Grouped && included > 1);
+        SyncOptions.IsEnabled = editingChecked;
+        SyncOptions.ToolTip = editingChecked
+            ? $"将「{previewAsset!.Name}」的本页参数复制给其他勾选视频。已有字幕仍按各自文件匹配。"
+            : "请先点击一个已勾选的视频，以它的参数为准。";
+        SliceCount.ToolTip = !Grouped && included > 0 && !editingChecked
+            ? "当前预览未勾选，不会提交。"
+            : "只处理勾选的视频。点击文件名预览和编辑参数。";
         UpdateSubmitActions();
         _ = RefreshSubtitleFile();
-        RemoveAssets.Content = count > 1 ? $"移除选中 ({count})" : "移除";
         RemoveAssets.IsEnabled = count > 0;
         AssetUp.IsEnabled = count == 1 && Files.SelectedIndex > 0;
         AssetDown.IsEnabled = count == 1 && Files.SelectedIndex < assets.Count - 1;
     }
+
+    void ArrangeAssetHeader(object sender, SizeChangedEventArgs e)
+    {
+        if (e.WidthChanged) RefreshAssetHeader(assets.Count(a => a.Included));
+    }
+
+    void RefreshAssetHeader(int included)
+    {
+        // Reserve space for the action even before it appears, so 全选 stays under the pointer.
+        bool compact = AssetHeader.ActualWidth < 530;
+        bool narrow = AssetHeader.ActualWidth < 400;
+        CheckAllFiles.Content = narrow && assets.Count >= 10 ? null : "全选";
+        ShowIt(FileCount, !compact);
+        SliceCount.Text = compact ? $"{included}/{assets.Count}" : $"已勾选 {included} / {assets.Count} 项";
+        int count = Files.SelectedItems.Count;
+        RemoveAssets.Content = count <= 1 || narrow ? "移除" : compact ? $"移除({count})" : $"移除选中 ({count})";
+        RemoveAssets.ToolTip = $"移除高亮的 {count} 项，保留原文件和队列任务。Ctrl 多选，Shift 连选，Ctrl+A 勾选全部。";
+    }
+
     void ShowSourceCodecs(Source? source)
     {
         static string Label(string codec) => codec switch
