@@ -351,6 +351,7 @@ public partial class MainWindow : Window
         Brush("Brand", "#305BDD", "#4168DF");
         Brush("DropIcon", "#4168CA", "#F3F3F3");
         Brush("NavSelected", "#DFE9FF", "#283D60");
+        Brush("QueueSelectedLine", "#BDCEFC", "#465F8D");
         Brush("BlueSoft", "#EAF0FF", "#243758"); Brush("BlueInk", "#254FC3", "#A5C3FF");
         Brush("AddedSoft", "#DBDFFF", "#393862"); Brush("AddedInk", "#423DA7", "#D3CFFF");
         Brush("AmberSoft", "#FFF0D5", "#48351D"); Brush("AmberInk", "#854600", "#FFD18B");
@@ -699,7 +700,7 @@ public partial class MainWindow : Window
             while (!closing && !paused && queue.FirstOrDefault(x => x.State == "等待中" && InQueueScope(x)) is Entry entry)
             {
                 if (entry.Rates != null) entry.Rates = entry.Rates with { Target = 0, Average = 0 };
-                entry.State = "处理中"; entry.Info = "正在准备"; entry.Refresh();
+                entry.BeginProcessing(); entry.Refresh();
                 try { SaveQueue(); }
                 catch
                 {
@@ -728,11 +729,8 @@ public partial class MainWindow : Window
                             pipeline = u.Pipeline;
                             Log.Information("视频处理路径 {Pipeline}", pipeline);
                         }
-                        entry.Fraction = u.Fraction;
-                        if (u.Rates != null) entry.Rates = u.Rates;
-                        if (u.Sizes != null) entry.Sizes = u.Sizes;
                         var elapsed = watch.Elapsed.TotalSeconds;
-                        entry.Info = $"{u.Fraction:P1}    {u.Status}    已用 {TaskEstimate.Duration(elapsed)}    {estimate.Remaining(elapsed, u.Fraction)}";
+                        entry.ReportProgress(u, elapsed, estimate.Remaining(elapsed, u.Fraction));
                         entry.Refresh();
                     }), token.Token);
                     entry.Result = outputs[0];

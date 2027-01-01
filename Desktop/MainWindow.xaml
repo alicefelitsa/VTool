@@ -558,9 +558,22 @@
         <ListBox x:Name="Tasks" Background="Transparent" MouseDoubleClick="OpenResult" SelectionMode="Extended">
           <ListBox.ItemContainerStyle>
             <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+              <Setter Property="Margin" Value="0,3"/>
+              <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+              <Setter Property="Template">
+                <Setter.Value>
+                  <ControlTemplate TargetType="ListBoxItem">
+                    <Border x:Name="TaskCard" Padding="10,7" CornerRadius="7" BorderThickness="1"
+                            BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
+                      <ContentPresenter/>
+                    </Border>
+                  </ControlTemplate>
+                </Setter.Value>
+              </Setter>
               <Style.Triggers>
                 <Trigger Property="IsSelected" Value="True">
                   <Setter Property="Background" Value="{DynamicResource BlueSoft}"/>
+                  <Setter Property="BorderBrush" Value="{DynamicResource QueueSelectedLine}"/>
                   <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
                 </Trigger>
               </Style.Triggers>
@@ -568,21 +581,48 @@
           </ListBox.ItemContainerStyle>
           <ListBox.ItemTemplate>
             <DataTemplate>
-              <StackPanel>
+              <StackPanel x:Name="TaskBody" Background="Transparent" ToolTipService.ShowDuration="30000">
+                <StackPanel.ToolTip>
+                  <ToolTip MaxWidth="560" Padding="12,9" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}"
+                           Foreground="{DynamicResource Ink}" DataContext="{Binding PlacementTarget.DataContext,RelativeSource={RelativeSource Self}}">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding Settings}" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding Info}" Margin="0,4,0,0" Foreground="{DynamicResource Sub}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                  </ToolTip>
+                </StackPanel.ToolTip>
                 <DockPanel>
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
                     <TextBlock x:Name="StateIcon" FontFamily="Segoe MDL2 Assets" FontSize="13" Text="&#xE711;"
                                Foreground="{Binding Foreground,ElementName=StateLabel}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <TextBlock x:Name="StateLabel" Text="{Binding StateLabel}" FontSize="12" FontWeight="SemiBold"/>
                   </StackPanel>
-                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                  <Grid HorizontalAlignment="Left">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <TextBlock x:Name="TaskTitle" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                    <TextBlock Grid.Column="1" x:Name="TaskFormat" Text="{Binding Parameters}" MaxWidth="320" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{DynamicResource Sub}" FontSize="12"/>
+                  </Grid>
                 </DockPanel>
-                <TextBlock Text="{Binding Settings}" Margin="0,5,0,0" FontSize="12" LineHeight="19" Foreground="{DynamicResource Sub}" TextWrapping="Wrap"/>
-                <ProgressBar x:Name="ActiveProgress" Height="4" Margin="0,9,0,2" Visibility="Collapsed"
+                <WrapPanel x:Name="Comparison" Margin="0,4,0,0" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource Sub}">
+                  <TextBlock x:Name="TaskSource" Text="{Binding SourceText}" TextWrapping="Wrap"/>
+                  <TextBlock x:Name="TaskOutput" Text="{Binding OutputText}" TextWrapping="Wrap"/>
+                </WrapPanel>
+                <ProgressBar x:Name="ActiveProgress" Height="4" Margin="0,7,0,6" Visibility="Collapsed"
                              Foreground="{DynamicResource Brand}" Background="{DynamicResource Line}" BorderThickness="0" Maximum="1" Value="{Binding Fraction}" />
-                <TextBlock Text="{Binding Info}" Margin="0,5,0,0" Foreground="{DynamicResource Sub}" TextWrapping="Wrap" />
+                <DockPanel x:Name="ProgressDetails" Visibility="Collapsed" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource Sub}">
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Timing}" Margin="12,0,0,0"/>
+                  <TextBlock Text="{Binding Fraction,StringFormat={}{0:P1}}" Foreground="{DynamicResource BlueInk}" FontWeight="SemiBold" Margin="0,0,14,0"/>
+                  <TextBlock x:Name="Activity" Text="{Binding Activity}" TextWrapping="Wrap"/>
+                </DockPanel>
+                <TextBlock x:Name="TaskNotice" Text="{Binding Notice}" Margin="0,4,0,0" FontSize="12" Foreground="{DynamicResource Sub}"
+                           TextWrapping="Wrap" TextTrimming="CharacterEllipsis" LineStackingStrategy="BlockLineHeight" LineHeight="18" MaxHeight="36"/>
               </StackPanel>
               <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Notice}" Value="">
+                  <Setter TargetName="TaskNotice" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
                 <DataTrigger Binding="{Binding State}" Value="已完成">
                   <Setter TargetName="StateIcon" Property="Text" Value="&#xE73E;"/>
                   <Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource DoneInk}"/>
@@ -591,6 +631,7 @@
                   <Setter TargetName="StateIcon" Property="Text" Value="&#xE895;"/>
                   <Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource BlueInk}"/>
                   <Setter TargetName="ActiveProgress" Property="Visibility" Value="Visible"/>
+                  <Setter TargetName="ProgressDetails" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
                 <DataTrigger Binding="{Binding State}" Value="等待中">
                   <Setter TargetName="StateIcon" Property="Text" Value="&#xE823;"/>
@@ -602,6 +643,7 @@
                 <DataTrigger Binding="{Binding State}" Value="失败">
                   <Setter TargetName="StateIcon" Property="Text" Value="&#xE783;"/>
                   <Setter TargetName="StateLabel" Property="Foreground" Value="{DynamicResource RedInk}"/>
+                  <Setter TargetName="TaskNotice" Property="Foreground" Value="{DynamicResource RedInk}"/>
                 </DataTrigger>
               </DataTemplate.Triggers>
             </DataTemplate>

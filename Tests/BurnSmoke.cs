@@ -56,7 +56,7 @@ public partial class MainWindow
         await SubmitCaptions(StartCaptions);
         for (int i = 0; i < 600 && running; i++) await Task.Delay(100);
         Check(!requested && !running && queue.Count == 2 && queue.All(t => t.State == "已完成" &&
-            t.Job is { Captions: null, Fast: false, Burn: true, Audio: "all" } && t.Settings.Contains("已有字幕烧录")),
+            t.Job is { Captions: null, Fast: false, Burn: true, Audio: "all" } && t.Name.Contains("已有字幕烧录")),
             string.Join(" / ", queue.Select(t => t.Info)));
         Check(queue[1].Job.External == vtt && originals.All(p => File.ReadAllText(p.Key) == p.Value)
             && Directory.GetFiles(folder, "*.srt").Length == 0, "file isolation");

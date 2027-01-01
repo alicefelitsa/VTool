@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.Data.Sqlite;
 using VideoEngine;
 
@@ -33,25 +34,44 @@ sealed class TaskEstimate
 public class Entry(Job job) : INotifyPropertyChanged
 {
     public Job Job { get; } = job;
-    public string Name => Job.Captions != null ? $"AI 字幕   ·   {Path.GetFileName(Job.Files[0])}" : $"{new[] { "转码", "切片", "裁剪", "合成" }[(int)Job.Mode]}   ·   {Path.GetFileName(Job.Files[0])}";
-    [System.Text.Json.Serialization.JsonIgnore]
-    public string Settings
+    bool ExistingBurn => Job.Mode == Mode.Encode && Job.Burn && Job.External.Length > 0 && Job.Captions == null;
+    bool SubtitleOnly => Job.Captions?.Output == CaptionOutput.Srt;
+    bool Copy => Job.Fast || Job.Captions?.Output == CaptionOutput.Soft;
+    string Kind => Job.Captions != null ? "AI 字幕" : ExistingBurn ? "已有字幕烧录" :
+        Job.Mode switch { Mode.Split => "切片", Mode.Trim => "裁剪", Mode.Compose => "合成", _ => "转码" };
+    public string Name => $"{Kind}  ·  {Path.GetFileName(Job.Files[0])}";
+
+    [JsonIgnore]
+    public string Settings => $"{Parameters}\n{SourceText}{OutputText}";
+
+    [JsonIgnore]
+    public string SourceText
     {
         get
         {
-            if (Job.Captions?.Output == CaptionOutput.Srt) return Parameters;
-            var copy = Job.Fast || Job.Captions?.Output == CaptionOutput.Soft;
-            string output = copy ? Resolution(0) : string.Join(" / ", Job.Heights.Select(Resolution));
-            string quality = copy ? "输出沿用原片" : OutputQuality();
-            string average = !copy && Job.Heights.Length == 1 && State is "处理中" or "已完成" ? Rates?.Average switch
+            if (SubtitleOnly) return CaptionDetails;
+            if (Sizes is not { SourceWidth: > 0, SourceHeight: > 0 } size) return "";
+            string label = Job.Mode == Mode.Compose ? "主视频" : "原片";
+            return $"{label} {size.SourceWidth}×{size.SourceHeight}{SourceQuality(size)}";
+        }
+    }
+
+    [JsonIgnore]
+    public string OutputText
+    {
+        get
+        {
+            if (SubtitleOnly) return "";
+            string arrow = Sizes is { SourceWidth: > 0, SourceHeight: > 0 } ? "  →  " : "";
+            if (Copy) return arrow + "输出沿用原片";
+            string output = string.Join(" / ", Job.Heights.Select(Resolution));
+            string average = Job.Heights.Length == 1 && State is "处理中" or "已完成" ? Rates?.Average switch
             {
-                > 0 => $"   ·   输出平均 {Rates.Average} kbps",
-                0 when State == "处理中" => "   ·   输出平均 统计中…",
+                > 0 => $"  ·  平均 {Rates.Average} kbps",
+                0 when State == "处理中" => "  ·  码率统计中…",
                 _ => ""
             } : "";
-            string source = Sizes is { SourceWidth: > 0, SourceHeight: > 0 } size
-                ? $"{(Job.Mode == Mode.Compose ? "主视频" : "原片")}   {size.SourceWidth}×{size.SourceHeight}{SourceQuality(size)}\n" : "";
-            return $"{Parameters}\n{source}输出   {output}   ·   {quality}{average}";
+            return $"{arrow}输出 {output}  ·  {OutputQuality()}{average}";
         }
     }
 
@@ -60,17 +80,17 @@ public class Entry(Job job) : INotifyPropertyChanged
 
     string SourceQuality(VideoSizes size)
     {
-        if (Rates is not { Source: > 0 } rates) return "   ·   视频码率未知";
+        if (Rates is not { Source: > 0 } rates) return "  ·  码率未知";
         var level = QualityPresets.ReferenceLevel(size.SourceHeight, rates.Source);
-        return $"   ·   参考画质 {level}   ·   {(rates.Estimated ? "约 " : "")}{rates.Source} kbps";
+        return $"  ·  参考画质 {level}  ·  {(rates.Estimated ? "约 " : "")}{rates.Source} kbps";
     }
 
     string Resolution(int height)
     {
         if (Sizes is not { OriginalWidth: > 0, OriginalHeight: > 0 } size)
             return height == 0 ? "原始" : $"{height}p";
-        return height == 0 ? $"{size.OriginalWidth}×{size.OriginalHeight}（原始）" :
-            $"{size.WidthAt(height)}×{height}（{height}p）";
+        return height == 0 ? $"{size.OriginalWidth}×{size.OriginalHeight}" :
+            $"{size.WidthAt(height)}×{height}";
     }
 
     string OutputQuality()
@@ -84,40 +104,84 @@ public class Entry(Job job) : INotifyPropertyChanged
             (Job.Bitrate > 0 || Job.SplitSizePercent > 0))
         {
             var level = QualityPresets.ReferenceLevel(height == 0 ? size.OriginalHeight : height, target);
-            label = (label.Length > 0 ? label + "   ·   " : "") + $"参考画质 {level}";
+            label = (label.Length > 0 ? label + "  ·  " : "") + $"参考画质 {level}";
         }
-        return (label.Length > 0 ? label + "   ·   " : "") + $"目标 {target} kbps";
+        return (label.Length > 0 ? label + "  ·  " : "") + $"目标 {target} kbps";
     }
 
-    string Parameters
+    string CaptionDetails
     {
         get
         {
-            string prefix = Job.Burn && Job.External.Length > 0 ? "已有字幕烧录   ·   " : "";
-            if (Job.Captions is { } opt)
+            if (Job.Captions is not { } opt) return "";
+            var language = Processor.Languages.GetValueOrDefault(opt.Language, "自动识别");
+            var text = opt.Text == CaptionText.Original ? "原文" :
+                Processor.TargetName(opt.Target) + (opt.Text == CaptionText.Bilingual ? "双语" : "");
+            var model = opt.Recognition switch
             {
-                var language = Processor.Languages.GetValueOrDefault(opt.Language,"自动识别");
-                var text = opt.Text == CaptionText.Original ? "原文" :
-                    Processor.TargetName(opt.Target) + (opt.Text == CaptionText.Bilingual ? "双语" : "");
-                var model = opt.Recognition switch
-                {
-                    SpeechModel.Fusion => "智能融合",
-                    SpeechModel.LargeV2 => "large-v2",
-                    _ => "Turbo"
-                };
-                prefix = $"{model}   ·   {language} → {text}   ·   音轨 {opt.Audio+1}   ·   ";
-                if (opt.Output != CaptionOutput.Burn) return prefix + (opt.Output == CaptionOutput.Soft ? "可开关字幕 MKV" : "SRT");
-                prefix += "烧录 ";
-            }
-            bool hls = Job.Mode == Mode.Split && Job.Slice is Slice.HlsTs or Slice.HlsMp4;
-            string format = hls ? "HLS" : Job.Format.ToUpperInvariant();
-            if (Job.Fast) return hls ? "HLS   ·   原画直切" : $"{format}   ·   无损复制";
-            return $"{prefix}{format}   ·   {Job.Codec.ToUpperInvariant()}";
+                SpeechModel.Fusion => "智能融合",
+                SpeechModel.LargeV2 => "large-v2",
+                _ => "Turbo"
+            };
+            return $"{model} · {language} → {text} · 音轨 {opt.Audio+1}";
         }
     }
+
+    [JsonIgnore]
+    public string Parameters
+    {
+        get
+        {
+            if (SubtitleOnly) return "SRT";
+            if (Job.Captions?.Output == CaptionOutput.Soft) return $"MKV · 可开关字幕 · {CaptionDetails}";
+            bool hls = Job.Mode == Mode.Split && Job.Slice is Slice.HlsTs or Slice.HlsMp4;
+            string format = hls ? "HLS" : Job.Format.ToUpperInvariant();
+            if (Job.Fast) return hls ? "HLS · 原画直切" : $"{format} · 无损复制";
+            string codec = Job.Codec switch { "h264" => "H.264", "hevc" => "HEVC", _ => Job.Codec.ToUpperInvariant() };
+            string burn = Job.Captions != null ? $" · 烧录 · {CaptionDetails}" :
+                Job.Burn && !ExistingBurn ? " · 字幕烧录" : "";
+            return $"{format} · {codec}{burn}";
+        }
+    }
+
+    [JsonIgnore] public string Activity { get; private set; } = "";
+    [JsonIgnore] public string Timing { get; private set; } = "";
+    [JsonIgnore] public string Notice => State == "失败" || State == "等待中" && Info != Job.Output ? Info : "";
+
+    internal void BeginProcessing()
+    {
+        State = "处理中";
+        Fraction = 0;
+        Activity = Info = "正在准备";
+        Timing = "";
+    }
+
+    internal void ReportProgress(Update update, double elapsed, string remaining)
+    {
+        Fraction = update.Fraction;
+        if (update.Rates != null) Rates = update.Rates;
+        if (update.Sizes != null) Sizes = update.Sizes;
+        string stage = update.Device switch
+        {
+            "cpu" => "CPU",
+            "qsv" => update.Adapter.Length == 0 ? "Intel QSV" :
+                update.Adapter.Replace("(R)", "").Replace("(TM)", "").Replace("UHD Graphics ", "UHD ") + " · QSV",
+            "nvenc" => "NVIDIA NVENC",
+            "amf" => "AMD AMF",
+            "copy" => "直接复制",
+            _ => update.Status
+        };
+        if (update.Variant.Length > 0) stage += " · " + update.Variant;
+        if (update.Speed is not ("" or "N/A")) stage += "  ·  " + update.Speed;
+        Activity = stage;
+        string used = TaskEstimate.Duration(elapsed);
+        Timing = $"已用 {used}    {remaining.Replace("预计剩余", "剩余")}";
+        Info = $"{Fraction:P1}    {update.Status}    已用 {used}    {remaining}";
+    }
+
     public string State { get; set; } = "等待中";
     string waitingHint = "";
-    [System.Text.Json.Serialization.JsonIgnore]
+    [JsonIgnore]
     public string StateLabel => State == "等待中" && waitingHint.Length > 0 ? $"{State} · {waitingHint}" : State;
     internal void SetWaitingHint(string value)
     {

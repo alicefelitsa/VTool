@@ -260,6 +260,11 @@ public partial class MainWindow
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS source rate and crop controls");
                     Close();return;
                 }
+                if(Environment.GetEnvironmentVariable("VTOOL_QUEUE_LAYOUT_TEST")=="1"){
+                    await QueueLayoutSmoke(Capture);
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS compact queue layout");
+                    Close();return;
+                }
                 if(Environment.GetEnvironmentVariable("VTOOL_QUEUE_APPEND_TEST")=="1"){
                     await QueueAppendSmoke(folder,Capture);
                     Close();return;

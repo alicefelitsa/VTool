@@ -96,6 +96,10 @@ public record Update(double Fraction, string Status)
     public VideoSizes? Sizes { get; init; }
     public VideoRates? Rates { get; init; }
     public string Pipeline { get; init; } = "";
+    public string Device { get; init; } = "";
+    public string Adapter { get; init; } = "";
+    public string Variant { get; init; } = "";
+    public string Speed { get; init; } = "";
     public string Diagnostic { get; init; } = "";
 }
 public interface IProcessor

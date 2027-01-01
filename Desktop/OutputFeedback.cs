@@ -476,10 +476,9 @@ public partial class MainWindow
         QueueHint.Inlines.Clear();
         void AddCount(string text, string color)
         {
-            if (QueueHint.Inlines.Count > 0) QueueHint.Inlines.Add("  ·  ");
-            var run = new Run(text);
-            run.SetResourceReference(TextElement.ForegroundProperty, color);
-            QueueHint.Inlines.Add(run);
+            var count = new TextBlock { Text = text, Margin = new Thickness(0, 0, 12, 0) };
+            count.SetResourceReference(TextBlock.ForegroundProperty, color);
+            QueueHint.Inlines.Add(new InlineUIContainer(count));
         }
         if (paused) AddCount(active ? "当前任务完成后暂停" : "已暂停", "AmberInk");
         if (active) AddCount("处理中 1 项", "BlueInk");

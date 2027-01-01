@@ -340,11 +340,17 @@ public partial class Processor
             string card = gpu?.Name is { Length: > 0 } name ? name + " · " : "";
             string pipeline = j.Fast ? "copy" : $"{card}{decoder} 解码 → {enc}";
             string detail = pipeline + (gpuScale ? " · GPU 缩放" : "");
-            if (heights.Length > 1) detail += height == 0 ? $" · 原始({sizes.OriginalHeight}p)" : $" · {variant}";
+            string rendition = heights.Length == 1 ? "" : height == 0 ? $"原始({sizes.OriginalHeight}p)" : variant;
+            if (rendition.Length > 0) detail += " · " + rendition;
             double fraction = 0;
-            void Report(string message) => progress?.Report(new((i + fraction) / heights.Length, message)
+            void Report(string speed = "") => progress?.Report(new((i + fraction) / heights.Length,
+                speed.Length == 0 ? detail : $"{detail} · {speed}")
             {
                 Pipeline = pipeline,
+                Device = j.Fast ? "copy" : dev,
+                Adapter = gpu?.Name ?? "",
+                Speed = speed,
+                Variant = rendition,
                 Sizes = sizes,
                 Rates = original with { Target = useTarget ? rate : 0, Average = meter?.Average }
             });
@@ -353,9 +359,9 @@ public partial class Processor
                 if (line.StartsWith("vb=", StringComparison.Ordinal)) meter?.Packet(line.AsSpan(3));
                 else if (line.StartsWith("out_time_us=") && double.TryParse(line[12..], Inv, out double us))
                     fraction = Math.Clamp(us / 1e6 / length, 0, 1);
-                else if (line.StartsWith("speed=")) Report($"{detail} · {line[6..].Trim()}");
+                else if (line.StartsWith("speed=")) Report(line[6..].Trim());
             }
-            Report(detail);
+            Report();
             try
             {
                 try { await Execute("ffmpeg", args, ct, wd, ReadProgress); }
@@ -365,7 +371,7 @@ public partial class Processor
                     // Older external FFmpeg builds may not expose per-packet statistics.
                     meter = null;
                     args.RemoveRange(statsIndex, 4);
-                    Report(detail);
+                    Report();
                     await Execute("ffmpeg", args, ct, wd, ReadProgress);
                 }
             }

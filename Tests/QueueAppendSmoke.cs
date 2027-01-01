@@ -40,8 +40,8 @@ public partial class MainWindow
         await SubmitCaptions(AddCaptions);
         Check(queue.Count == 5 && queue[4].Job is { Quality: 25, Bitrate: 0 } &&
             queue[4].Settings.Contains("均衡压缩 25"), "均衡压缩烧录");
-        Check(queue[2].Settings.Contains($"原片   {source.Video.Width}×{source.Video.Height}   ·   参考画质") &&
-            queue[2].Settings.Contains($"输出   {source.Video.Width}×{source.Video.Height}（原始）   ·   高画质 18"), "原片与输出档位");
+        Check(queue[2].SourceText.Contains($"原片 {source.Video.Width}×{source.Video.Height}") &&
+            queue[2].OutputText.Contains($"→  输出 {source.Video.Width}×{source.Video.Height}  ·  高画质 18"), "原片与输出档位");
         Check(StartCaptions.IsEnabled && PauseButton.IsEnabled && RunAllButton.IsEnabled, "运行时操作不可用");
         Nav.SelectedIndex = QueueTab;
         Pause(this, new());
@@ -80,7 +80,7 @@ public partial class MainWindow
         var slice = queue.Last();
         bool target = false, copy = false;
         slice.PropertyChanged += (_, _) => target |= slice.Rates is { Average: > 0 } r && r.Target == expected
-            && slice.Settings.Contains($"目标 {expected} kbps") && slice.Settings.Contains("输出平均");
+            && slice.OutputText.Contains($"目标 {expected} kbps") && slice.OutputText.Contains("平均");
         queue[0].PropertyChanged += (_, _) => copy |= queue[0].Settings.Contains("输出沿用原片");
         var last = split with { Fast = true, Bitrate = 0, Output = Path.Combine(folder,"direct") };
         Nav.SelectedIndex = (int)Mode.Split;

@@ -111,7 +111,7 @@ public partial class MainWindow
         Output.Text=folder;
         Quality.SelectedIndex=2;
         Enqueue(AddQueueButton,new());
-        Check(queue.Single().Settings.Contains("600×480（原始）") && queue.Single().Job.Quality==20,"crop snapshot");
+        Check(queue.Single().OutputText.Contains("输出 600×480") && queue.Single().Job.Quality==20,"crop snapshot");
         var trimmed=await processor.RunTask(queue.Single().Job with {Device="cpu"});
         Check((await processor.Inspect(trimmed.Single())).Video is {Width:600,Height:480},"crop actual");
         queue.Clear();
@@ -162,9 +162,9 @@ public partial class MainWindow
             var output=await processor.RunTask(task);
             if(tab==3) Original("原始(1280×720)");
             var actual=(await processor.Inspect(output.Single())).Video;
-            Check(actual.Height==480 && queue[0].Settings.Contains($"{actual.Width}×480（480p）"),"output height "+mode);
+            Check(actual.Height==480 && queue[0].OutputText.Contains($"输出 {actual.Width}×480"),"output height "+mode);
             if(tab==3) Check(queue[0].Sizes is {SourceHeight:1080,OriginalHeight:720},"compose canvas");
-            else Check(queue[1].Settings.Contains("原片   1280×720"),"per job dimensions");
+            else Check(queue[1].SourceText.Contains("原片 1280×720"),"per job dimensions");
             try { Processor.CheckContainer(task with {Heights=[2160]},first.Source); throw new Exception("upscale allowed"); }
             catch(ArgumentException ex) when(ex.Message.Contains("分辨率")) {}
             queue.Clear();
