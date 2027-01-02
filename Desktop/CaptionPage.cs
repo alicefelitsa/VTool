@@ -94,7 +94,7 @@ public partial class MainWindow
         }
     }
 
-    async Task<Dictionary<Asset, string>?> RefreshSubtitleFile()
+    async Task<Dictionary<Asset, string>?> RefreshSubtitleFile(bool submitting = false)
     {
         int revision = ++subtitleRevision;
         if (!BurningExisting || Nav.SelectedIndex != CaptionTab) return null;
@@ -139,6 +139,11 @@ public partial class MainWindow
                 problem + "点击该视频的文件名即可指定字幕。";
         }
         SubtitleScope.ToolTip = problemPath;
+        if (submitting && problem != null)
+        {
+            CaptionScroll.ScrollToTop();
+            SubmissionBlocked(SubtitleScope.Text);
+        }
         return problem == null ? matches : null;
     }
 
@@ -240,12 +245,8 @@ public partial class MainWindow
             if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
             if (BurningExisting)
             {
-                var matches = await RefreshSubtitleFile();
-                if (matches == null)
-                {
-                    if (BurningExisting) CaptionScroll.ScrollToTop();
-                    return;
-                }
+                var matches = await RefreshSubtitleFile(submitting: true);
+                if (matches == null) return;
                 await EnqueueVideo(sender == StartCaptions, subtitles: matches);
                 return;
             }

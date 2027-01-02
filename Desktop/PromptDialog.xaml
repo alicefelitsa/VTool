@@ -41,6 +41,8 @@
         <TextBlock Text="仅本次提交生效，保留每个视频原来的设置。" Foreground="{DynamicResource Sub}"
                    Margin="0,16,0,0" TextWrapping="Wrap" FontSize="12"/>
       </StackPanel>
+      <TextBlock x:Name="HeightNotice" Visibility="Collapsed" Foreground="{DynamicResource Sub}"
+                 Margin="0,-10,0,16" TextWrapping="Wrap" FontSize="12"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
         <Button x:Name="CancelButton" Content="取消" IsCancel="True" MinWidth="72"/>
         <Button x:Name="ConfirmButton" Content="确定" MinWidth="72" Style="{StaticResource Primary}" Background="{DynamicResource Brand}" Foreground="White" Margin="0" Click="Confirm"/>

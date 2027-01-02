@@ -117,18 +117,24 @@ public partial class MainWindow
         }
         bool? share = false;
         bool start = false;
+        bool mixedSizes = false;
         timer.Tick += (_,_) =>
         {
             var dialog = OwnedWindows.OfType<PromptDialog>().FirstOrDefault(d => d.IsVisible);
-            if (dialog == null) return;
+            if (dialog == null || dialog.Title=="任务未加入队列") return;
             try
             {
+                if (mixedSizes)
+                {
+                    Check(dialog.HeightNotice.IsVisible && dialog.HeightNotice.Text.Contains("720p 时，1 个"),"height notice");
+                    CaptureWindow(dialog, Path.Combine(folder,dialog.ApplyScope.IsVisible?"mixed-apply.png":"mixed-choice.png"));
+                }
                 if (dialog.ApplyScope.IsVisible)
                 {
                     confirmations++;
                     bool all = JobInputs().Count==assets.Count;
                     confirmationHeight ??= dialog.ActualHeight;
-                    Check(dialog.ActualHeight==confirmationHeight && dialog.ActualHeight<210 &&
+                    Check((mixedSizes ? dialog.ActualHeight<250 : dialog.ActualHeight==confirmationHeight && dialog.ActualHeight<210) &&
                         Equals(dialog.ApplyScope.Content,new PromptDialog.ParameterSource(previewAsset!.Name,previewAsset.Path,all)) &&
                         dialog.Details.Text=="将覆盖下列视频在本页的设置。已加入队列的任务不受影响。" &&
                         Equals(dialog.ConfirmButton.Content,"确认应用") && !dialog.ConfirmButton.IsDefault,"apply scope");
@@ -221,12 +227,13 @@ public partial class MainWindow
             JobKey(speech)!=JobKey(speech with { Captions=new CaptionOptions() }), "ignore inactive translation fields");
         second.Settings[EditorKey]=new PageOptions { Audio=5, AudioIds=[99] };
         await EnqueueVideo(false);
-        Check(queue.Count==0 && Status.Text.Contains(second.Name),"invalid off-screen audio blocks entire batch");
+        Check(queue.Count==0 && Status.Text.Contains(second.Name) && submissionErrors.Single().Contains(second.Name+"\n"),
+            "invalid off-screen audio blocks entire batch with file and reason");
         second.Settings.Remove(EditorKey);
         ExportName.Text=new string('x',230);
         second.Settings[EditorKey]=CapturePage();
         await EnqueueVideo(false);
-        Check(queue.Count==0 && Status.Text.Contains("自动编号"),"validate numbered output names");
+        Check(queue.Count==0 && submissionErrors.Count==2 && submissionErrors.Last().Contains("自动编号"),"validate numbered output names");
         ExportName.Text="";
         second.Settings.Remove(EditorKey);
         Resolutions.Single(r=>(int)r.Tag==720).IsChecked=true;
@@ -259,6 +266,20 @@ public partial class MainWindow
         {
             Nav.SelectedIndex = tab;
             if (tab == 3) LayoutMode.SelectedIndex = (int)Layout.Text;
+            var hd = new PageOptions { Height=1080, Speech=new CaptionOptions(Output:CaptionOutput.Burn) };
+            var adjusted = SharedOptions([first,second], hd, out int smaller);
+            Check(smaller==1 && adjusted.All(p=>p.Height==0),"equal and smaller heights "+tab);
+            if (tab != 3)
+            {
+                var inactive = tab == CaptionTab ? hd with { Speech=new() } : hd with { Fast=true };
+                SharedOptions([first,second], inactive, out smaller);
+                Check(smaller==0,"inactive height "+tab);
+            }
+            if (tab == 2)
+            {
+                var cropped = SharedOptions([first], hd with { Height=720, Crop="0,0,640,480" }, out smaller);
+                Check(smaller==1 && cropped.Single().Height==0,"cropped height limit");
+            }
             CheckFiles([]);
             int before = prompts;
             async Task Submit()
@@ -369,7 +390,8 @@ public partial class MainWindow
                 Apply(true);
                 Check(rejected==rejectedBefore+2 && EditorOptions(third).Crop=="" && EditorOptions(second).Crop=="","reject entire copy");
                 await Submit();
-                Check(queue.Count==0 && Status.Text.Contains(second.Name) && EditorOptions(second).Crop=="","reject incompatible share");
+                Check(queue.Count==0 && Status.Text.Contains(second.Name) && submissionErrors.Last().Contains(second.Name+"\n") &&
+                    EditorOptions(second).Crop=="","reject incompatible share");
                 ToggleAllFiles(this,new());
                 Check(!JobInputs().Any(),"clear checks");
                 CheckFiles([first,third]);
@@ -426,6 +448,49 @@ public partial class MainWindow
         for(int i=0; running && i<600; i++) await Task.Delay(100);
         Check(prompts==prior && queue.Count==2 && queue.All(e => e.State=="已完成" && File.Exists(e.Result)),
             "start shared "+error);
+        queue.Clear();
+        var smallPath = (await processor.RunTask(new Job {
+            Files=[first.Path], Output=folder, Mode=Mode.Trim, Crop="0,0,640,480", End=4, Device="cpu"
+        })).Single();
+        await Import([smallPath]);
+        var small = assets.Single(a => a.Path == smallPath);
+        CheckFiles([first,small,third]);
+        Files.SelectedItem=third;
+        ResetPage(this,new());
+        Resolutions.Single(r=>(int)r.Tag==720).IsChecked=true;
+        Quality.SelectedIndex=1;
+        var originalSmall=EditorOptions(small);
+        mixedSizes=true;
+        start=false;
+        share=false;
+        await EnqueueVideo(false);
+        Check(queue.Count==3 && queue.All(e=>e.Job.Heights.Single()==(e.Job.Files.Single()==third.Path?720:0)),
+            "individual settings still independent "+error);
+        queue.Clear();
+        share=true;
+        await EnqueueVideo(false);
+        Check(queue.Count==3 && queue.All(e=>e.Job.Heights.Single()==(e.Job.Files.Single()==smallPath?0:720) &&
+            e.Job.Quality==18 && e.Job.LimitToSource) && EditorOptions(small)==originalSmall,"mixed resolution share "+error);
+        queue.Clear();
+        start=true;
+        await EnqueueVideo(true);
+        for(int i=0; running && i<600; i++) await Task.Delay(100);
+        Check(queue.Count==3 && queue.All(e=>e.State=="已完成"),"mixed resolution start "+error);
+        foreach(var entry in queue)
+        {
+            var video=(await processor.Inspect(entry.Result)).Video;
+            Check((video.Width,video.Height)==(entry.Job.Files.Single()==smallPath?(640,480):(1280,720)),"mixed output size");
+        }
+        queue.Clear();
+        Apply(true);
+        Check(EditorOptions(small).Height==0 && EditorOptions(first).Height==720,"apply per-file heights");
+        Files.SelectedItem=small;
+        await CheckAction(false,"smaller source stays synchronized");
+        prior=prompts;
+        start=false;
+        await EnqueueVideo(false);
+        Check(prompts==prior && queue.Count==3 && queue.All(e=>e.Job.Heights.Single()==
+            (e.Job.Files.Single()==smallPath?0:720)),"re-submit while previewing small video");
         timer.Stop();
         queue.Clear();
         Nav.SelectedIndex=0;

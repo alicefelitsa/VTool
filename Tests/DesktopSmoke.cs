@@ -102,7 +102,20 @@ public partial class MainWindow
         using var f=File.Create(path);png.Save(f);
     }
 
+    readonly List<string> submissionErrors = new();
+
     partial void HookSmoke(){
+        // Dismiss real validation notices so negative tests can inspect the message and continue.
+        EventManager.RegisterClassHandler(typeof(PromptDialog), LoadedEvent, new RoutedEventHandler((sender, _) =>
+        {
+            if (sender is not PromptDialog { Title: "任务未加入队列" } dialog) return;
+            submissionErrors.Add(dialog.Details.Text);
+            dialog.Dispatcher.BeginInvoke(() =>
+            {
+                if (submissionErrors.Count == 1) CaptureWindow(dialog,Path.Combine(Storage.Home,"blocked.png"));
+                dialog.ConfirmButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            });
+        }));
         Loaded+=async(_,_)=>{
             string folder=Storage.Home;
             void Capture(string name) => CaptureWindow(this,Path.Combine(folder,name+".png"));

@@ -27,7 +27,7 @@ public partial class MainWindow
         Check(ExistingPanel.IsVisible && !RecognitionPanel.IsVisible && !RecognitionModel.IsVisible &&
               VideoSettings.IsVisible && !Fast.IsVisible && UseSourceRate && SelectedHeight == 0, "mode");
         await SubmitCaptions(AddCaptions);
-        Check(queue.Count == 0 && SubtitleScope.Text.Contains("选择字幕"), "missing file");
+        Check(queue.Count == 0 && SubtitleScope.Text.Contains("选择字幕") && submissionErrors.Last()==SubtitleScope.Text, "missing file");
         File.WriteAllText(srt, "");
         await SubmitCaptions(AddCaptions);
         Check(queue.Count == 0 && SubtitleScope.Text.Contains("为空"), "empty file");

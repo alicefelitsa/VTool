@@ -635,19 +635,28 @@ public partial class MainWindow : Window
 
     async void Enqueue(object sender, RoutedEventArgs e) => await EnqueueVideo(sender == StartButton);
 
+    void SubmissionBlocked(string reason, Asset? asset = null)
+    {
+        if (closing || lifetime.IsCancellationRequested) return;
+        ClearAdded();
+        Status.Text = asset == null ? reason : $"{asset.Name} · {reason}";
+        string message = asset == null ? reason : $"{asset.Name}\n{reason}";
+        PromptDialog.Notice(this, "任务未加入队列", message);
+    }
+
     async Task EnqueueVideo(bool start, IReadOnlyDictionary<Asset, string>? subtitles = null)
     {
         try
         {
             if (checkingCopies || closing || BurningExisting && subtitles == null) return;
-            if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
+            if (assets.Count == 0) { SubmissionBlocked("请先添加视频。"); return; }
             var inputs = JobInputs();
             if (inputs.Count == 0) { Status.Text = "请先勾选要处理的视频。"; return; }
             if (previewAsset?.Included == true)
             {
-                if (mode == Mode.Split && !ValidateSliceInput()) return;
-                if (mode == Mode.Trim && !CheckCropBatch()) return;
-                if (!editingCaptions && !IsHls && Fast.IsChecked == true && !Fast.IsEnabled) { Status.Text=CopyStatus.Text; return; }
+                if (mode == Mode.Split && !ValidateSliceInput()) { SubmissionBlocked(SliceError.Text, previewAsset); return; }
+                if (mode == Mode.Trim && !CheckCropBatch()) { SubmissionBlocked(Status.Text); return; }
+                if (!editingCaptions && !IsHls && Fast.IsChecked == true && !Fast.IsEnabled) { SubmissionBlocked(CopyStatus.Text, previewAsset); return; }
             }
             if (importsActive > 0) { Status.Text = "正在检测素材，请等待导入完成。"; return; }
             if (!Path.IsPathFullyQualified(Output.Text)) throw new ArgumentException("请选择完整的输出路径。");
@@ -659,10 +668,12 @@ public partial class MainWindow : Window
             {
                 int current = inputs.IndexOf(previewAsset!);
                 int source = Math.Max(0, current);
+                var shared = SharedOptions(inputs, options[source], out int smaller);
                 var dialog = PromptDialog.Batch(inputs.Count, inputs[source].Name, inputs[source].Path, inputs.Count == assets.Count, start);
+                dialog.ShowHeightNotice(options[source].Height, smaller);
                 dialog.Owner = this;
                 if (dialog.ShowDialog() != true || closing) return;
-                if (dialog.UseShared.IsChecked == true) Array.Fill(options, options[source]);
+                if (dialog.UseShared.IsChecked == true) options = shared;
             }
             var pending = new List<Job>();
             for (int i = 0; i < inputs.Count; i++)
@@ -675,14 +686,16 @@ public partial class MainWindow : Window
                 }
                 catch (ArgumentException ex)
                 {
-                    Status.Text = !Grouped && inputs.Count > 1 ? $"{asset.Name} · {ex.Message}" : ex.Message;
+                    var failed = Grouped ? null : asset;
+                    string hint = failed == null || inputs.Count == 1 ? ex.Message : $"{asset.Name} · {ex.Message}";
                     if (BurningExisting)
                     {
-                        SubtitleScope.Text = Status.Text;
+                        SubtitleScope.Text = hint;
                         ShowIt(SubtitleScope, true);
                         CaptionScroll.ScrollToTop();
                     }
-                    else RateHint.Text = Status.Text;
+                    else RateHint.Text = hint;
+                    SubmissionBlocked(ex.Message, failed);
                     return;
                 }
             }
@@ -696,7 +709,7 @@ public partial class MainWindow : Window
                     var name = $"{pending[i].OutputName}_{i+1:D3}";
                     if (name.Length > 230)
                     {
-                        Status.Text = $"{inputs[i].Name} · 自动编号后文件名过长，请缩短输出文件名。";
+                        SubmissionBlocked("自动编号后文件名过长，请缩短输出文件名。", inputs[i]);
                         return;
                     }
                     pending[i] = pending[i] with { OutputName = name };
@@ -704,7 +717,9 @@ public partial class MainWindow : Window
             bool captions = editingCaptions;
             if (await CheckPendingCopies(inputs, pending))
                 SubmitJobs(pending.ToArray(), start, captions);
+            else SubmissionBlocked(Status.Text);
         }
+        catch (ArgumentException ex) { SubmissionBlocked(ex.Message); }
         catch (Exception ex) { Error(ex); }
     }
 
@@ -760,7 +775,7 @@ public partial class MainWindow : Window
             Fps = p.Fps == 0 ? 0 : int.Parse((string)Fps.Items[p.Fps]),
             Quality = p.Quality == AutoQuality ? 22 : QualityPresets.Levels[p.Quality],
             SplitSizePercent = split ? target : 0,
-            Heights = [fast || NativeHeight(asset, p, p.Height) ? 0 : p.Height], LimitToSource = true, Bitrate = rate, Fast = fast, Fallback = p.Fallback,
+            Heights = [fast || p.Height == HeightLimit(asset, p) ? 0 : p.Height], LimitToSource = true, Bitrate = rate, Fast = fast, Fallback = p.Fallback,
             Encrypt = hls && slice == Slice.HlsTs && p.Encrypt,
             Start = trim ? TrimTime(p.Start) : 0, End = trim ? TrimTime(p.End) : 0, Crop = trim ? p.Crop : "",
             Audio = audio, Subs = compose || editingCaptions ? "" : TrackRule(false,p.Subs,p.SubIds),

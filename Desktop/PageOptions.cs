@@ -94,22 +94,38 @@ public partial class MainWindow
 
     PageOptions CurrentOptions(Asset asset) => asset == previewAsset ? CapturePage() : EditorOptions(asset);
 
-    bool NativeHeight(Asset asset, PageOptions p, int height)
+    int? HeightLimit(Asset asset, PageOptions p)
     {
-        if (height == 0 || Grouped) return false;
-        try { return Processor.OutputHeightLimit(asset.Source.Video, mode, p.Crop) == height; }
-        catch (ArgumentException) { return false; } // Incomplete crop while editing.
+        if (Grouped) return null;
+        try { return Processor.OutputHeightLimit(asset.Source.Video, mode, p.Crop); }
+        catch (ArgumentException) { return null; } // PrepareJob reports invalid crops at submission.
+    }
+
+    PageOptions[] SharedOptions(IReadOnlyList<Asset> inputs, PageOptions source, out int smaller)
+    {
+        var options = new PageOptions[inputs.Count];
+        bool resize = source.Height > 0 && (editingCaptions
+            ? BurningExisting || source.Speech.Output == CaptionOutput.Burn
+            : mode == Mode.Compose || !source.Fast);
+        smaller = 0;
+        for (int i = 0; i < inputs.Count; i++)
+        {
+            // Use the shared crop, not the target video's previous edit.
+            int? limit = resize ? HeightLimit(inputs[i], source) : null;
+            if (limit < source.Height) smaller++;
+            options[i] = limit <= source.Height ? source with { Height = 0 } : source;
+        }
+        return options;
     }
 
     bool SettingsDiffer(IReadOnlyList<Asset> inputs, PageOptions[] options)
     {
-        // An applied 720p setting is shown as “原始” on a 720p source. Previewing it must
-        // not create a difference. Two original settings still follow their own sources.
+        // A shared height cap is displayed as “原始” on equal or smaller sources.
         int height = options.Select(p => p.Height).FirstOrDefault(h => h > 0);
         object Key(int i)
         {
             var p = options[i];
-            return BatchKey(p.Height == 0 && NativeHeight(inputs[i], p, height) ? p with { Height = height } : p);
+            return BatchKey(p.Height == 0 && height > 0 && HeightLimit(inputs[i], p) <= height ? p with { Height = height } : p);
         }
         var first = Key(0);
         for (int i = 1; i < inputs.Count; i++)
@@ -142,17 +158,23 @@ public partial class MainWindow
         if (Grouped || previewAsset is not { Included: true } source || importsActive != 0 || checkingCopies) return;
         var inputs = JobInputs();
         var targets = inputs.Where(item => item != source).ToArray();
-        if (targets.Length == 0 || mode == Mode.Trim && !CheckCropBatch()) return;
+        if (targets.Length == 0) return;
+        if (mode == Mode.Trim && !CheckCropBatch())
+        {
+            PromptDialog.Notice(this, "无法应用当前视频参数", Status.Text);
+            return;
+        }
 
         var settings = CapturePage();
         var pending = new List<Job>();
         // Validate before writing any target. Existing sidecars are resolved separately at submission.
         var ordered = targets.Prepend(source).ToArray();
-        foreach (var item in ordered)
+        var shared = SharedOptions(ordered, settings, out int smaller);
+        foreach (var (item, options) in ordered.Zip(shared))
         {
             try
             {
-                var job = PrepareJob(item, inputs, settings, null);
+                var job = PrepareJob(item, inputs, options, null);
                 pending.Add(job);
             }
             catch (ArgumentException ex)
@@ -163,18 +185,23 @@ public partial class MainWindow
             }
         }
 
-        if (!await CheckPendingCopies(ordered, pending)) return;
+        if (!await CheckPendingCopies(ordered, pending))
+        {
+            if (!closing) PromptDialog.Notice(this, "无法应用当前视频参数", Status.Text);
+            return;
+        }
 
         var dialog = PromptDialog.ApplySettings(source.Name, source.Path, inputs.Count == assets.Count);
+        dialog.ShowHeightNotice(settings.Height, smaller);
         dialog.Owner = this;
         if (dialog.ShowDialog() != true || closing) return;
-        foreach (var target in targets)
+        foreach (var (target, applied) in targets.Zip(shared.Skip(1)))
         {
             // Keep the other AI workflow's hidden fields and each file's subtitle association.
-            target.Settings[EditorKey] = BurningExisting ? settings with { Speech = EditorOptions(target).Speech }
-                : editingCaptions && settings.Speech.Output != CaptionOutput.Burn
-                    ? EditorOptions(target) with { Speech = settings.Speech }
-                    : settings;
+            target.Settings[EditorKey] = BurningExisting ? applied with { Speech = EditorOptions(target).Speech }
+                : editingCaptions && applied.Speech.Output != CaptionOutput.Burn
+                    ? EditorOptions(target) with { Speech = applied.Speech }
+                    : applied;
         }
         ClearAdded();
         RefreshApplyAction();
