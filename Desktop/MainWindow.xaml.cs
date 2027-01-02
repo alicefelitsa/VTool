@@ -668,12 +668,10 @@ public partial class MainWindow : Window
             {
                 int current = inputs.IndexOf(previewAsset!);
                 int source = Math.Max(0, current);
-                var shared = SharedOptions(inputs, inputs[source], options[source], out var notice);
                 var dialog = PromptDialog.Batch(inputs.Count, inputs[source].Name, inputs[source].Path, inputs.Count == assets.Count, start);
-                dialog.ShowHeightNotice(notice);
                 dialog.Owner = this;
                 if (dialog.ShowDialog() != true || closing) return;
-                if (dialog.UseShared.IsChecked == true) options = shared;
+                if (dialog.UseShared.IsChecked == true) options = SharedOptions(inputs, inputs[source], options[source]);
             }
             var pending = new List<Job>();
             for (int i = 0; i < inputs.Count; i++)

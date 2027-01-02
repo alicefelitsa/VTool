@@ -117,24 +117,24 @@ public partial class MainWindow
         }
         bool? share = false;
         bool start = false;
-        string? expectedNotice = null;
         timer.Tick += (_,_) =>
         {
             var dialog = OwnedWindows.OfType<PromptDialog>().FirstOrDefault(d => d.IsVisible);
             if (dialog == null || dialog.Title=="任务未加入队列") return;
             try
             {
-                if (expectedNotice != null)
+                if (dialog.ApplyScope.IsVisible || dialog.BatchOptions.IsVisible)
                 {
-                    Check(dialog.HeightNotice.IsVisible && dialog.HeightNotice.Text.Contains(expectedNotice),"height notice");
-                    CaptureWindow(dialog, Path.Combine(folder,$"mixed-{confirmations}-{prompts}.png"));
+                    System.Windows.FrameworkElement last = dialog.ApplyScope.IsVisible ? dialog.ApplyScope : dialog.UseShared;
+                    double gap = dialog.ConfirmButton.TranslatePoint(new(), last).Y - last.ActualHeight;
+                    Check(gap is >= 16 and <= 26, $"unexpected gap before buttons: {gap}");
                 }
                 if (dialog.ApplyScope.IsVisible)
                 {
                     confirmations++;
                     bool all = JobInputs().Count==assets.Count;
                     confirmationHeight ??= dialog.ActualHeight;
-                    Check((dialog.HeightNotice.IsVisible ? dialog.ActualHeight<250 : dialog.ActualHeight==confirmationHeight && dialog.ActualHeight<210) &&
+                    Check(dialog.ActualHeight==confirmationHeight && dialog.ActualHeight<210 &&
                         Equals(dialog.ApplyScope.Content,new PromptDialog.ParameterSource(previewAsset!.Name,previewAsset.Path,all)) &&
                         dialog.Details.Text=="将覆盖下列视频在本页的设置。已加入队列的任务不受影响。" &&
                         Equals(dialog.ConfirmButton.Content,"确认应用") && !dialog.ConfirmButton.IsDefault,"apply scope");
@@ -267,21 +267,21 @@ public partial class MainWindow
             Nav.SelectedIndex = tab;
             if (tab == 3) LayoutMode.SelectedIndex = (int)Layout.Text;
             var hd = new PageOptions { Height=1080, Speech=new CaptionOptions(Output:CaptionOutput.Burn) };
-            var adjusted = SharedOptions([first,second], first, hd, out var notice);
-            Check(notice!=null && adjusted.All(p=>p.Height==0),"equal and smaller heights "+tab);
+            var adjusted = SharedOptions([first,second], first, hd);
+            Check(adjusted.All(p=>p.Height==0),"equal and smaller heights "+tab);
             var native = hd with { Height=0 };
-            adjusted = SharedOptions([first,second], second, native, out notice);
-            Check(notice!=null && adjusted[0].Height==720 && adjusted[1].Height==0,"native height cap "+tab);
+            adjusted = SharedOptions([first,second], second, native);
+            Check(adjusted[0].Height==720 && adjusted[1].Height==0,"native height cap "+tab);
             if (tab != 3)
             {
                 var inactive = tab == CaptionTab ? native with { Speech=new() } : native with { Fast=true };
-                adjusted = SharedOptions([first,second], second, inactive, out notice);
-                Check(notice==null && adjusted.All(p=>p.Height==0),"inactive height "+tab);
+                adjusted = SharedOptions([first,second], second, inactive);
+                Check(adjusted.All(p=>p.Height==0),"inactive height "+tab);
             }
             if (tab == 2)
             {
-                var cropped = SharedOptions([first], first, hd with { Height=720, Crop="0,0,640,480" }, out notice);
-                Check(notice!=null && cropped.Single().Height==0,"cropped height limit");
+                var cropped = SharedOptions([first], first, hd with { Height=720, Crop="0,0,640,480" });
+                Check(cropped.Single().Height==0,"cropped height limit");
             }
             CheckFiles([]);
             int before = prompts;
@@ -463,7 +463,6 @@ public partial class MainWindow
         Resolutions.Single(r=>(int)r.Tag==720).IsChecked=true;
         Quality.SelectedIndex=1;
         var originalSmall=EditorOptions(small);
-        expectedNotice="720p 时，1 个";
         start=false;
         share=false;
         await EnqueueVideo(false);
@@ -525,7 +524,6 @@ public partial class MainWindow
         CheckFiles([first,third,small]);
         await CheckAction(true,"original height alone can be shared");
         Quality.SelectedIndex=1;
-        expectedNotice="2 个视频等比缩至 480p";
         start=false;
         timer.Start();
         share=false;
@@ -562,11 +560,9 @@ public partial class MainWindow
         ResetPage(this,new());
         CheckFiles([first,small,low]);
         Files.SelectedItem=small;
-        expectedNotice="1 个视频等比缩至 480p";
         Apply(true);
         Check(EditorOptions(first).Height==480 && EditorOptions(low).Height==0,"smaller original preserved");
         Files.SelectedItem=low;
-        expectedNotice="2 个视频等比缩至 360p";
         Apply(true);
         Files.SelectedItem=first;
         Check(SelectedHeight==360 && Resolutions.Single(b=>b.IsChecked==true).IsVisible,"custom height displayed");

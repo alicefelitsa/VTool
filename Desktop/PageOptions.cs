@@ -109,24 +109,18 @@ public partial class MainWindow
         return source.Height > 0 ? source.Height : HeightLimit(reference, source) ?? 0;
     }
 
-    PageOptions[] SharedOptions(IReadOnlyList<Asset> inputs, Asset reference, PageOptions source, out string? notice)
+    PageOptions[] SharedOptions(IReadOnlyList<Asset> inputs, Asset reference, PageOptions source)
     {
         var options = new PageOptions[inputs.Count];
         int height = ReferenceHeight(reference, source);
-        int smaller = 0, scaled = 0;
         for (int i = 0; i < inputs.Count; i++)
         {
             // Use the shared crop, not the target video's previous edit.
             options[i] = source;
             if (height == 0 || HeightLimit(inputs[i], source) is not int limit) continue;
-            if (limit < height) smaller++;
-            if (limit > height) scaled++;
             int output = limit > height ? height : 0;
             if (output != source.Height) options[i] = source with { Height = output };
         }
-        notice = source.Height == 0 && scaled > 0
-            ? $"共用参数时，{scaled} 个视频等比缩至 {height}p，其余保持原尺寸。"
-            : source.Height > 0 && smaller > 0 ? $"共用 {height}p 时，{smaller} 个较小的视频保留原尺寸。" : null;
         return options;
     }
 
@@ -190,7 +184,7 @@ public partial class MainWindow
         var pending = new List<Job>();
         // Validate before writing any target. Existing sidecars are resolved separately at submission.
         var ordered = targets.Prepend(source).ToArray();
-        var shared = SharedOptions(ordered, source, settings, out var notice);
+        var shared = SharedOptions(ordered, source, settings);
         foreach (var (item, options) in ordered.Zip(shared))
         {
             try
@@ -213,7 +207,6 @@ public partial class MainWindow
         }
 
         var dialog = PromptDialog.ApplySettings(source.Name, source.Path, inputs.Count == assets.Count);
-        dialog.ShowHeightNotice(notice);
         dialog.Owner = this;
         if (dialog.ShowDialog() != true || closing) return;
         foreach (var (target, applied) in targets.Zip(shared.Skip(1)))
