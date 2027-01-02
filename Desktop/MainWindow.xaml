@@ -616,7 +616,7 @@
                                VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{DynamicResource Sub}" FontSize="12"/>
                   </Grid>
                 </DockPanel>
-                <WrapPanel x:Name="Comparison" Margin="0,4,0,0" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource Sub}">
+                <WrapPanel x:Name="Comparison" Margin="0,7,0,0" TextElement.FontSize="12" TextElement.Foreground="{DynamicResource Sub}">
                   <TextBlock x:Name="TaskSource" Text="{Binding SourceText}" TextWrapping="Wrap"/>
                   <TextBlock x:Name="TaskOutput" Text="{Binding OutputText}" TextWrapping="Wrap"/>
                 </WrapPanel>

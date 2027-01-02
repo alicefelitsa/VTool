@@ -79,6 +79,9 @@ public partial class MainWindow
                 Check(Part("ActiveProgress").IsVisible==(entry==active) && Part("ProgressDetails").IsVisible==(entry==active),"progress");
                 Check(Part("TaskNotice").IsVisible==(entry==compose),"error visibility");
                 Check(Part("TaskTitle").ActualWidth>0 && Part("TaskFormat").ActualWidth>0,"header");
+                double lineGap = Part("TaskSource").TranslatePoint(new Point(),row).Y -
+                    Part("TaskTitle").TranslatePoint(new Point(0,Part("TaskTitle").ActualHeight),row).Y;
+                Check(lineGap >= 6 && lineGap <= 9, $"task line spacing {lineGap}");
                 Check(Part("TaskFormat").TranslatePoint(new Point(Part("TaskFormat").ActualWidth,0),row).X <
                     Part("StateLabel").TranslatePoint(new Point(),row).X,"header overlap");
                 Check(Part("TaskBody").ToolTip is ToolTip && Part("Comparison").ActualWidth<=row.ActualWidth,"details");
