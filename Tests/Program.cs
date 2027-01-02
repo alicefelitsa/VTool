@@ -129,6 +129,47 @@ await Test("times", split with { Slice = Slice.Times, Parameter = "1,3", Fast = 
 await Test("HLS", split with { Slice = Slice.HlsTs, Heights = [180, 360], Audio = "all", Subs = "all" }, s => s.Audio.Count() == 2 && s.Tracks.Count(t => t.Type == "video") == 2);
 await Test("fMP4", split with { Slice = Slice.HlsMp4 });
 await Test("AES", split with { Slice = Slice.HlsTs, Encrypt = true });
+// The first AAC track uses a normal header, the second uses an explicit PCE.
+// Always open a later segment in a fresh decoder, without the first segment.
+string pce = Path.Combine(root, "声道配置.mp4");
+FF("-f","lavfi","-i","testsrc2=s=320x180:r=45:d=6","-f","lavfi","-i","sine=r=48000:d=6",
+    "-f","lavfi","-i","anullsrc=r=48000:cl=5.1:d=6","-map","0:v","-map","1:a","-map","2:a",
+    "-c:v","libx264","-g","45","-c:a","aac","-aac_pce:a:1","1",pce);
+var inspected = await e.Inspect(pce);
+string[] boundaries = ["#EXT-X-TARGETDURATION:6", "#EXTINF:6.000000,", "a.ts",
+    "#EXTINF:5.900001,", "b.ts", "#EXTINF:6.499900,", "c.ts"];
+if (!Processor.AlignSeekBoundaries(boundaries) || boundaries[0] != "#EXT-X-TARGETDURATION:7" ||
+    boundaries[1] != "#EXTINF:5.999000," || boundaries[3] != "#EXTINF:5.900001," ||
+    boundaries[5] != "#EXTINF:6.500900," || Processor.AlignSeekBoundaries(["#EXTINF:1.500000,", "a.ts"]))
+    throw new Exception("HLS seek boundary rounding");
+if (!Processor.HasProgramConfig("00000000: fff1 4c00 80ff", true) ||
+    Processor.HasProgramConfig("00000000: fff1 4d80 80ff", true) ||
+    Processor.HasProgramConfig("00000000: 1190 56e5 00", false))
+    throw new Exception("AAC configuration bits");
+if (Processor.NeedsTsAudioConversion(inspected, "first") || Processor.NeedsTsAudioConversion(inspected, "") ||
+    !Processor.NeedsTsAudioConversion(inspected, "all") || inspected.Audio.Last().Channels != 6)
+    throw new Exception("PCE track detection failed");
+var direct = split with { Files = [pce], Fast = true, Audio = "2", Slice = Slice.HlsTs };
+foreach (var job in new[] { direct, direct with { Audio = "all" }, direct with { Slice = Slice.HlsMp4 } })
+{
+    var trace = new TraceProgress();
+    string folder = await e.Run(job,trace);
+    bool ts = job.Slice == Slice.HlsTs;
+    if (trace.Last.Contains("特殊音轨") != ts) throw new Exception("HLS audio path");
+    string playlist = Path.Combine(folder, "index.m3u8");
+    FF("-abort_on","empty_output_stream","-ss","2.45","-i",playlist,"-map","0:v:0","-map","0:a",
+        "-t","0.4","-f","null","-");
+    if (ts)
+    {
+        string part = Path.Combine(folder, job.Audio == "all" ? "audio1" : "", job.Prefix + "_00002.ts");
+        if ((await e.Inspect(part)).Audio.Single() is not { Channels: 6, UsesAacPce: false })
+            throw new Exception("PCE channels");
+        FF("-abort_on","empty_output_stream","-i",part,"-map","0:a:0","-f","null","-");
+    }
+    Console.WriteLine($"PASS PCE seek {job.Slice} {job.Audio}");
+}
+await Test("PCE encrypted TS", direct with { Encrypt = true });
+await Test("PCE normal track", direct with { Audio = "first" }, expected: "copy");
 foreach (var layout in Enum.GetValues<Layout>()) await Test(layout.ToString(), mix with { Layout = layout, Files = layout == Layout.Grid ? [video, other, video, other] : mix.Files, Extra = layout switch { Layout.Text => "视频样例", Layout.Watermark => png, Layout.Audio => video, _ => other } }, s => layout is not (Layout.Join or Layout.Intro) || s.Duration > 7.9);
 if (await Processor.Supports("h264", "qsv")) await Test("qsv", j with { Device = "qsv" });
 var meta = Path.Combine(root, "chapters.txt");

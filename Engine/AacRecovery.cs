@@ -1,9 +1,41 @@
 using System.Buffers.Binary;
+using System.Text.Json;
 
 namespace VideoEngine;
 
 public partial class Processor : IDisposable
 {
+    // Probe only candidate audio streams. MP4 carries AudioSpecificConfig in the
+    // stream header, while TS may carry its only program config in the first ADTS frame.
+    static async Task<bool> ProbeProgramConfig(string file, int index, bool adts, string[] options, CancellationToken ct)
+    {
+        string[] packet = adts ? ["-read_intervals", "%+#1"] : [];
+        var data = await Execute("ffprobe", ["-v", "error", .. options, "-select_streams", index.ToString(Inv),
+            .. packet, "-show_data", "-show_entries", adts ? "packet=data" : "stream=extradata",
+            "-of", "json", "-i", Path.GetFullPath(file)], ct).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(data);
+        var entries = doc.RootElement.GetProperty(adts ? "packets" : "streams");
+        return entries.GetArrayLength() > 0 && entries[0].TryGetProperty(adts ? "data" : "extradata", out var dump)
+            && HasProgramConfig(dump.GetString() ?? "", adts);
+    }
+
+    internal static bool HasProgramConfig(string dump, bool adts)
+    {
+        int colon = dump.IndexOf(':');
+        if (colon < 0) return false;
+        var hex = dump.AsSpan(colon + 1).TrimStart();
+        const System.Globalization.NumberStyles style = System.Globalization.NumberStyles.HexNumber;
+        if (hex.Length < 4 || !ushort.TryParse(hex[..4], style, Inv, out var head)) return false;
+        // ffprobe groups the hex dump in two-byte words separated by a space.
+        if (adts) return (head & 0xfff6) == 0xfff0 && hex.Length >= 9 &&
+            ushort.TryParse(hex.Slice(5, 4), style, Inv, out var next) && (next & 0x1c0) == 0;
+        if ((head >> 11) != 2) return false;
+        if ((head >> 7 & 15) != 15) return (head & 0x78) == 0;
+        // Explicit 24-bit sample frequency shifts the channel field by 3 bytes.
+        return hex.Length >= 12 && byte.TryParse(hex.Slice(10, 2), style,
+            Inv, out byte config) && (config & 0x78) == 0;
+    }
+
     // The editor, preview and queued jobs can all read the same file. Never store
     // the temporary path in a Job. After a restart Inspect recreates it on demand.
     readonly SemaphoreSlim recoveryLock = new(1);

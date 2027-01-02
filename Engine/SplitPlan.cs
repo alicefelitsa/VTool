@@ -3,6 +3,38 @@ namespace VideoEngine;
 public partial class Processor
 {
     const int HlsAudioKbps = 160;
+    // The TS muxer writes an AAC program config only at stream start. A player
+    // opening a later ADTS segment must be able to use its channel field alone.
+    internal static string? StandardLayout(int channels) => channels switch
+    {
+        1 => "mono", 2 => "stereo", 3 => "3.0", 4 => "4.0",
+        5 => "5.0", 6 => "5.1", 8 => "7.1", _ => null
+    };
+    static int CompatibleKbps(Track track) => Math.Max(HlsAudioKbps, 64 * track.Channels);
+    public static bool NeedsTsAudioConversion(Source source, string audio) =>
+        SelectTracks(source.Audio, audio).Any(t => t.UsesAacPce);
+
+    // A rounded EXTINF sum can land just after the first keyframe DTS. Some
+    // demuxers then discard that entire GOP on seek. Move interior boundaries
+    // back once, not per segment. Keep total duration and all media PTS intact.
+    internal static bool AlignSeekBoundaries(string[] lines)
+    {
+        const string tag = "#EXTINF:";
+        const string target = "#EXT-X-TARGETDURATION:";
+        const decimal margin = .001m;
+        static bool IsDuration(string s) => s.StartsWith(tag, StringComparison.Ordinal);
+        int first = Array.FindIndex(lines, IsDuration), last = Array.FindLastIndex(lines, IsDuration);
+        if (first == last) return false;
+        static decimal Duration(string line) => decimal.Parse(line.AsSpan(tag.Length, line.IndexOf(',') - tag.Length), Inv);
+        decimal start = Duration(lines[first]), end = Duration(lines[last]) + margin;
+        if (start <= margin) return false;
+        lines[first] = tag + (start - margin).ToString("F6", Inv) + ",";
+        lines[last] = tag + end.ToString("F6", Inv) + ",";
+        int index = Array.FindIndex(lines, s => s.StartsWith(target, StringComparison.Ordinal));
+        if (index >= 0 && decimal.Floor(end + .5m) > int.Parse(lines[index].AsSpan(target.Length), Inv))
+            lines[index] = target + decimal.Ceiling(end).ToString(Inv);
+        return true;
+    }
     static int StandardKbps(int height) => height switch
     {
         <= 240 => 400, <= 360 => 800, <= 480 => 1200, <= 720 => 2800, <= 1080 => 5200,
@@ -18,13 +50,13 @@ public partial class Processor
         public double TotalMB => Variants.Sum(x => x.MB) + SharedAudioMB;
     }
 
-    public static void CheckHlsCopy(Source source, string audio, bool burn)
+    public static void CheckHlsCopy(Source source, string audio, bool burn, Slice slice = Slice.HlsTs)
     {
-        if (HlsCopyIssue(source, audio, burn) is string reason)
+        if (HlsCopyIssue(source, audio, burn, slice) is string reason)
             throw new ArgumentException($"{Path.GetFileName(source.Path)} · {reason}");
     }
 
-    public static string? HlsCopyIssue(Source source, string audio, bool burn)
+    public static string? HlsCopyIssue(Source source, string audio, bool burn, Slice slice = Slice.HlsTs)
     {
         if (burn) return "直切无法烧录字幕，请取消字幕烧录。";
         var video = source.Video;
@@ -37,6 +69,8 @@ public partial class Processor
         foreach (var track in selected)
             if (track is not { Codec: "aac", Profile: "LC" })
                 return $"音轨 #{track.Index} 不是 AAC-LC，请更换音轨或选择无音轨。";
+            else if (slice == Slice.HlsTs && track.UsesAacPce && StandardLayout(track.Channels) == null)
+                return $"音轨 #{track.Index} 无法安全转换为标准 TS 声道配置，请改用 fMP4 或更换音轨。";
         return null;
     }
 
@@ -67,7 +101,8 @@ public partial class Processor
         Check(heights.Length > 0, "请至少选择一种输出分辨率。");
         var tracks = SelectTracks(source.Audio, audio);
         double MB(double kbps) => kbps * seconds * 1000 / 8 / 1048576 / efficiency;
-        double AudioRate(Track t) => copy && t.Kbps > 0 ? t.Kbps : hls ? HlsAudioKbps : AudioKbps;
+        double AudioRate(Track t) => copy && slice == Slice.HlsTs && t.UsesAacPce ? CompatibleKbps(t) :
+            copy && t.Kbps > 0 ? t.Kbps : hls ? HlsAudioKbps : AudioKbps;
         double sound = tracks.Sum(AudioRate);
         double totalRate = bytes * 8d / seconds / 1000;
         double shared = hls ? MB(sound) : 0;

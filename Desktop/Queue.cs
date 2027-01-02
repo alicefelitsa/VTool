@@ -34,6 +34,7 @@ sealed class TaskEstimate
 public class Entry(Job job) : INotifyPropertyChanged
 {
     public Job Job { get; } = job;
+    public bool ConvertAudio { get; set; }
     bool ExistingBurn => Job.Mode == Mode.Encode && Job.Burn && Job.External.Length > 0 && Job.Captions == null;
     bool SubtitleOnly => Job.Captions?.Output == CaptionOutput.Srt;
     bool Copy => Job.Fast || Job.Captions?.Output == CaptionOutput.Soft;
@@ -63,7 +64,7 @@ public class Entry(Job job) : INotifyPropertyChanged
         {
             if (SubtitleOnly) return "";
             string arrow = Sizes is { SourceWidth: > 0, SourceHeight: > 0 } ? "  →  " : "";
-            if (Copy) return arrow + "输出沿用原片";
+            if (Copy) return arrow + (ConvertAudio ? "视频沿用原片" : "输出沿用原片");
             string output = string.Join(" / ", Job.Heights.Select(Resolution));
             string average = Job.Heights.Length == 1 && State is "处理中" or "已完成" ? Rates?.Average switch
             {
@@ -136,7 +137,8 @@ public class Entry(Job job) : INotifyPropertyChanged
             if (Job.Captions?.Output == CaptionOutput.Soft) return $"MKV · 可开关字幕 · {CaptionDetails}";
             bool hls = Job.Mode == Mode.Split && Job.Slice is Slice.HlsTs or Slice.HlsMp4;
             string format = hls ? "HLS" : Job.Format.ToUpperInvariant();
-            if (Job.Fast) return hls ? "HLS · 原画直切" : $"{format} · 无损复制";
+            if (Job.Fast && hls) return ConvertAudio ? "HLS · 原画直切 · 特殊音轨转 AAC" : "HLS · 原画直切";
+            if (Job.Fast) return $"{format} · 无损复制";
             string codec = Job.Codec switch { "h264" => "H.264", "hevc" => "HEVC", _ => Job.Codec.ToUpperInvariant() };
             string burn = Job.Captions != null ? $" · 烧录 · {CaptionDetails}" :
                 Job.Burn && !ExistingBurn ? " · 字幕烧录" : "";
@@ -161,6 +163,7 @@ public class Entry(Job job) : INotifyPropertyChanged
         Fraction = update.Fraction;
         if (update.Rates != null) Rates = update.Rates;
         if (update.Sizes != null) Sizes = update.Sizes;
+        if (update.ConvertAudio is bool convert) ConvertAudio = convert;
         string stage = update.Device switch
         {
             "cpu" => "CPU",
@@ -168,7 +171,7 @@ public class Entry(Job job) : INotifyPropertyChanged
                 update.Adapter.Replace("(R)", "").Replace("(TM)", "").Replace("UHD Graphics ", "UHD ") + " · QSV",
             "nvenc" => "NVIDIA NVENC",
             "amf" => "AMD AMF",
-            "copy" => "直接复制",
+            "copy" => ConvertAudio ? "视频直切 · 音频转 AAC" : "直接复制",
             _ => update.Status
         };
         if (update.Variant.Length > 0) stage += " · " + update.Variant;

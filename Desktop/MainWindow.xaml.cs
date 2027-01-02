@@ -333,7 +333,8 @@ public partial class MainWindow : Window
         ShowIt(HlsOptions, hls);
         ShowIt(FileSplitOptions, !hls);
         if (n == 3) Fast.IsChecked = false;
-        Fast.Content = hls ? "原画直切（视频、音频均不转码）" : "无损复制（切点靠近关键帧）";
+        Fast.Content = !hls ? "无损复制（切点靠近关键帧）" : SelectedSlice == Slice.HlsTs
+            ? "原画直切（仅特殊音轨转 AAC）" : "原画直切（视频、音频均不转码）";
         QualityLabel.Text = hls ? "画质预设（按码率）" : "画质预设";
         if (hls) { Codec.SelectedIndex = 0; }
         ShowIt(FormatRow, !hls); ShowIt(HlsNote, hls);
@@ -879,6 +880,8 @@ public partial class MainWindow : Window
             if (item.Captions?.Output != CaptionOutput.Srt && item.Files.All(byPath.ContainsKey))
             {
                 var primary = byPath[item.Files[0]];
+                entry.ConvertAudio = item is { Mode: Mode.Split, Slice: Slice.HlsTs, Fast: true } &&
+                    Processor.NeedsTsAudioConversion(primary.Source, item.Audio);
                 entry.Sizes = VideoSizes.For(item, primary.Source.Video, item.Files.Select(path => byPath[path].Source.Video));
                 entry.Rates = Processor.InitialRates(primary.Source, primary.Bytes);
             }

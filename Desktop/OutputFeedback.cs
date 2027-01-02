@@ -119,7 +119,7 @@ public partial class MainWindow
                     foreach (var item in inputs)
                     {
                         Processor.CheckSubtitles(item.Source, Rule(false), External.Text.Length>0, false, "hls");
-                        var reason = Processor.HlsCopyIssue(item.Source, rule, false);
+                        var reason = Processor.HlsCopyIssue(item.Source, rule, false, SelectedSlice);
                         if (reason == null) supported++;
                         else if (problem == null || ReferenceEquals(item, Files.SelectedItem))
                             problem = inputs.Count == 1 ? reason : $"{item.Name} · {reason}";
@@ -128,6 +128,9 @@ public partial class MainWindow
                     message = inputs.Count == 1 ? problem ?? "当前视频支持原画直切。"
                         : $"共 {inputs.Count} 个视频，{supported} 个支持原画直切。"
                           + (available ? "" : $"\n{problem}");
+                    if (available && SelectedSlice == Slice.HlsTs &&
+                        inputs.Any(item => Processor.NeedsTsAudioConversion(item.Source, rule)))
+                        message = "检测到特殊声道配置。直切保留原视频，仅将特殊音轨转为标准 AAC，保留声道数。";
                 }
                 catch (ArgumentException ex) { message = ex.Message; }
             }
@@ -525,7 +528,7 @@ public partial class MainWindow
             note = SourceRateLabel(asset) + "，按此目标重新编码。";
         }
         string audio = Rule(true);
-        if (copy && hls) Processor.CheckHlsCopy(asset.Source, audio, Burn.IsChecked == true);
+        if (copy && hls) Processor.CheckHlsCopy(asset.Source, audio, Burn.IsChecked == true, SelectedSlice);
         var plan = Processor.PlanSplit(asset.Source, asset.Bytes, SelectedSlice,
             formats[Math.Max(0, (copy ? CopyFormat : Format).SelectedIndex)], [copy ? 0 : SelectedHeight],
             audio, SelectedQuality, rate, percent, copy, false);

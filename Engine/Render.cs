@@ -139,6 +139,23 @@ public partial class Processor
         bool flatTs = hls && !mp4 && heights.Length == 1 && audio.Length <= 1
             && (j.Burn || subs.Length == 0 && j.External == "");
         bool separate = hls && !flatTs;
+        bool ConvertTsAudio(Track t) => hls && !mp4 && t.UsesAacPce;
+        bool audioCompatibility = j.Fast && audio.Any(ConvertTsAudio);
+        void HlsAudio(List<string> a, Track track)
+        {
+            bool convert = ConvertTsAudio(track);
+            if (j.Fast && !convert) { a.AddRange(["-c:a", "copy"]); return; }
+            int kbps = j.Fast ? CompatibleKbps(track) : HlsAudioKbps;
+            a.AddRange(["-c:a", "aac", "-b:a", kbps + "k"]);
+            if (convert)
+            {
+                string layout = StandardLayout(track.Channels) ??
+                    throw new ArgumentException($"音轨 #{track.Index} 无法保留声道数，请改用 fMP4 或更换音轨。");
+                a.AddRange(["-channel_layout:a", layout]);
+            }
+            if (src.NeedsChannelMap) a.AddRange(["-af", RecoveredChannels]);
+            else if (IsWma(track.Codec)) a.AddRange(["-af", "aresample=async=1"]);
+        }
         string groups = "";
         List<string> Base() => ["-nostdin", "-hide_banner", "-v", "error", "-xerror", "-abort_on", "empty_output", "-progress", "pipe:1", "-nostats", "-n"];
         void AddHls(List<string> a)
@@ -166,13 +183,7 @@ public partial class Processor
                 a.AddRange(["-i", path, "-map", "0:" + index]);
                 if (sound)
                 {
-                    if (j.Fast) a.AddRange(["-c:a", "copy"]);
-                    else
-                    {
-                        a.AddRange(["-c:a", "aac", "-b:a", HlsAudioKbps + "k"]);
-                        if (src.NeedsChannelMap) a.AddRange(["-af", RecoveredChannels]);
-                        else if (IsWma(audio[id].Codec)) a.AddRange(["-af","aresample=async=1"]);
-                    }
+                    HlsAudio(a, audio[id]);
                     AddHls(a);
                 }
                 else a.AddRange(["-c:s", "webvtt", "captions.vtt"]);
@@ -322,15 +333,17 @@ public partial class Processor
                 args.AddRange(["-stats_mux_pre:v:0", "pipe:1", "-stats_mux_pre_fmt:v:0", "vb={size} {t}"]);
             if (checkWmv) args.AddRange(["-fps_mode:v","cfr"]);
             string enc = j.Fast ? "copy" : Encoder(j.Codec, dev);
-            args.AddRange(["-c:v", enc, "-c:a", j.Fast ? "copy" : "aac", "-map_chapters", "-1"]);
+            args.AddRange(["-c:v", enc, "-map_chapters", "-1"]);
+            if (flatTs && audio.Length > 0) HlsAudio(args, audio[0]);
+            else if (!hls) args.AddRange(["-c:a", j.Fast ? "copy" : "aac"]);
             if (!j.Fast)
             {
                 // WMA packets in ASF can overlap. Align decoded samples before AAC encoding.
-                if (!join && !audioOnly && !separate)
+                if (!join && !audioOnly && !hls)
                     for (int k=0;k<audio.Length;k++)
                         if (src.NeedsChannelMap) args.AddRange(["-filter:a:"+k, RecoveredChannels]);
                         else if (IsWma(audio[k].Codec)) args.AddRange(["-filter:a:"+k,"aresample=async=1"]);
-                if (maps.Count > 0) args.AddRange(["-b:a", (flatTs ? HlsAudioKbps : AudioKbps) + "k"]);
+                if (!hls && maps.Count > 0) args.AddRange(["-b:a", AudioKbps + "k"]);
                 if (useTarget)
                 {
                     args.AddRange(["-b:v", rate + "k"]);
@@ -352,8 +365,8 @@ public partial class Processor
             }
             if (hls)
             {
+                if (mp4 && j.Fast) args.AddRange(["-hls_segment_options", "movie_timescale=90000"]);
                 AddHls(args);
-
             }
             else if (split)
             {
@@ -367,7 +380,8 @@ public partial class Processor
             }
             string decoder = !hardware.Any(x => x) ? "CPU" : gpu!.Device + (hardware.All(x => x) ? "" : "+CPU");
             string card = gpu?.Name is { Length: > 0 } name ? name + " · " : "";
-            string pipeline = j.Fast ? "copy" : $"{card}{decoder} 解码 → {enc}";
+            string pipeline = audioCompatibility ? "视频直切 · 特殊音轨转 AAC" :
+                j.Fast ? "copy" : $"{card}{decoder} 解码 → {enc}";
             string detail = pipeline + (gpuScale ? " · GPU 缩放" : "");
             string rendition = heights.Length == 1 ? "" : height == 0 ? $"原始({sizes.OriginalHeight}p)" : variant;
             if (rendition.Length > 0) detail += " · " + rendition;
@@ -376,6 +390,7 @@ public partial class Processor
                 speed.Length == 0 ? detail : $"{detail} · {speed}")
             {
                 Pipeline = pipeline,
+                ConvertAudio = audioCompatibility,
                 Device = j.Fast ? "copy" : dev,
                 Adapter = gpu?.Name ?? "",
                 Speed = speed,
@@ -416,6 +431,12 @@ public partial class Processor
                 var result = await Inspect(Path.Combine(wd,variant+".mp4"),ct);
                 Check(result.Tracks.Any(t=>t.Type=="video") && result.Audio.Count()==maps.Count &&
                     Math.Abs(result.Duration-src.Duration)<=2, "WMV 转码后轨道或时长异常，请检查原片。");
+            }
+            if (hls && j.Fast)
+            {
+                string playlist = Path.Combine(wd, "index.m3u8");
+                var lines = await File.ReadAllLinesAsync(playlist, ct);
+                if (AlignSeekBoundaries(lines)) await File.WriteAllLinesAsync(playlist, lines, ct);
             }
             if (separate)
             {

@@ -8,6 +8,7 @@ namespace VideoEngine;
 public record Track(int Index, string Type, string Language, string Name, string Codec, int Width, int Height)
 {
     public int Channels { get; init; }
+    public bool UsesAacPce { get; init; }
     public string PixelFormat { get; init; } = "";
     public string Profile { get; init; } = "";
     public bool Rotated { get; init; }
@@ -99,6 +100,7 @@ public record VideoSizes(int SourceWidth, int SourceHeight, int OriginalWidth, i
 }
 public record Update(double Fraction, string Status)
 {
+    public bool? ConvertAudio { get; init; }
     public VideoSizes? Sizes { get; init; }
     public VideoRates? Rates { get; init; }
     public string Pipeline { get; init; } = "";
@@ -206,7 +208,8 @@ public partial class Processor : IProcessor
     }
     static async Task<Source> Inspect(string file, CancellationToken ct, bool generatedEncrypted)
     {
-        var output = await Execute("ffprobe", ["-v", "error", .. (generatedEncrypted ? new[] { "-allowed_extensions", "m3u8,ts,bin" } : Array.Empty<string>()), "-show_streams", "-show_chapters", "-show_format", "-of", "json", "-i", Path.GetFullPath(file)], ct);
+        string[] options = generatedEncrypted ? ["-allowed_extensions", "m3u8,ts,bin"] : [];
+        var output = await Execute("ffprobe", ["-v", "error", .. options, "-show_streams", "-show_chapters", "-show_format", "-of", "json", "-i", Path.GetFullPath(file)], ct);
         using var doc = JsonDocument.Parse(output);
         static string Get(JsonElement e, string key, string fallback = "") => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var x) ? x.ToString() : fallback;
         var root = doc.RootElement;
@@ -236,8 +239,14 @@ public partial class Processor : IProcessor
                 (width, height) = (height, width);
                 if (aspect > 0) aspect = 1 / aspect;
             }
-            tracks.Add(new(t.GetProperty("index").GetInt32(), Get(t, "codec_type"), Get(tags, "language", "und"), Get(tags, "title"), Get(t, "codec_name"), width, height) {
+            int index = t.GetProperty("index").GetInt32();
+            int.TryParse(Get(t, "extradata_size"), out int configBytes);
+            bool pce = Get(t, "codec_name") == "aac" && Get(t, "profile") == "LC" &&
+                (configBytes == 0 || configBytes >= 8) &&
+                await ProbeProgramConfig(file, index, configBytes == 0, options, ct).ConfigureAwait(false);
+            tracks.Add(new(index, Get(t, "codec_type"), Get(tags, "language", "und"), Get(tags, "title"), Get(t, "codec_name"), width, height) {
                 Channels = int.TryParse(Get(t, "channels"), out var channels) ? channels : 0,
+                UsesAacPce = pce,
                 DisplayAspect = aspect, FrameRate = FrameRate(t), PixelFormat = Get(t, "pix_fmt"), Profile = Get(t, "profile"), Rotated = rotated,
                 Kbps = long.TryParse(Get(t, "bit_rate"), out long bits) && bits > 0 ? bits / 1000d :
                     long.TryParse(Get(tags, "BPS", Get(tags, "BPS-eng")), out bits) && bits > 0 ? bits / 1000d : 0
@@ -364,7 +373,7 @@ public partial class Processor : IProcessor
         }
         else if (job.Mode != Mode.Compose || job.Files.FirstOrDefault() == source.Path)
             AudioCount(source, job.Audio); // Multi-view output takes audio only from its first source.
-        if (hls && job.Fast) CheckHlsCopy(source, job.Audio, job.Burn);
+        if (hls && job.Fast) CheckHlsCopy(source, job.Audio, job.Burn, job.Slice);
         Check(!job.Fast || !job.Burn, "烧录字幕需要转码，请关闭无损复制。");
         bool generated = job.Captions?.Output == CaptionOutput.Burn;
         CheckSubtitles(source, job.Subs, generated || job.External.Length > 0, job.Burn, hls ? "hls" : job.Format);
