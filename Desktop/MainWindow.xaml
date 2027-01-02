@@ -574,8 +574,7 @@
               <Setter Property="Template">
                 <Setter.Value>
                   <ControlTemplate TargetType="ListBoxItem">
-                    <!-- Account for the title's extra space above the glyphs and the smaller detail text below. -->
-                    <Border x:Name="TaskCard" Padding="10,8,10,10" CornerRadius="7" BorderThickness="1"
+                    <Border x:Name="TaskCard" Padding="10" CornerRadius="7" BorderThickness="1"
                             BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
                       <ContentPresenter/>
                     </Border>

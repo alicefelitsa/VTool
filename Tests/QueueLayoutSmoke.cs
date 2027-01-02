@@ -89,8 +89,8 @@ public partial class MainWindow
                 var body = Part("TaskBody");
                 double above = body.TranslatePoint(new Point(),card).Y - card.BorderThickness.Top;
                 double below = card.ActualHeight - body.TranslatePoint(new Point(0,body.ActualHeight),card).Y - card.BorderThickness.Bottom;
-                Check(Math.Abs(above-8) <= 1 && Math.Abs(below-10) <= 1 &&
-                    card.Padding.Left == 10 && card.Padding.Right == 10, $"task padding {above}/{below}");
+                Check(card.Padding == new Thickness(10) && Math.Abs(above-10) <= 1 && Math.Abs(below-10) <= 1,
+                    $"task padding {above}/{below}");
                 Check(Part("TaskFormat").TranslatePoint(new Point(Part("TaskFormat").ActualWidth,0),row).X <
                     Part("StateLabel").TranslatePoint(new Point(),row).X,"header overlap");
                 Check(Part("TaskBody").ToolTip is ToolTip && Part("Comparison").ActualWidth<=row.ActualWidth,"details");
