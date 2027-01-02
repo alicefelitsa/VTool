@@ -46,9 +46,9 @@ public partial class Processor
     };
 
     // Whisper uses sample offsets. Keep delayed starts and discontinuities on the playback timeline.
-    internal static Task ExtractCaptionAudio(string path, int track, string dir, CancellationToken ct) =>
+    internal static Task ExtractCaptionAudio(string path, int track, string dir, CancellationToken ct, bool recovered = false) =>
         Execute("ffmpeg", ["-nostdin","-v","error","-i",path,"-map","0:a:"+track,
-            "-af","aresample=16000:async=1:first_pts=0:min_hard_comp=0.04,apad=pad_dur=1",
+            "-af",(recovered ? RecoveredChannels + "," : "") + "aresample=16000:async=1:first_pts=0:min_hard_comp=0.04,apad=pad_dur=1",
             "-ar","16000","-ac","1","-c:a","pcm_s16le","audio.wav"],ct,dir);
 
     // Second pass for isolated, very short Japanese replies. Decode a little real
@@ -141,7 +141,7 @@ public partial class Processor
             bool fusion = opt.Recognition==SpeechModel.Fusion;
             long duration=(long)(src.Duration*1000);
             Report(.02, "提取音轨");
-            await ExtractCaptionAudio(src.Path, opt.Audio, dir, ct);
+            await ExtractCaptionAudio(src.InputPath, opt.Audio, dir, ct, src.NeedsChannelMap);
             string whisper = Path.Combine(dir,"whisper","whisper-cli");
             string threads = Math.Clamp(Environment.ProcessorCount/2,1,8).ToString();
             string[] Vad(string threshold, string gap, string pad) =>

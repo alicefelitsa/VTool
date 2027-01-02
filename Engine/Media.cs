@@ -7,6 +7,7 @@ namespace VideoEngine;
 
 public record Track(int Index, string Type, string Language, string Name, string Codec, int Width, int Height)
 {
+    public int Channels { get; init; }
     public string PixelFormat { get; init; } = "";
     public string Profile { get; init; } = "";
     public bool Rotated { get; init; }
@@ -17,6 +18,11 @@ public record Track(int Index, string Type, string Language, string Name, string
 }
 public record Source(string Path, double Duration, Track[] Tracks, double[] Chapters)
 {
+    // Keep the original path for identity, queue persistence and output naming.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string InputPath => RecoveredPath ?? Path;
+    internal bool NeedsChannelMap => RecoveredPath != null && Audio.First().Channels == 6;
+    internal string? RecoveredPath { get; init; }
     public Track Video => Tracks.First(t => t.Type == "video");
     public IEnumerable<Track> Audio => Tracks.Where(t => t.Type == "audio");
     public IEnumerable<Track> Subs => Tracks.Where(t => t.Type == "subtitle");
@@ -188,7 +194,16 @@ public partial class Processor : IProcessor
             throw new IOException(err);
         }
     }
-    public Task<Source> Inspect(string file, CancellationToken ct = default) => Inspect(file, ct, false);
+    public async Task<Source> Inspect(string file, CancellationToken ct = default)
+    {
+        try { return await Inspect(file, ct, false).ConfigureAwait(false); }
+        catch (Exception e) when (e is IOException or InvalidDataException &&
+            e.Message.Contains("decode_pce: Input buffer exhausted", StringComparison.Ordinal)
+            && e.Message.Contains("[aac @", StringComparison.Ordinal) && Path.GetExtension(file).ToLowerInvariant() is ".mp4" or ".mov" or ".m4v")
+        {
+            return await RecoverAac(Path.GetFullPath(file), ct).ConfigureAwait(false);
+        }
+    }
     static async Task<Source> Inspect(string file, CancellationToken ct, bool generatedEncrypted)
     {
         var output = await Execute("ffprobe", ["-v", "error", .. (generatedEncrypted ? new[] { "-allowed_extensions", "m3u8,ts,bin" } : Array.Empty<string>()), "-show_streams", "-show_chapters", "-show_format", "-of", "json", "-i", Path.GetFullPath(file)], ct);
@@ -222,6 +237,7 @@ public partial class Processor : IProcessor
                 if (aspect > 0) aspect = 1 / aspect;
             }
             tracks.Add(new(t.GetProperty("index").GetInt32(), Get(t, "codec_type"), Get(tags, "language", "und"), Get(tags, "title"), Get(t, "codec_name"), width, height) {
+                Channels = int.TryParse(Get(t, "channels"), out var channels) ? channels : 0,
                 DisplayAspect = aspect, FrameRate = FrameRate(t), PixelFormat = Get(t, "pix_fmt"), Profile = Get(t, "profile"), Rotated = rotated,
                 Kbps = long.TryParse(Get(t, "bit_rate"), out long bits) && bits > 0 ? bits / 1000d :
                     long.TryParse(Get(tags, "BPS", Get(tags, "BPS-eng")), out bits) && bits > 0 ? bits / 1000d : 0
@@ -276,7 +292,7 @@ public partial class Processor : IProcessor
     {
         CheckContainer(new Job { Files=[source.Path], Output="", Fast=true, Audio=audio, Format=format }, source);
         string muxer = format switch { "mkv"=>"matroska", "ts"=>"mpegts", "mp4" or "mov"=>format, _=>throw new ArgumentException("未知封装格式") };
-        List<string> args = ["-v","error","-nostdin","-y","-i",source.Path,"-t","0","-map","0:"+source.Video.Index];
+        List<string> args = ["-v","error","-nostdin","-y","-i",source.InputPath,"-t","0","-map","0:"+source.Video.Index];
         foreach(var track in SelectTracks(source.Audio,audio)) args.AddRange(["-map","0:"+track.Index]);
         // Exercise the actual muxer header without producing an output file.
         args.AddRange(["-c","copy","-f",muxer,OperatingSystem.IsWindows() ? "NUL" : "/dev/null"]);

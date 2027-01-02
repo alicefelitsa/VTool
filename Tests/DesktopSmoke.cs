@@ -120,6 +120,13 @@ public partial class MainWindow
             string folder=Storage.Home;
             void Capture(string name) => CaptureWindow(this,Path.Combine(folder,name+".png"));
             try{
+                if (Environment.GetEnvironmentVariable("VTOOL_IMPORT_TEST") == "1")
+                {
+                    await ImportSmoke(folder);
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS import, AAC recovery, preview and failure notice");
+                    Close();
+                    return;
+                }
                 if(Environment.GetEnvironmentVariable("VTOOL_SHORTCUT_TEST")=="1")
                 {
                     await Task.Run(()=>TestShortcut(folder));

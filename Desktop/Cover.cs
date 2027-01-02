@@ -26,7 +26,7 @@ public partial class MainWindow
         CoverHint.Text = "正在生成预览…";
         try
         {
-            var image = await Task.Run(() => ReadCover(asset.Path, request.Token), request.Token);
+            var image = await Task.Run(() => ReadCover(asset.Source.InputPath, request.Token), request.Token);
             if (coverRequest == request && !request.IsCancellationRequested)
                 CoverImage.Source = image;
         }

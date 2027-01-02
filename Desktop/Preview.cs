@@ -236,7 +236,7 @@ public partial class MainWindow
         decoder = "";
         bool hw = ForceSoftware.IsChecked != true && !forceSoftware;
         player.EnableHardwareDecoding = hw;
-        using var media = new Media(vlc, new Uri(a.Path));
+        using var media = new Media(vlc, new Uri(a.Source.InputPath));
         media.AddOption(hw ? ":avcodec-hw=any" : ":avcodec-hw=none");
         if (paused) media.AddOption(":start-paused");
         pendingPausedSeek = paused && start > 0 ? (long)(start * 1000) : null;

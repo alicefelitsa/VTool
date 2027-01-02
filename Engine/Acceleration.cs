@@ -39,7 +39,7 @@ public partial class Processor
             try
             {
                 await Execute("ffmpeg", ["-nostdin", "-v", "error", "-xerror", "-abort_on", "empty_output",
-                    .. Setup, .. Decode, "-i", source.Path, "-map", "0:" + t.Index, "-frames:v", "1",
+                    .. Setup, .. Decode, "-i", source.InputPath, "-map", "0:" + t.Index, "-frames:v", "1",
                     "-vf", Download(t), "-f", "null", "-"], timeout.Token);
                 return true;
             }

@@ -234,7 +234,7 @@ public partial class MainWindow : Window
                 return;
             }
             addedTimer.Stop(); seekDelay.Stop(); RememberWindow(); signals.Stop(); lifetime.Cancel(); timer.Stop(); SaveSettings(); SaveQueue(); store.Dispose();
-            View.MediaPlayer = null; player.Stop(); player.Dispose(); vlc.Dispose(); Log.CloseAndFlush();
+            View.MediaPlayer = null; player.Stop(); player.Dispose(); vlc.Dispose(); processor.Dispose(); Log.CloseAndFlush();
         };
     }
     void SaveSettings()
@@ -413,7 +413,8 @@ public partial class MainWindow : Window
     {
         if (Nav.SelectedIndex == QueueTab) Nav.SelectedIndex = 0;
         bool unique = !restoring && (Nav.SelectedIndex == CaptionTab || mode != Mode.Compose);
-        int failed = 0, skipped = 0;
+        var failures = new List<string>();
+        int skipped = 0, recovered = 0;
         importsActive++;
         UpdateCopyStatus();
         try
@@ -432,18 +433,44 @@ public partial class MainWindow : Window
                     var src = await processor.Inspect(file, lifetime.Token);
                     if (lifetime.IsCancellationRequested) return;
                     if (AlreadyListed()) { skipped++; continue; }
-                    if (!src.Tracks.Any(t => t.Type == "video") || src.Duration <= 0) throw new InvalidDataException("没有可用视频或时长");
+                    if (!src.Tracks.Any(t => t.Type == "video")) throw new InvalidDataException("未找到视频轨道。");
+                    if (src.Duration <= 0) throw new InvalidDataException("无法读取视频时长。");
                     assets.Add(new(src)); if (Files.SelectedIndex < 0) Files.SelectedIndex = 0;
+                    if (src.InputPath != src.Path) recovered++;
                 }
-                catch (Exception ex) { failed++; Log.Warning(ex, "分析失败 {File}", file); }
+                catch (Exception ex)
+                {
+                    if (lifetime.IsCancellationRequested) return;
+                    failures.Add($"{Path.GetFileName(file)}\n{ImportFailure(ex)}");
+                    Log.Warning(ex, "分析失败 {File}", file);
+                }
             }
-            Status.Text = $"已导入 {all.Length - failed - skipped} 项" +
+            Status.Text = $"已导入 {all.Length - failures.Count - skipped} 项" +
+                (recovered == 0 ? "" : $"，已恢复 {recovered} 项 AAC 音轨") +
                 (skipped == 0 ? "" : $"，已跳过 {skipped} 项重复素材") +
-                (failed == 0 ? "" : $"，{failed} 项无法识别，详见本地日志");
+                (failures.Count == 0 ? "" : $"，{failures.Count} 项导入失败");
+            if (failures.Count > 0 && !closing)
+                PromptDialog.Notice(this, $"{failures.Count} 项导入失败", string.Join("\n\n", failures));
         }
         catch (Exception ex) { Error(ex); }
         finally { importsActive--; UpdateCopyStatus(); _ = RefreshSubtitleFile(); }
     }
+    static string ImportFailure(Exception error)
+    {
+        string message = error.Message;
+        if (error is FileNotFoundException or DirectoryNotFoundException || message.Contains("No such file"))
+            return "找不到文件，请检查文件路径。";
+        if (error is UnauthorizedAccessException || message.Contains("Permission denied"))
+            return "无法访问文件，请检查权限或文件占用情况。";
+        if (message.Contains("moov atom not found")) return "缺少视频索引，请确认文件已下载完整。";
+        if (message.Contains("decode_pce")) return "AAC 音轨的声道配置不完整。";
+        if (error is InvalidDataException) return message.Split('\n')[0].Trim();
+        if (error is IOException && (error.HResult & 0xffff) is 39 or 112)
+            return "临时目录所在磁盘空间不足。";
+        if (error is System.ComponentModel.Win32Exception) return "无法启动媒体检测工具，请检查软件安装。";
+        return "无法读取媒体信息，文件可能损坏或格式不受支持。";
+    }
+
     Asset? previewAsset;
     void CheckFiles(IEnumerable<Asset> items)
     {

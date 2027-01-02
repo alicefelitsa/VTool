@@ -121,7 +121,7 @@ public partial class Processor
             await File.WriteAllTextAsync(Path.Combine(dir, "label.txt"), j.Extra, ct);
         }
         string Esc(string path) => path.Replace('\\', '/').Replace(":", "\\:").Replace("'", "'\\\\\\''");
-        string burn = j.External != "" ? j.External : src.Path;
+        string burn = j.External != "" ? j.External : src.InputPath;
         string subtitleFilter = $"subtitles=filename='{Esc(burn)}'" + (j.External != "" ? "" : ":si=" + Array.IndexOf(src.Subs.ToArray(), subs.FirstOrDefault()));
         var heights = j.Fast ? [0] : j.Heights.Distinct().ToArray();
         var sizes = VideoSizes.For(j, src.Video, sources.Select(s => s.Video));
@@ -170,7 +170,8 @@ public partial class Processor
                     else
                     {
                         a.AddRange(["-c:a", "aac", "-b:a", HlsAudioKbps + "k"]);
-                        if (IsWma(audio[id].Codec)) a.AddRange(["-af","aresample=async=1"]);
+                        if (src.NeedsChannelMap) a.AddRange(["-af", RecoveredChannels]);
+                        else if (IsWma(audio[id].Codec)) a.AddRange(["-af","aresample=async=1"]);
                     }
                     AddHls(a);
                 }
@@ -183,10 +184,10 @@ public partial class Processor
                 if (id == 0) groups += $",{type}=\"{type}\"";
             }
             if (separate)
-                for (int k = 0; k < audio.Length; k++) await Rendition("AUDIO", k, audio[k].Language, src.Path, audio[k].Index);
+                for (int k = 0; k < audio.Length; k++) await Rendition("AUDIO", k, audio[k].Language, src.InputPath, audio[k].Index);
             if (!j.Burn)
             {
-                for (int k = 0; k < subs.Length; k++) await Rendition("SUBTITLES", k, subs[k].Language, src.Path, subs[k].Index);
+                for (int k = 0; k < subs.Length; k++) await Rendition("SUBTITLES", k, subs[k].Language, src.InputPath, subs[k].Index);
                 if (j.External != "") await Rendition("SUBTITLES", subs.Length, "und", j.External, 0);
             }
         }
@@ -219,7 +220,7 @@ public partial class Processor
             for (int k = 0; k < sources.Count; k++)
             {
                 if (hardware[k]) args.AddRange(gpu!.Decode);
-                args.AddRange(["-i", sources[k].Path]);
+                args.AddRange(["-i", sources[k].InputPath]);
             }
             if (overlay || audioOnly) args.AddRange(["-i", j.Extra]);
             if (j.External != "" && !j.Burn && !hls) args.AddRange(["-i", j.External]);
@@ -245,7 +246,8 @@ public partial class Processor
                     if (join && joinSound)
                     {
                         var track = joinTracks[k];
-                        graph.Append(track == null ? $"anullsrc=r=48000:cl=stereo,atrim=duration={Num(s.Duration)}" : $"[{k}:{track.Index}]aresample=48000{(IsWma(track.Codec) ? ":async=1" : "")},aformat=channel_layouts=stereo");
+                        string channels = s.NeedsChannelMap ? RecoveredChannels + "," : "";
+                        graph.Append(track == null ? $"anullsrc=r=48000:cl=stereo,atrim=duration={Num(s.Duration)}" : $"[{k}:{track.Index}]{channels}aresample=48000{(IsWma(track.Codec) ? ":async=1" : "")},aformat=channel_layouts=stereo");
                         graph.Append($",asetpts=PTS-STARTPTS[a{k}];");
                         pins += $"[a{k}]";
                     }
@@ -326,7 +328,8 @@ public partial class Processor
                 // WMA packets in ASF can overlap. Align decoded samples before AAC encoding.
                 if (!join && !audioOnly && !separate)
                     for (int k=0;k<audio.Length;k++)
-                        if (IsWma(audio[k].Codec)) args.AddRange(["-filter:a:"+k,"aresample=async=1"]);
+                        if (src.NeedsChannelMap) args.AddRange(["-filter:a:"+k, RecoveredChannels]);
+                        else if (IsWma(audio[k].Codec)) args.AddRange(["-filter:a:"+k,"aresample=async=1"]);
                 if (maps.Count > 0) args.AddRange(["-b:a", (flatTs ? HlsAudioKbps : AudioKbps) + "k"]);
                 if (useTarget)
                 {

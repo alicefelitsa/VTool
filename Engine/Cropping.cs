@@ -32,7 +32,7 @@ public partial class Processor
         {
             double time = start + (end - start) * fraction;
             var output = await Execute("ffmpeg", ["-nostdin","-v","error","-threads","2","-ss",Num(time),
-                "-i",source.Path,"-map","0:" + source.Video.Index,"-vf",
+                "-i",source.InputPath,"-map","0:" + source.Video.Index,"-vf",
                 "cropdetect=limit=24:round=2:skip=0,metadata=mode=print:file=-",
                 "-frames:v","1","-f","null","-"], token).ConfigureAwait(false);
             var data = output.Split('\n').Where(s => s.StartsWith("lavfi.cropdetect."))

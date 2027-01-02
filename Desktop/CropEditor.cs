@@ -155,7 +155,7 @@ public partial class MainWindow
             CoverHint.Text="正在读取当前画面…";
             EditCrop.Content="取消";
             if (detect) DetectCrop.Content="取消检测";
-            var frame=await Task.Run(()=>ReadCover(a.Path,request.Token,time),request.Token);
+            var frame=await Task.Run(()=>ReadCover(a.Source.InputPath,request.Token,time),request.Token);
             if (cropRequest!=request) return;
             CoverImage.Source=frame;
             CoverHint.Text="";
