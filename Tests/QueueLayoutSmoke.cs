@@ -65,6 +65,10 @@ public partial class MainWindow
             capture(narrow ? "compact-dark" : "compact-light");
             var top = (ListBoxItem)Tasks.ItemContainerGenerator.ContainerFromItem(active);
             var next = (ListBoxItem)Tasks.ItemContainerGenerator.ContainerFromItem(hls);
+            var inset = top.TranslatePoint(new Point(), QueueCard);
+            Check(inset.X is >= 9 and <= 12 && Math.Abs(inset.X - inset.Y) <= 1.5 &&
+                QueueCard.Padding.Left == QueueCard.Padding.Right && QueueCard.Padding.Top == QueueCard.Padding.Bottom,
+                $"queue inset {inset}");
             double bottom = top.TranslatePoint(new Point(0,top.ActualHeight),Tasks).Y;
             double gap = next.TranslatePoint(new Point(),Tasks).Y - bottom;
             Check(gap>=5 && ItemsControl.ContainerFromElement(Tasks, Tasks.InputHitTest(new Point(30,bottom+gap/2)) as DependencyObject)==null,"task gap");
@@ -82,6 +86,11 @@ public partial class MainWindow
                 double lineGap = Part("TaskSource").TranslatePoint(new Point(),row).Y -
                     Part("TaskTitle").TranslatePoint(new Point(0,Part("TaskTitle").ActualHeight),row).Y;
                 Check(lineGap >= 6 && lineGap <= 9, $"task line spacing {lineGap}");
+                var body = Part("TaskBody");
+                double above = body.TranslatePoint(new Point(),card).Y - card.BorderThickness.Top;
+                double below = card.ActualHeight - body.TranslatePoint(new Point(0,body.ActualHeight),card).Y - card.BorderThickness.Bottom;
+                Check(Math.Abs(above-8) <= 1 && Math.Abs(below-10) <= 1 &&
+                    card.Padding.Left == 10 && card.Padding.Right == 10, $"task padding {above}/{below}");
                 Check(Part("TaskFormat").TranslatePoint(new Point(Part("TaskFormat").ActualWidth,0),row).X <
                     Part("StateLabel").TranslatePoint(new Point(),row).X,"header overlap");
                 Check(Part("TaskBody").ToolTip is ToolTip && Part("Comparison").ActualWidth<=row.ActualWidth,"details");

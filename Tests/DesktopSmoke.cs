@@ -92,10 +92,11 @@ public partial class MainWindow
         ResetPage(sender,e);
     }
 
-    static void CaptureWindow(Window window, string path)
+    static void CaptureWindow(Window window, string path, double scale = 1)
     {
         window.UpdateLayout();
-        var bmp=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);
+        var bmp=new RenderTargetBitmap((int)Math.Round(window.ActualWidth*scale),
+            (int)Math.Round(window.ActualHeight*scale),96*scale,96*scale,PixelFormats.Pbgra32);
         bmp.Render(window);
         var png=new PngBitmapEncoder();png.Frames.Add(BitmapFrame.Create(bmp));
         using var f=File.Create(path);png.Save(f);
@@ -271,7 +272,8 @@ public partial class MainWindow
                     Close();return;
                 }
                 if(Environment.GetEnvironmentVariable("VTOOL_QUEUE_LAYOUT_TEST")=="1"){
-                    await QueueLayoutSmoke(Capture);
+                    await QueueLayoutSmoke(name => CaptureWindow(this, Path.Combine(folder,name+".png"),
+                        System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX));
                     File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS compact queue layout");
                     Close();return;
                 }

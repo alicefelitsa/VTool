@@ -557,7 +557,7 @@
           <Button x:Name="ClearQueueButton" Content="清空队列" Tag="&#xE74D;" Click="ClearQueue" Style="{StaticResource RemoveAction}" Margin="0"/>
         </StackPanel>
       </WrapPanel>
-      <Border x:Name="QueueCard" Grid.Row="1" Style="{StaticResource Card}">
+      <Border x:Name="QueueCard" Grid.Row="1" Style="{StaticResource Card}" Padding="9,6">
         <Grid>
         <StackPanel x:Name="EmptyQueue" VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
           <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9D5;" Foreground="{DynamicResource BlueInk}" FontSize="28" HorizontalAlignment="Center"/>
@@ -574,7 +574,8 @@
               <Setter Property="Template">
                 <Setter.Value>
                   <ControlTemplate TargetType="ListBoxItem">
-                    <Border x:Name="TaskCard" Padding="10,7" CornerRadius="7" BorderThickness="1"
+                    <!-- Account for the title's extra space above the glyphs and the smaller detail text below. -->
+                    <Border x:Name="TaskCard" Padding="10,8,10,10" CornerRadius="7" BorderThickness="1"
                             BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}">
                       <ContentPresenter/>
                     </Border>
