@@ -85,7 +85,8 @@ public partial class MainWindow
                 Check(Part("TaskTitle").ActualWidth>0 && Part("TaskFormat").ActualWidth>0,"header");
                 double lineGap = Part("TaskSource").TranslatePoint(new Point(),row).Y -
                     Part("TaskTitle").TranslatePoint(new Point(0,Part("TaskTitle").ActualHeight),row).Y;
-                Check(lineGap >= 6 && lineGap <= 9, $"task line spacing {lineGap}");
+                Check(Part("Comparison").Margin.Top == 8 && Math.Abs(lineGap-8) <= 1,
+                    $"task line spacing {lineGap}");
                 var body = Part("TaskBody");
                 double above = body.TranslatePoint(new Point(),card).Y - card.BorderThickness.Top;
                 double below = card.ActualHeight - body.TranslatePoint(new Point(0,body.ActualHeight),card).Y - card.BorderThickness.Bottom;
