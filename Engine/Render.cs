@@ -48,6 +48,32 @@ public partial class Processor
             (int)Math.Round(bytes * .008 / (last - first) * (count - 1) / count);
     }
 
+    // Shared by desktop preflight and execution, including jobs restored from disk.
+    public static void CheckJobInputs(Job j)
+    {
+        if (j.External != "") Check(File.Exists(j.External), "找不到外挂字幕文件，请重新选择。");
+        if (j.Mode == Mode.Split)
+        {
+            Check(j.Prefix.Length is > 0 and <= 64 && j.Prefix.All(c => char.IsLetterOrDigit(c) || c is '-' or '_'), "切片前缀仅可使用字母、数字、中文、短横线和下划线，最多 64 字");
+            if (j.Slice is Slice.HlsTs or Slice.HlsMp4) Check(j.Codec == "h264", "HLS 请使用 H.264");
+        }
+        if (j.Mode != Mode.Compose) return;
+        switch (j.Layout)
+        {
+            case Layout.Pip or Layout.Watermark or Layout.Audio:
+                Check(File.Exists(j.Extra), "请选择叠加素材或音频");
+                break;
+            case Layout.Text:
+                Check(!string.IsNullOrWhiteSpace(j.Extra), "请输入水印文字");
+                break;
+            case Layout.Intro:
+                Check(j.Extra != "" || j.EndClip != "", "请至少选择一个片头或片尾视频。");
+                Check(j.Extra == "" || File.Exists(j.Extra), "找不到片头视频，请重新选择。");
+                Check(j.EndClip == "" || File.Exists(j.EndClip), "找不到片尾视频，请重新选择。");
+                break;
+        }
+    }
+
     async Task Render(Job j, Source src, string dev, string dir, IProgress<Update>? progress, CancellationToken ct,
         Accelerator? gpu = null, Pipeline stage = Pipeline.Accelerated)
     {
@@ -59,9 +85,8 @@ public partial class Processor
         bool audioOnly = compose && j.Layout == Layout.Audio;
         bool text = compose && j.Layout == Layout.Text;
         bool mp4 = j.Slice == Slice.HlsMp4;
-        Check(!split || j.Prefix.Length is > 0 and <= 64 && j.Prefix.All(c => char.IsLetterOrDigit(c) || c is '-' or '_'), "切片前缀仅可使用字母、数字、中文、短横线和下划线，最多 64 字");
+        CheckJobInputs(j);
         string pattern = j.Prefix + "_%05d.";
-        Check(!hls || j.Codec == "h264", "HLS 请使用 H.264");
         Check(!j.Fast || (!compose && !j.Burn && (!trim || j.Crop == "")), "此操作需要重新编码，请关闭无损复制");
         var audio = join ? Array.Empty<Track>() : SelectTracks(src.Audio, j.Audio);
         var subs = SelectTracks(src.Subs, j.Subs);
@@ -91,10 +116,8 @@ public partial class Processor
             }).ToArray();
             joinSound = joinTracks.Any(t => t != null);
         }
-        if (overlay || audioOnly) Check(File.Exists(j.Extra), "请选择叠加素材或音频");
         if (text)
         {
-            Check(!string.IsNullOrWhiteSpace(j.Extra), "请输入水印文字");
             await File.WriteAllTextAsync(Path.Combine(dir, "label.txt"), j.Extra, ct);
         }
         string Esc(string path) => path.Replace('\\', '/').Replace(":", "\\:").Replace("'", "'\\\\\\''");

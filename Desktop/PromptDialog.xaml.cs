@@ -31,7 +31,7 @@ public partial class PromptDialog : Window
 
     internal sealed record ParameterSource(string Name, string Path, bool AllChecked)
     {
-        public string Lead => AllChecked ? "所有视频将使用" : "已勾选的视频将使用";
+        public string Lead => AllChecked ? "所有视频使用" : "已勾选的视频使用";
         public override string ToString() => $"{Lead} {Name} 的参数来设置。";
     }
 

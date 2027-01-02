@@ -235,6 +235,12 @@ public partial class MainWindow
     async Task<bool> CheckPendingCopies(IReadOnlyList<Asset> inputs, List<Job> pending)
     {
         if (!pending.Any(j => j.Fast)) return true;
+        int page = Nav.SelectedIndex;
+        var source = previewAsset;
+        string output = Output.Text;
+        object Key(Asset asset) => BatchKey(CurrentOptions(asset));
+        var selection = JobInputs(); // Application checks the source first, even when it is not row one.
+        var settings = inputs.Select(Key).ToArray();
         checkingCopies = true;
         UpdateSubmitActions();
         try
@@ -246,14 +252,20 @@ public partial class MainWindow
                 var asset = inputs[i];
                 var issue = await ReadCopyIssue(asset, job.Format, job.Audio);
                 if (closing || lifetime.IsCancellationRequested) return false;
+                if (importsActive != 0 || Nav.SelectedIndex != page || previewAsset != source ||
+                    Output.Text != output || !selection.SequenceEqual(assets.Where(a => a.Included)))
+                {
+                    Status.Text = "素材或输出设置已变化，请重新操作。";
+                    return false;
+                }
                 if (issue.Length > 0)
                 {
                     Status.Text = RateHint.Text = $"{asset.Name} · {issue}";
                     return false;
                 }
             }
-            if (inputs.SequenceEqual(JobInputs())) return true;
-            Status.Text = "勾选的素材已变化，请重新提交。";
+            if (settings.SequenceEqual(inputs.Select(Key))) return true;
+            Status.Text = "视频参数已变化，请重新操作。";
             return false;
         }
         finally

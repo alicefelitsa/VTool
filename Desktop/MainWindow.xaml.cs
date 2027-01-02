@@ -639,7 +639,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (checkingCopies) return;
+            if (checkingCopies || closing || BurningExisting && subtitles == null) return;
             if (assets.Count == 0) throw new ArgumentException("请先添加视频。");
             var inputs = JobInputs();
             if (inputs.Count == 0) { Status.Text = "请先勾选要处理的视频。"; return; }
@@ -655,7 +655,7 @@ public partial class MainWindow : Window
                 throw new ArgumentException(LayoutLabel.Text);
             SaveEditor();
             var options = inputs.Select(EditorOptions).ToArray();
-            if (!Grouped && options.Length > 1 && SettingsDiffer(options))
+            if (!Grouped && options.Length > 1 && SettingsDiffer(inputs, options))
             {
                 int current = inputs.IndexOf(previewAsset!);
                 int source = Math.Max(0, current);
@@ -675,7 +675,7 @@ public partial class MainWindow : Window
                 }
                 catch (ArgumentException ex)
                 {
-                    Status.Text = inputs.Count > 1 ? $"{asset.Name} · {ex.Message}" : ex.Message;
+                    Status.Text = !Grouped && inputs.Count > 1 ? $"{asset.Name} · {ex.Message}" : ex.Message;
                     if (BurningExisting)
                     {
                         SubtitleScope.Text = Status.Text;
@@ -692,7 +692,15 @@ public partial class MainWindow : Window
                 .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < pending.Count; i++)
                 if (repeated.Contains(pending[i].OutputName) && !string.IsNullOrWhiteSpace(options[i].Name))
-                    pending[i] = pending[i] with { OutputName = $"{pending[i].OutputName}_{i+1:D3}" };
+                {
+                    var name = $"{pending[i].OutputName}_{i+1:D3}";
+                    if (name.Length > 230)
+                    {
+                        Status.Text = $"{inputs[i].Name} · 自动编号后文件名过长，请缩短输出文件名。";
+                        return;
+                    }
+                    pending[i] = pending[i] with { OutputName = name };
+                }
             bool captions = editingCaptions;
             if (await CheckPendingCopies(inputs, pending))
                 SubmitJobs(pending.ToArray(), start, captions);
@@ -702,7 +710,8 @@ public partial class MainWindow : Window
 
     Job PrepareJob(Asset asset, IReadOnlyList<Asset> inputs, PageOptions p, IReadOnlyDictionary<Asset,string>? subtitles)
     {
-        var captions = editingCaptions && subtitles == null ? p.Speech : null;
+        if (!File.Exists(asset.Path)) throw new ArgumentException("找不到源视频，请重新添加。");
+        var captions = editingCaptions && !BurningExisting ? p.Speech : null;
         if (captions != null && !asset.Source.Audio.Skip(captions.Audio).Any())
             throw new ArgumentException("请重新选择识别音轨。");
         if (captions != null && captions.Output != CaptionOutput.Burn)
@@ -751,16 +760,25 @@ public partial class MainWindow : Window
             Fps = p.Fps == 0 ? 0 : int.Parse((string)Fps.Items[p.Fps]),
             Quality = p.Quality == AutoQuality ? 22 : QualityPresets.Levels[p.Quality],
             SplitSizePercent = split ? target : 0,
-            Heights = [fast ? 0 : p.Height], LimitToSource = true, Bitrate = rate, Fast = fast, Fallback = p.Fallback,
+            Heights = [fast || NativeHeight(asset, p, p.Height) ? 0 : p.Height], LimitToSource = true, Bitrate = rate, Fast = fast, Fallback = p.Fallback,
             Encrypt = hls && slice == Slice.HlsTs && p.Encrypt,
             Start = trim ? TrimTime(p.Start) : 0, End = trim ? TrimTime(p.End) : 0, Crop = trim ? p.Crop : "",
             Audio = audio, Subs = compose || editingCaptions ? "" : TrackRule(false,p.Subs,p.SubIds),
-            Burn = editingCaptions || !compose && p.Burn, External = compose || editingCaptions ? "" : p.External
+            Burn = editingCaptions ? !BurningExisting : !compose && p.Burn, External = compose || editingCaptions ? "" : p.External
         };
+        // Existing sidecars are attached only at submission. Applying parameters validates the encoder alone.
         if (subtitles != null) job = Processor.WithSubtitle(job, subtitles[asset], CaptionOutput.Burn);
+        Processor.CheckJobInputs(job);
         if (Grouped)
         {
-            foreach (var input in inputs) Processor.CheckContainer(job, input.Source);
+            foreach (var input in inputs)
+            {
+                if (!File.Exists(input.Path)) throw new ArgumentException($"找不到源视频 {input.Name}，请重新添加。");
+                try { Processor.CheckContainer(job, input.Source); }
+                catch (ArgumentException ex) { throw new ArgumentException($"{input.Name} · {ex.Message}", ex); }
+            }
+            int limit = Processor.CompositeHeightLimit(inputs.Select(a => a.Source.Video), layout);
+            if (job.Heights.Any(h => h > limit)) throw new ArgumentException("合成分辨率超出素材范围，请重新选择。");
         }
         else Processor.CheckContainer(job, asset.Source);
         if (split)
@@ -813,7 +831,8 @@ public partial class MainWindow : Window
     {
         if (closing) return;
         if (!running && !paused) batchFailed = false;
-        if ((!running && !paused) || scope == null) queueScope = scope;
+        // An explicit start while paused selects a fresh batch. Resume passes the existing scope back.
+        if (!running || paused || scope == null) queueScope = scope;
         else if (scope != queueScope) queueScope?.UnionWith(scope);
         paused = false; RefreshQueueBadge();
         if (running) return;

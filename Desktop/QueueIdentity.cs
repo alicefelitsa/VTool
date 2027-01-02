@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using VideoEngine;
@@ -17,6 +18,29 @@ public partial class MainWindow
         }
     }
 
+    static CaptionOptions? EffectiveSpeech(CaptionOptions? speech)
+    {
+        if (speech == null) return null;
+        if (speech.Text == CaptionText.Original) return speech with { Target = "", JapaneseModel = false };
+        return speech.Target != "zh" || speech.Language is not ("ja" or "auto")
+            ? speech with { JapaneseModel = false } : speech;
+    }
+
+    static string CropKey(string crop) => string.Join(",", crop.Split(',', '，').Select(s => s.Trim()));
+
+    static string SliceKey(Slice slice, string parameter)
+    {
+        if (slice == Slice.Chapter) return "";
+        if (slice == Slice.Count) return int.TryParse(parameter, out int count) ? count.ToString() : parameter.Trim();
+        static string Seconds(string s)
+        {
+            var culture = CultureInfo.InvariantCulture;
+            if (s.Contains(':') && TimeSpan.TryParse(s, culture, out var time)) return time.TotalSeconds.ToString(culture);
+            return double.TryParse(s, NumberStyles.Float, culture, out var value) ? value.ToString(culture) : s.Trim();
+        }
+        return slice == Slice.Times ? string.Join(",", parameter.Split(',', '，').Select(Seconds)) : Seconds(parameter);
+    }
+
     // Compare a projection only. Keep the actual job, including original spelling and order, intact.
     static string JobKey(Job job)
     {
@@ -27,6 +51,7 @@ public partial class MainWindow
         return JsonSerializer.Serialize(job with
         {
             Files = job.Files.Select(PathKey).ToArray(),
+            Captions = EffectiveSpeech(job.Captions),
             Output = PathKey(job.Output),
             OutputName = split ? "" : job.OutputName.ToUpperInvariant(),
             External = PathKey(job.External),
@@ -38,12 +63,12 @@ public partial class MainWindow
             Fallback = !job.Fast && job.Fallback,
             Codec = job.Fast ? "" : job.Codec,
             Fps = job.Fast ? 0 : job.Fps,
-            Crop = trim ? job.Crop.Replace('，', ',').Trim() : "",
+            Crop = trim ? CropKey(job.Crop) : "",
             Start = trim ? job.Start : 0,
             End = trim ? job.End : 0,
             Slice = split ? job.Slice : default,
             Prefix = split ? job.Prefix : "",
-            Parameter = split && job.Slice != Slice.Chapter ? job.Parameter.Trim() : "",
+            Parameter = split ? SliceKey(job.Slice, job.Parameter) : "",
             Layout = layout,
             Extra = layout switch
             {

@@ -340,6 +340,14 @@ public partial class Processor : IProcessor
                 end > job.Start && end <= source.Duration + .1, $"请检查 {Path.GetFileName(source.Path)} 的起止时间。");
         }
         bool hls = job.Mode == Mode.Split && job.Slice is Slice.HlsMp4 or Slice.HlsTs;
+        if (job.Mode == Mode.Split && job.Slice == Slice.Chapter)
+            Check(source.Chapters.Length > 0, "视频没有可用章节，请改用其他切片方式。");
+        if (job.Mode == Mode.Compose && job.Layout is Layout.Join or Layout.Intro)
+        {
+            if (source.Audio.Any()) Check(AudioCount(source, job.Audio) <= 1, "拼接仅支持每段一条音轨，请选择第一条或指定语言");
+        }
+        else if (job.Mode != Mode.Compose || job.Files.FirstOrDefault() == source.Path)
+            AudioCount(source, job.Audio); // Multi-view output takes audio only from its first source.
         if (hls && job.Fast) CheckHlsCopy(source, job.Audio, job.Burn);
         Check(!job.Fast || !job.Burn, "烧录字幕需要转码，请关闭无损复制。");
         bool generated = job.Captions?.Output == CaptionOutput.Burn;

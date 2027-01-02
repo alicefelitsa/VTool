@@ -92,13 +92,28 @@ public partial class MainWindow
         RefreshOptions();
     }
 
-    bool SettingsDiffer(IEnumerable<PageOptions> settings)
+    PageOptions CurrentOptions(Asset asset) => asset == previewAsset ? CapturePage() : EditorOptions(asset);
+
+    bool NativeHeight(Asset asset, PageOptions p, int height)
     {
-        using var it = settings.GetEnumerator();
-        if (!it.MoveNext()) return false;
-        var first = BatchKey(it.Current);
-        while (it.MoveNext())
-            if (!first.Equals(BatchKey(it.Current))) return true;
+        if (height == 0 || Grouped) return false;
+        try { return Processor.OutputHeightLimit(asset.Source.Video, mode, p.Crop) == height; }
+        catch (ArgumentException) { return false; } // Incomplete crop while editing.
+    }
+
+    bool SettingsDiffer(IReadOnlyList<Asset> inputs, PageOptions[] options)
+    {
+        // An applied 720p setting is shown as “原始” on a 720p source. Previewing it must
+        // not create a difference. Two original settings still follow their own sources.
+        int height = options.Select(p => p.Height).FirstOrDefault(h => h > 0);
+        object Key(int i)
+        {
+            var p = options[i];
+            return BatchKey(p.Height == 0 && NativeHeight(inputs[i], p, height) ? p with { Height = height } : p);
+        }
+        var first = Key(0);
+        for (int i = 1; i < inputs.Count; i++)
+            if (!first.Equals(Key(i))) return true;
         return false;
     }
 
@@ -109,8 +124,8 @@ public partial class MainWindow
         if (available)
         {
             // The editor is saved only when switching videos or submitting.
-            available = SettingsDiffer(assets.Where(a => a.Included)
-                .Select(a => a == previewAsset ? CapturePage() : EditorOptions(a)));
+            var inputs = JobInputs();
+            available = SettingsDiffer(inputs, inputs.Select(CurrentOptions).ToArray());
         }
         ShowIt(ApplyParameters, available);
         ApplyParameters.IsEnabled = available && previewAsset?.Included == true && !checkingCopies && importsActive == 0;
@@ -132,20 +147,13 @@ public partial class MainWindow
         var settings = CapturePage();
         var pending = new List<Job>();
         // Validate before writing any target. Existing sidecars are resolved separately at submission.
-        foreach (var item in inputs)
+        var ordered = targets.Prepend(source).ToArray();
+        foreach (var item in ordered)
         {
             try
             {
-                if (BurningExisting)
-                {
-                    if (settings.Height > Processor.OutputHeightLimit(item.Source.Video, mode, ""))
-                        throw new ArgumentException("输出分辨率超出原片范围，请重新选择。");
-                }
-                else
-                {
-                    var job = PrepareJob(item, inputs, settings, null);
-                    if (job.Fast) pending.Add(job);
-                }
+                var job = PrepareJob(item, inputs, settings, null);
+                pending.Add(job);
             }
             catch (ArgumentException ex)
             {
@@ -155,18 +163,7 @@ public partial class MainWindow
             }
         }
 
-        if (pending.Count > 0)
-        {
-            int page = Nav.SelectedIndex;
-            var key = BatchKey(settings);
-            if (!await CheckPendingCopies(inputs, pending)) return;
-            if (page != Nav.SelectedIndex || previewAsset != source || importsActive != 0 ||
-                !key.Equals(BatchKey(CapturePage())))
-            {
-                Status.Text = "当前视频或参数已变化，请重新应用。";
-                return;
-            }
-        }
+        if (!await CheckPendingCopies(ordered, pending)) return;
 
         var dialog = PromptDialog.ApplySettings(source.Name, source.Path, inputs.Count == assets.Count);
         dialog.Owner = this;
@@ -188,14 +185,8 @@ public partial class MainWindow
     // Compare active choices before resolving source-dependent dimensions, rates and subtitle files.
     object BatchKey(PageOptions p)
     {
-        var speech = editingCaptions && !BurningExisting ? p.Speech : null;
-        if (speech != null)
-        {
-            if (speech.Text == CaptionText.Original) speech = speech with { Target = "", JapaneseModel = false };
-            else if (speech.Target != "zh" || speech.Language is not ("ja" or "auto"))
-                speech = speech with { JapaneseModel = false };
-            if (speech.Output != CaptionOutput.Burn) return speech;
-        }
+        var speech = editingCaptions && !BurningExisting ? EffectiveSpeech(p.Speech) : null;
+        if (speech != null && speech.Output != CaptionOutput.Burn) return speech;
         bool compose = mode == Mode.Compose, split = mode == Mode.Split;
         bool fast = !editingCaptions && !compose && p.Fast;
         var layout = compose ? editorLayout : Layout.Join;
@@ -204,14 +195,15 @@ public partial class MainWindow
         var slice = hls ? (p.HlsFormat == 0 ? Slice.HlsTs : Slice.HlsMp4) : (Slice)p.SliceMode;
         string rate = fast || p.Target != 0 ? "" : p.Rate.Trim();
         string format = formats[fast ? p.CopyFormat : p.Format];
-        static string Number(string s) => double.TryParse(s, out var n) ? n.ToString() : s.Trim();
+        static string Integer(string s) => int.TryParse(s, out var n) ? n.ToString() : s.Trim();
+        static string Time(string s) => s == "" ? "0" : double.TryParse(s, out var n) ? n.ToString() : s.Trim();
         return new
         {
             speech, Name = OutputStem(p.Name, format, split).ToUpperInvariant(), Format = hls ? "" : format, fast,
             Encoder = fast ? null : new
             {
                 Codec = hls ? 0 : p.Codec, p.Device, p.Fallback, p.Height, p.Fps, p.Target,
-                Rate = Number(rate), Quality = p.Target == 0 && rate == "" ? p.Quality : 0
+                Rate = Integer(rate), Quality = p.Target == 0 && rate == "" ? p.Quality : 0
             },
             Audio = editingCaptions || layout == Layout.Audio ? null :
                 new { p.Audio, Ids = p.Audio == 5 ? string.Join(",", p.AudioIds) : "" },
@@ -220,16 +212,16 @@ public partial class MainWindow
             Split = !split ? null : new
             {
                 slice, Prefix = p.Prefix.Trim(), Encrypt = slice == Slice.HlsTs && p.Encrypt,
-                Parameter = slice == Slice.Chapter ? "" : slice == Slice.Times ? p.Parameter.Trim() : Number(hls ? p.Seconds : p.Parameter)
+                Parameter = SliceKey(slice, hls ? p.Seconds : p.Parameter)
             },
             Trim = mode != Mode.Trim ? null : new
             {
-                Start = Number(p.Start), End = Number(p.End), Crop = p.Crop.Replace('，', ',').Trim()
+                Start = Time(p.Start), End = Time(p.End), Crop = CropKey(p.Crop)
             },
             Mix = !compose ? null : new
             {
                 Extra = layout == Layout.Text ? p.Extra : PathKey(p.Extra), Tail = layout == Layout.Intro ? PathKey(p.Tail) : "",
-                Percent = overlay ? Number(p.Percent) : "", Position = overlay ? p.Position : 0
+                Percent = overlay ? Integer(p.Percent) : "", Position = overlay ? p.Position : 0
             }
         };
     }

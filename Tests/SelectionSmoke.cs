@@ -40,6 +40,42 @@ public partial class MainWindow
         var third = assets[2];
         Output.Text = folder;
         Check(!JobInputs().Any() && CheckAllFiles.IsChecked==false,"unchecked import");
+        // Check the actual row binding and tri-state header, independently of preview selection.
+        Files.ScrollIntoView(second);
+        UpdateLayout();
+        var row = (System.Windows.Controls.ListBoxItem)Files.ItemContainerGenerator.ContainerFromItem(second);
+        var presenter = (System.Windows.Controls.ContentPresenter)System.Windows.Media.VisualTreeHelper.GetChild(
+            System.Windows.Media.VisualTreeHelper.GetChild(row,0),0);
+        var box = (System.Windows.Controls.CheckBox)Files.ItemTemplate.FindName("IncludeFile",presenter);
+        void Toggle(System.Windows.Controls.CheckBox item) =>
+            ((System.Windows.Automation.Provider.IToggleProvider)new System.Windows.Automation.Peers.CheckBoxAutomationPeer(item)).Toggle();
+        Toggle(box);
+        Check(JobInputs().SequenceEqual([second]) && CheckAllFiles.IsChecked==null,"row click");
+        Toggle(CheckAllFiles);
+        Check(JobInputs().SequenceEqual(assets) && CheckAllFiles.IsChecked==true,"partial to all");
+        Toggle(CheckAllFiles);
+        Check(!JobInputs().Any() && box.IsChecked==false && !AddQueueButton.IsEnabled,"all to none");
+        Files.SelectedItem=first;
+        var missed = new List<string>();
+        void Reject(PageOptions p, string reason)
+        {
+            try { PrepareJob(second, [first,second], p, null); missed.Add(reason); }
+            catch (ArgumentException) { }
+        }
+        Reject(new() { Audio=5, AudioIds=[99] }, "audio");
+        Reject(new() { External=Path.Combine(folder,"absent.srt") }, "external");
+        Nav.SelectedIndex=1;
+        Reject(new() { Prefix="bad/name" }, "prefix");
+        Reject(new() { SliceType=1, SliceMode=(int)Slice.Chapter }, "empty chapters");
+        Nav.SelectedIndex=3;
+        foreach (var layout in new[] { Layout.Text, Layout.Audio, Layout.Intro, Layout.Pip, Layout.Watermark })
+        {
+            LayoutMode.SelectedIndex=(int)layout;
+            Reject(new(),layout.ToString());
+        }
+        LayoutMode.SelectedIndex=(int)Layout.Join;
+        Nav.SelectedIndex=0;
+        Check(missed.Count==0,"invalid inputs accepted: "+string.Join(",",missed));
         var initialWidth = Width;
         var initialHeight = Height;
         for (int i=3; i<100; i++) assets.Add(new Asset(first.Source));
@@ -115,7 +151,7 @@ public partial class MainWindow
                 Check(Equals(dialog.ConfirmButton.Content,start ? "开始处理" : "加入队列"), "submit label");
                 var source = previewAsset?.Included == true ? previewAsset : JobInputs().First();
                 bool allChecked = JobInputs().Count==assets.Count;
-                string lead = allChecked ? "所有视频将使用" : "已勾选的视频将使用";
+                string lead = allChecked ? "所有视频使用" : "已勾选的视频使用";
                 Check(Equals(dialog.UseShared.Content,new PromptDialog.ParameterSource(source.Name,source.Path,allChecked)) &&
                     System.Windows.Automation.AutomationProperties.GetName(dialog.UseShared)==$"{lead} {source.Name} 的参数来设置。" &&
                     dialog.UseShared.ActualHeight <= dialog.UseIndividual.ActualHeight + 2 &&
@@ -174,7 +210,51 @@ public partial class MainWindow
         queue.Clear();
         var sample = new PageOptions { Audio=5, AudioIds=[1,2], Rate="4200" };
         Check(BatchKey(sample).Equals(BatchKey(sample with { AudioIds=[1,2], Quality=3, Seconds="9" })) &&
-            !BatchKey(sample).Equals(BatchKey(sample with { AudioIds=[1] })), "active fields only");
+            !BatchKey(sample).Equals(BatchKey(sample with { AudioIds=[1] })) &&
+            !BatchKey(sample).Equals(BatchKey(sample with { Rate="4200.0" })), "active fields only");
+        var split = new Job { Files=[first.Path], Output=folder, Mode=Mode.Split, Slice=Slice.HlsTs };
+        Check(JobKey(split)==JobKey(split with { Parameter="00:00:06.0" }) &&
+            JobKey(split)!=JobKey(split with { Parameter="7" }), "same duration, different spelling");
+        var originalOnly = new CaptionOptions(Text:CaptionText.Original);
+        var speech = new Job { Files=[first.Path], Output=folder, Captions=originalOnly };
+        Check(JobKey(speech)==JobKey(speech with { Captions=originalOnly with { Target="en", JapaneseModel=false } }) &&
+            JobKey(speech)!=JobKey(speech with { Captions=new CaptionOptions() }), "ignore inactive translation fields");
+        second.Settings[EditorKey]=new PageOptions { Audio=5, AudioIds=[99] };
+        await EnqueueVideo(false);
+        Check(queue.Count==0 && Status.Text.Contains(second.Name),"invalid off-screen audio blocks entire batch");
+        second.Settings.Remove(EditorKey);
+        ExportName.Text=new string('x',230);
+        second.Settings[EditorKey]=CapturePage();
+        await EnqueueVideo(false);
+        Check(queue.Count==0 && Status.Text.Contains("自动编号"),"validate numbered output names");
+        ExportName.Text="";
+        second.Settings.Remove(EditorKey);
+        Resolutions.Single(r=>(int)r.Tag==720).IsChecked=true;
+        Quality.SelectedIndex=1;
+        Apply(true);
+        int synced=prompts;
+        await EnqueueVideo(false);
+        Files.SelectedItem=second;
+        await CheckAction(false,"720p target displayed as original");
+        await EnqueueVideo(false);
+        Check(prompts==synced && queue.Count==2 && queue[0].Job.Heights.Single()==720 &&
+            queue[1].Job.Heights.Single()==0,"preview cannot change jobs or trigger duplicate submission");
+        queue.Clear();
+        ResetPage(this,new());
+        Files.SelectedItem=first;
+        ResetPage(this,new());
+        Nav.SelectedIndex=CaptionTab;
+        ExistingMode.IsChecked=true;
+        Files.SelectedItem=second;
+        ExportName.Text="CON";
+        int rejectedBefore=rejected;
+        var beforeInvalid=EditorOptions(first);
+        Apply(true);
+        Check(rejected==rejectedBefore+1 && EditorOptions(first)==beforeInvalid,"existing burn output checked before applying");
+        ExportName.Text="";
+        GenerateMode.IsChecked=true;
+        Files.SelectedItem=first;
+        Nav.SelectedIndex=0;
         foreach (int tab in new[] { 0, 1, 2, 3, CaptionTab })
         {
             Nav.SelectedIndex = tab;
@@ -262,6 +342,19 @@ public partial class MainWindow
                 Check(Fast.IsEnabled, "copy available");
                 Fast.IsChecked=true;
                 third.CopyResults.Clear();
+                var stale=Submit();
+                Check(checkingCopies && !StartButton.IsEnabled,"checking shared copy");
+                ExportName.Text="Changed";
+                await stale;
+                Check(queue.Count==0 && !checkingCopies,"edited during probe");
+                ExportName.Text="A";
+                third.CopyResults.Clear();
+                stale=Submit();
+                CheckFiles([first]);
+                await stale;
+                Check(queue.Count==0 && !checkingCopies,"unchecked during probe");
+                CheckFiles([first,third]);
+                third.CopyResults.Clear();
                 await Submit();
                 Check(queue.Count==2 && queue.All(e=>e.Job.Fast) && third.CopyResults.Count>0 &&
                     !EditorOptions(third).Fast, "one-time copy probe");
@@ -274,7 +367,7 @@ public partial class MainWindow
                 ToggleAllFiles(this,new());
                 Check(CheckAllFiles.IsChecked==true,"select all");
                 Apply(true);
-                Check(rejected==1 && EditorOptions(third).Crop=="" && EditorOptions(second).Crop=="","reject entire copy");
+                Check(rejected==rejectedBefore+2 && EditorOptions(third).Crop=="" && EditorOptions(second).Crop=="","reject entire copy");
                 await Submit();
                 Check(queue.Count==0 && Status.Text.Contains(second.Name) && EditorOptions(second).Crop=="","reject incompatible share");
                 ToggleAllFiles(this,new());
@@ -346,6 +439,8 @@ public partial class MainWindow
         CheckFiles([second]);
         Enqueue(AddQueueButton,new());
         capture("selection");
+        paused=true; // A paused “start all” must not pull unrelated tasks into an explicit start.
+        queueScope=null;
         Enqueue(StartButton,new());
         for(int i=0; running && i<600; i++) await Task.Delay(100);
         Check(queue.Count==2 && queue[0].State=="等待中" && queue[1].State=="已完成" &&

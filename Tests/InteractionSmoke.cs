@@ -299,10 +299,12 @@ public partial class MainWindow
                 !Encrypt.IsVisible && FormatRow.IsVisible && Fast.IsVisible,"slice options "+i);
             Enqueue(AddQueueButton,new());
             var job=queue.Last().Job;
-            Check(job.Slice==(Slice)i && job.Parameter=="2" && !job.Encrypt,"file snapshot "+i);
+            if (i==(int)Slice.Chapter && first.Source.Chapters.Length==0)
+                Check(queue.Count==6 && Status.Text.Contains("章节"), "reject missing chapters");
+            else Check(job.Slice==(Slice)i && job.Parameter=="2" && !job.Encrypt,"file snapshot "+i);
         }
         SliceType.SelectedIndex=0;
-        Check(queue.Count==7 && HlsSeconds.Text=="4" && SelectedSlice==Slice.HlsMp4,"separate slice parameters");
+        Check(queue.Count==(first.Source.Chapters.Length==0 ? 6 : 7) && HlsSeconds.Text=="4" && SelectedSlice==Slice.HlsMp4,"separate slice parameters");
         ClearQueueIfConfirmed(_=>true);
         Nav.SelectedIndex=3;
         for(int i=0;i<9;i++){
