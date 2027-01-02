@@ -169,6 +169,7 @@ public partial class MainWindow
 
     void RefreshCaptionOutput()
     {
+        StartCaptions.Content = new TaskPage(CaptionTab, BurningExisting).StartLabel;
         var mode = (CaptionOutput)CaptionFormat.SelectedIndex;
         ShowIt(ExistingPanel, BurningExisting);
         ShowIt(RecognitionPanel, !BurningExisting);
@@ -247,10 +248,10 @@ public partial class MainWindow
             {
                 var matches = await RefreshSubtitleFile(submitting: true);
                 if (matches == null) return;
-                await EnqueueVideo(sender == StartCaptions, subtitles: matches);
+                await EnqueueVideo(sender == StartCaptions, subtitles: matches, captions: true);
                 return;
             }
-            await EnqueueVideo(sender == StartCaptions);
+            await EnqueueVideo(sender == StartCaptions, captions: true);
         }
         catch (Exception ex) { Error(ex); }
     }

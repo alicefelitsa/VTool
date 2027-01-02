@@ -17,7 +17,7 @@ public partial class MainWindow
         playTone = _ => {};
         var source = assets.Single().Source;
         var older = new Job { Files = [source.Path], Output = Path.Combine(folder,"other"), Fast = true };
-        SubmitJobs([older], false);
+        SubmitJobs([older], false, CurrentPage);
         Nav.SelectedIndex = CaptionTab;
         ExistingMode.IsChecked = true;
         Output.Text = Path.Combine(folder,"out");
@@ -76,7 +76,7 @@ public partial class MainWindow
             Parameter = "3", Quality = 25, Output = Path.Combine(folder, "hls") };
         int expected = Processor.ExampleKbps(source.Video.Height, split.Quality);
         Nav.SelectedIndex = (int)Mode.Split;
-        SubmitJobs([split], true);
+        SubmitJobs([split], true, CurrentPage);
         var slice = queue.Last();
         bool target = false, copy = false;
         slice.PropertyChanged += (_, _) => target |= slice.Rates is { Average: > 0 } r && r.Target == expected
@@ -85,12 +85,13 @@ public partial class MainWindow
         var last = split with { Fast = true, Bitrate = 0, Output = Path.Combine(folder,"direct") };
         Nav.SelectedIndex = (int)Mode.Split;
         Check(StartButton.IsEnabled, "运行中切片启动");
-        SubmitJobs([last], true);
+        SubmitJobs([last], true, CurrentPage);
         Pause(this, new());
         await Drain();
         Check(paused && target && slice.State == "已完成" && queue.Last().State == "等待中" &&
             queue[0].State == "等待中", "切片追加与暂停 " + slice.Info);
-        SubmitJobs([older with { Output = Path.Combine(folder,"paused") }], false);
+        Nav.SelectedIndex = (int)Mode.Encode;
+        SubmitJobs([older with { Output = Path.Combine(folder,"paused") }], false, CurrentPage);
         Check(paused && !running && queue.Last().StateLabel.EndsWith("已暂停"), "暂停时追加");
         Pause(this, new());
         Check(running && RunAllButton.IsEnabled, "恢复后允许启动全部");

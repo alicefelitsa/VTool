@@ -264,7 +264,7 @@
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
           <UniformGrid Columns="2">
             <Button x:Name="AddQueueButton" Margin="0,0,5,0" Content="加入队列" Tag="&#xE710;" Style="{StaticResource BlueAction}" Click="Enqueue" />
-            <Button x:Name="StartButton" Content="开始处理" Click="Enqueue" Tag="&#xE768;" Style="{StaticResource RunAction}" Margin="5,0,0,0" />
+            <Button x:Name="StartButton" Click="Enqueue" Tag="&#xE768;" Style="{StaticResource RunAction}" Margin="5,0,0,0" />
           </UniformGrid>
         </StackPanel>
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -481,7 +481,7 @@
       <DockPanel>
         <UniformGrid DockPanel.Dock="Bottom" Columns="2" Margin="0,12,0,0">
           <Button x:Name="AddCaptions" Margin="0,0,5,0" Content="加入队列" Tag="&#xE710;" Style="{StaticResource BlueAction}" Click="QueueCaptions"/>
-          <Button x:Name="StartCaptions" Margin="5,0,0,0" Content="开始处理" Tag="&#xE768;" Style="{StaticResource RunAction}" Click="QueueCaptions"/>
+          <Button x:Name="StartCaptions" Margin="5,0,0,0" Tag="&#xE768;" Style="{StaticResource RunAction}" Click="QueueCaptions"/>
         </UniformGrid>
         <ScrollViewer x:Name="CaptionScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="0,0,4,0">

@@ -154,7 +154,7 @@ public partial class MainWindow
                 prompts++;
                 Check(dialog.BatchOptions.IsVisible && dialog.UseIndividual.IsChecked == true &&
                     dialog.UseShared.IsChecked == false && dialog.ConfirmButton.IsDefault, "default " + dialog.Details.Text);
-                Check(Equals(dialog.ConfirmButton.Content,start ? "开始处理" : "加入队列"), "submit label");
+                Check(Equals(dialog.ConfirmButton.Content,start ? CurrentPage.StartLabel : "加入队列"), "submit label");
                 var source = previewAsset?.Included == true ? previewAsset : JobInputs().First();
                 bool allChecked = JobInputs().Count==assets.Count;
                 string lead = allChecked ? "所有视频使用" : "已勾选的视频使用";

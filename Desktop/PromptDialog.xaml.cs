@@ -45,10 +45,10 @@ public partial class PromptDialog : Window
         return dialog;
     }
 
-    internal static PromptDialog Batch(int count, string source, string path, bool allChecked, bool start)
+    internal static PromptDialog Batch(int count, string source, string path, bool allChecked, string action)
     {
         var dialog = new PromptDialog("请选择批量处理方式", $"已勾选 {count} 个视频，处理参数不一致。",
-            start ? "开始处理" : "加入队列", "\uE8FD", false) { Width = 414 };
+            action, "\uE8FD", false) { Width = 414 };
         dialog.BatchOptions.Visibility = Visibility.Visible;
         var parameters = new ParameterSource(source, path, allChecked);
         dialog.UseShared.Content = parameters;

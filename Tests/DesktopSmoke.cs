@@ -120,6 +120,13 @@ public partial class MainWindow
             string folder=Storage.Home;
             void Capture(string name) => CaptureWindow(this,Path.Combine(folder,name+".png"));
             try{
+                if (Environment.GetEnvironmentVariable("VTOOL_TASK_PAGE_TEST") is string samples)
+                {
+                    await TaskPageSmoke(samples,folder);
+                    File.WriteAllText(Path.Combine(folder,"result.txt"),"PASS task page, batch, queue drop, HLS and submission guards");
+                    Close();
+                    return;
+                }
                 if (Environment.GetEnvironmentVariable("VTOOL_IMPORT_TEST") == "1")
                 {
                     await ImportSmoke(folder);

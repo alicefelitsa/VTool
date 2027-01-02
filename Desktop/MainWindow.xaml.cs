@@ -68,6 +68,30 @@ public partial class MainWindow : Window
     readonly Dictionary<string, string[]> support = [];
     string[] available = ["auto", "cpu"];
     Mode mode;
+    // The queue hides the editor without changing its mode. AI subtitles also
+    // use Mode.Encode internally, so keep their page identity separate.
+    int EditorTab => editingCaptions ? CaptionTab : (int)mode;
+    readonly record struct TaskPage(int Tab, bool Existing)
+    {
+        public string StartLabel => Tab switch
+        {
+            (int)Mode.Encode => "开始转码",
+            (int)Mode.Split => "开始切片",
+            (int)Mode.Trim => "开始裁剪",
+            (int)Mode.Compose => "开始合成",
+            CaptionTab => Existing ? "开始烧录字幕" : "开始生成字幕",
+            _ => throw new ArgumentOutOfRangeException(nameof(Tab))
+        };
+
+        public bool Matches(Job job) => Tab == CaptionTab
+            ? job.Mode == Mode.Encode && (Existing
+                ? job.Captions == null && job.Burn && job.External.Length > 0
+                : job.Captions != null)
+            : job.Captions == null && (int)job.Mode == Tab;
+    }
+    TaskPage CurrentPage => new(Nav.SelectedIndex, BurningExisting);
+    bool IsCurrentEditor(TaskPage page) => page.Tab is >= 0 and < QueueTab && page == CurrentPage &&
+        page.Tab == EditorTab && (!editingCaptions || mode == Mode.Encode);
     const string Videos = "视频文件|*.mp4;*.mkv;*.mov;*.ts;*.m2ts;*.avi;*.webm;*.flv;*.m4v;*.mpg;*.mpeg;*.wmv;*.3gp;*.m3u8|所有文件|*.*";
     static string Time(double sec) => TaskEstimate.Duration(Math.Floor(Math.Max(0, sec)));
     static void ShowIt(UIElement e, bool visible) => e.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -285,6 +309,7 @@ public partial class MainWindow : Window
         ShowIt(CaptionPanel, n == CaptionTab);
         if (n == QueueTab) { if (player.IsPlaying) player.Pause(); return; }
         bool captions = n == CaptionTab;
+        if (!captions) StartButton.Content = CurrentPage.StartLabel;
         var nextMode = captions ? Mode.Encode : (Mode)n;
         if (editingCaptions != captions || mode != nextMode)
         {
@@ -411,7 +436,7 @@ public partial class MainWindow : Window
     }
     async Task Import(string[] paths, bool restoring = false)
     {
-        if (Nav.SelectedIndex == QueueTab) Nav.SelectedIndex = 0;
+        if (Nav.SelectedIndex == QueueTab) Nav.SelectedIndex = EditorTab;
         bool unique = !restoring && (Nav.SelectedIndex == CaptionTab || mode != Mode.Compose);
         var failures = new List<string>();
         int skipped = 0, recovered = 0;
@@ -671,11 +696,19 @@ public partial class MainWindow : Window
         PromptDialog.Notice(this, "任务未加入队列", message);
     }
 
-    async Task EnqueueVideo(bool start, IReadOnlyDictionary<Asset, string>? subtitles = null)
+    const string PageMismatch = "当前页面与任务类型不一致，请重新选择左侧功能，确认设置后再提交。";
+
+    async Task EnqueueVideo(bool start, IReadOnlyDictionary<Asset, string>? subtitles = null, bool captions = false)
     {
         try
         {
-            if (checkingCopies || closing || BurningExisting && subtitles == null) return;
+            if (checkingCopies || closing) return;
+            var page = CurrentPage;
+            if (!IsCurrentEditor(page) || captions != editingCaptions || page.Existing != (subtitles != null))
+            {
+                SubmissionBlocked(PageMismatch);
+                return;
+            }
             if (assets.Count == 0) { SubmissionBlocked("请先添加视频。"); return; }
             var inputs = JobInputs();
             if (inputs.Count == 0) { Status.Text = "请先勾选要处理的视频。"; return; }
@@ -695,9 +728,11 @@ public partial class MainWindow : Window
             {
                 int current = inputs.IndexOf(previewAsset!);
                 int source = Math.Max(0, current);
-                var dialog = PromptDialog.Batch(inputs.Count, inputs[source].Name, inputs[source].Path, inputs.Count == assets.Count, start);
+                var dialog = PromptDialog.Batch(inputs.Count, inputs[source].Name, inputs[source].Path,
+                    inputs.Count == assets.Count, start ? page.StartLabel : "加入队列");
                 dialog.Owner = this;
                 if (dialog.ShowDialog() != true || closing) return;
+                if (!IsCurrentEditor(page)) { SubmissionBlocked(PageMismatch); return; }
                 if (dialog.UseShared.IsChecked == true) options = SharedOptions(inputs, inputs[source], options[source]);
             }
             var pending = new List<Job>();
@@ -739,9 +774,8 @@ public partial class MainWindow : Window
                     }
                     pending[i] = pending[i] with { OutputName = name };
                 }
-            bool captions = editingCaptions;
             if (await CheckPendingCopies(inputs, pending))
-                SubmitJobs(pending.ToArray(), start, captions);
+                SubmitJobs(pending.ToArray(), start, page);
             else SubmissionBlocked(Status.Text);
         }
         catch (ArgumentException ex) { SubmissionBlocked(ex.Message); }
@@ -826,8 +860,15 @@ public partial class MainWindow : Window
         return job;
     }
 
-    void SubmitJobs(Job[] pending, bool start, bool captions = false)
+    void SubmitJobs(Job[] pending, bool start, TaskPage page)
     {
+        // Check the entire batch after asynchronous probes, before any queue mutation.
+        if (closing || lifetime.IsCancellationRequested) return;
+        if (!IsCurrentEditor(page) || !pending.All(page.Matches))
+        {
+            SubmissionBlocked(PageMismatch);
+            return;
+        }
         var keys = ActiveJobKeys();
         var additions = pending.Where(item => keys.Add(JobKey(item))).ToArray();
         var byPath = new Dictionary<string, Asset>(StringComparer.Ordinal);
@@ -851,7 +892,7 @@ public partial class MainWindow : Window
         Status.Text = additions.Length == 0 ? "任务已在队列中，无需重复添加。" :
             $"已加入 {additions.Length} 项" + (skipped > 0 ? $"，已跳过 {skipped} 项重复任务" :
             $"   ·   {queue.Count(q => q.State == "等待中")} 项等待处理");
-        if (!captions) ConfirmAdded(additions.Length, skipped > 0 && start ? Status.Text : "");
+        if (page.Tab != CaptionTab) ConfirmAdded(additions.Length, skipped > 0 && start ? Status.Text : "");
         if (start)
         {
             var scope = pending.Select(JobKey).ToHashSet(StringComparer.Ordinal);

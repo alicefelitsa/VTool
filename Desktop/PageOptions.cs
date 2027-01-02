@@ -171,6 +171,8 @@ public partial class MainWindow
     async Task ApplyToChecked()
     {
         if (Grouped || previewAsset is not { Included: true } source || importsActive != 0 || checkingCopies) return;
+        var page = CurrentPage;
+        if (!IsCurrentEditor(page)) { PromptDialog.Notice(this, "无法应用当前视频参数", PageMismatch); return; }
         var inputs = JobInputs();
         var targets = inputs.Where(item => item != source).ToArray();
         if (targets.Length == 0) return;
@@ -209,6 +211,7 @@ public partial class MainWindow
         var dialog = PromptDialog.ApplySettings(source.Name, source.Path, inputs.Count == assets.Count);
         dialog.Owner = this;
         if (dialog.ShowDialog() != true || closing) return;
+        if (!IsCurrentEditor(page)) { PromptDialog.Notice(this, "无法应用当前视频参数", PageMismatch); return; }
         foreach (var (target, applied) in targets.Zip(shared.Skip(1)))
         {
             // Keep the other AI workflow's hidden fields and each file's subtitle association.
