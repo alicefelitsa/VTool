@@ -35,10 +35,10 @@ public partial class PromptDialog : Window
         public override string ToString() => $"{Lead} {Name} 的参数来设置。";
     }
 
-    internal void ShowHeightNotice(int height, int smaller)
+    internal void ShowHeightNotice(string? notice)
     {
-        if (smaller == 0) return;
-        HeightNotice.Text = $"共用 {height}p 时，{smaller} 个较小的视频保留原尺寸。";
+        if (notice == null) return;
+        HeightNotice.Text = notice;
         HeightNotice.Visibility = Visibility.Visible;
     }
 

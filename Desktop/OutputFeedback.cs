@@ -287,6 +287,25 @@ public partial class MainWindow
     }
 
     bool updatingHeights;
+    RadioButton? referenceSize;
+
+    void SelectHeight(int height)
+    {
+        // A batch reference may have a height outside the standard presets.
+        var choice = Resolutions.SingleOrDefault(c => (int)c.Tag == height);
+        if (referenceSize != null && choice != referenceSize)
+        {
+            Sizes.Children.Remove(referenceSize);
+            referenceSize = null;
+        }
+        if (choice == null)
+        {
+            choice = referenceSize = new RadioButton { Tag = height, Content = $"{height}p" };
+            int index = 1 + Resolutions.Count(c => (int)c.Tag > height);
+            Sizes.Children.Insert(index, choice);
+        }
+        choice.IsChecked = true;
+    }
 
     void UpdateHeightChoices()
     {
@@ -342,7 +361,7 @@ public partial class MainWindow
         original.ToolTip = mixed ? string.Join("、", dimensions) : null;
         ShowIt(OriginalSizesHint, mixed);
         OriginalSizesHint.Text = mixed
-            ? "原始按各片输出：" + string.Join("、", dimensions.Take(3)) +
+            ? "各片原始尺寸：" + string.Join("、", dimensions.Take(3)) +
               (dimensions.Count > 3 ? $" 等 {dimensions.Count} 种" : "")
             : "";
         OriginalSizesHint.ToolTip = original.ToolTip;

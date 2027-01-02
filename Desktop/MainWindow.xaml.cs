@@ -668,9 +668,9 @@ public partial class MainWindow : Window
             {
                 int current = inputs.IndexOf(previewAsset!);
                 int source = Math.Max(0, current);
-                var shared = SharedOptions(inputs, options[source], out int smaller);
+                var shared = SharedOptions(inputs, inputs[source], options[source], out var notice);
                 var dialog = PromptDialog.Batch(inputs.Count, inputs[source].Name, inputs[source].Path, inputs.Count == assets.Count, start);
-                dialog.ShowHeightNotice(options[source].Height, smaller);
+                dialog.ShowHeightNotice(notice);
                 dialog.Owner = this;
                 if (dialog.ShowDialog() != true || closing) return;
                 if (dialog.UseShared.IsChecked == true) options = shared;

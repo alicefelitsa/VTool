@@ -101,20 +101,32 @@ public partial class MainWindow
         catch (ArgumentException) { return null; } // PrepareJob reports invalid crops at submission.
     }
 
-    PageOptions[] SharedOptions(IReadOnlyList<Asset> inputs, PageOptions source, out int smaller)
+    int ReferenceHeight(Asset reference, PageOptions source)
+    {
+        if (Grouped || (editingCaptions
+            ? !BurningExisting && source.Speech.Output != CaptionOutput.Burn
+            : mode != Mode.Compose && source.Fast)) return 0;
+        return source.Height > 0 ? source.Height : HeightLimit(reference, source) ?? 0;
+    }
+
+    PageOptions[] SharedOptions(IReadOnlyList<Asset> inputs, Asset reference, PageOptions source, out string? notice)
     {
         var options = new PageOptions[inputs.Count];
-        bool resize = source.Height > 0 && (editingCaptions
-            ? BurningExisting || source.Speech.Output == CaptionOutput.Burn
-            : mode == Mode.Compose || !source.Fast);
-        smaller = 0;
+        int height = ReferenceHeight(reference, source);
+        int smaller = 0, scaled = 0;
         for (int i = 0; i < inputs.Count; i++)
         {
             // Use the shared crop, not the target video's previous edit.
-            int? limit = resize ? HeightLimit(inputs[i], source) : null;
-            if (limit < source.Height) smaller++;
-            options[i] = limit <= source.Height ? source with { Height = 0 } : source;
+            options[i] = source;
+            if (height == 0 || HeightLimit(inputs[i], source) is not int limit) continue;
+            if (limit < height) smaller++;
+            if (limit > height) scaled++;
+            int output = limit > height ? height : 0;
+            if (output != source.Height) options[i] = source with { Height = output };
         }
+        notice = source.Height == 0 && scaled > 0
+            ? $"共用参数时，{scaled} 个视频等比缩至 {height}p，其余保持原尺寸。"
+            : source.Height > 0 && smaller > 0 ? $"共用 {height}p 时，{smaller} 个较小的视频保留原尺寸。" : null;
         return options;
     }
 
@@ -141,7 +153,16 @@ public partial class MainWindow
         {
             // The editor is saved only when switching videos or submitting.
             var inputs = JobInputs();
-            available = SettingsDiffer(inputs, inputs.Select(CurrentOptions).ToArray());
+            var options = inputs.Select(CurrentOptions).ToArray();
+            available = SettingsDiffer(inputs, options);
+            // Equal presets can still give different results when the current original is smaller.
+            int index = inputs.IndexOf(previewAsset!);
+            if (!available && index >= 0 && options[index].Height == 0)
+            {
+                int cap = ReferenceHeight(inputs[index], options[index]);
+                available = cap > 0 && inputs.Where((a,i) => options[i].Height == 0
+                    ? HeightLimit(a, options[i]) > cap : options[i].Height > cap).Any();
+            }
         }
         ShowIt(ApplyParameters, available);
         ApplyParameters.IsEnabled = available && previewAsset?.Included == true && !checkingCopies && importsActive == 0;
@@ -169,7 +190,7 @@ public partial class MainWindow
         var pending = new List<Job>();
         // Validate before writing any target. Existing sidecars are resolved separately at submission.
         var ordered = targets.Prepend(source).ToArray();
-        var shared = SharedOptions(ordered, settings, out int smaller);
+        var shared = SharedOptions(ordered, source, settings, out var notice);
         foreach (var (item, options) in ordered.Zip(shared))
         {
             try
@@ -192,7 +213,7 @@ public partial class MainWindow
         }
 
         var dialog = PromptDialog.ApplySettings(source.Name, source.Path, inputs.Count == assets.Count);
-        dialog.ShowHeightNotice(settings.Height, smaller);
+        dialog.ShowHeightNotice(notice);
         dialog.Owner = this;
         if (dialog.ShowDialog() != true || closing) return;
         foreach (var (target, applied) in targets.Zip(shared.Skip(1)))
@@ -318,7 +339,7 @@ public partial class MainWindow
             NameHint.Text=$"留空使用「原名_{suffix}」，批量同名自动编号。";
             Format.SelectedIndex=CopyFormat.SelectedIndex=p.Fast ? p.CopyFormat : p.Format;
             Codec.SelectedIndex=p.Codec; QualityId=p.Quality; Fps.SelectedIndex=p.Fps;
-            Resolutions.Single(c => (int)c.Tag == p.Height).IsChecked = true;
+            SelectHeight(p.Height);
             Fast.IsChecked=p.Fast; Fallback.IsChecked=p.Fallback;
             SizeTarget.SelectedIndex=p.Target; Bitrate.Text=p.Rate;
             AudioRule.SelectedIndex=p.Audio; SubRule.SelectedIndex=p.Subs;

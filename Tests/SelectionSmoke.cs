@@ -117,24 +117,24 @@ public partial class MainWindow
         }
         bool? share = false;
         bool start = false;
-        bool mixedSizes = false;
+        string? expectedNotice = null;
         timer.Tick += (_,_) =>
         {
             var dialog = OwnedWindows.OfType<PromptDialog>().FirstOrDefault(d => d.IsVisible);
             if (dialog == null || dialog.Title=="任务未加入队列") return;
             try
             {
-                if (mixedSizes)
+                if (expectedNotice != null)
                 {
-                    Check(dialog.HeightNotice.IsVisible && dialog.HeightNotice.Text.Contains("720p 时，1 个"),"height notice");
-                    CaptureWindow(dialog, Path.Combine(folder,dialog.ApplyScope.IsVisible?"mixed-apply.png":"mixed-choice.png"));
+                    Check(dialog.HeightNotice.IsVisible && dialog.HeightNotice.Text.Contains(expectedNotice),"height notice");
+                    CaptureWindow(dialog, Path.Combine(folder,$"mixed-{confirmations}-{prompts}.png"));
                 }
                 if (dialog.ApplyScope.IsVisible)
                 {
                     confirmations++;
                     bool all = JobInputs().Count==assets.Count;
                     confirmationHeight ??= dialog.ActualHeight;
-                    Check((mixedSizes ? dialog.ActualHeight<250 : dialog.ActualHeight==confirmationHeight && dialog.ActualHeight<210) &&
+                    Check((dialog.HeightNotice.IsVisible ? dialog.ActualHeight<250 : dialog.ActualHeight==confirmationHeight && dialog.ActualHeight<210) &&
                         Equals(dialog.ApplyScope.Content,new PromptDialog.ParameterSource(previewAsset!.Name,previewAsset.Path,all)) &&
                         dialog.Details.Text=="将覆盖下列视频在本页的设置。已加入队列的任务不受影响。" &&
                         Equals(dialog.ConfirmButton.Content,"确认应用") && !dialog.ConfirmButton.IsDefault,"apply scope");
@@ -267,18 +267,21 @@ public partial class MainWindow
             Nav.SelectedIndex = tab;
             if (tab == 3) LayoutMode.SelectedIndex = (int)Layout.Text;
             var hd = new PageOptions { Height=1080, Speech=new CaptionOptions(Output:CaptionOutput.Burn) };
-            var adjusted = SharedOptions([first,second], hd, out int smaller);
-            Check(smaller==1 && adjusted.All(p=>p.Height==0),"equal and smaller heights "+tab);
+            var adjusted = SharedOptions([first,second], first, hd, out var notice);
+            Check(notice!=null && adjusted.All(p=>p.Height==0),"equal and smaller heights "+tab);
+            var native = hd with { Height=0 };
+            adjusted = SharedOptions([first,second], second, native, out notice);
+            Check(notice!=null && adjusted[0].Height==720 && adjusted[1].Height==0,"native height cap "+tab);
             if (tab != 3)
             {
-                var inactive = tab == CaptionTab ? hd with { Speech=new() } : hd with { Fast=true };
-                SharedOptions([first,second], inactive, out smaller);
-                Check(smaller==0,"inactive height "+tab);
+                var inactive = tab == CaptionTab ? native with { Speech=new() } : native with { Fast=true };
+                adjusted = SharedOptions([first,second], second, inactive, out notice);
+                Check(notice==null && adjusted.All(p=>p.Height==0),"inactive height "+tab);
             }
             if (tab == 2)
             {
-                var cropped = SharedOptions([first], hd with { Height=720, Crop="0,0,640,480" }, out smaller);
-                Check(smaller==1 && cropped.Single().Height==0,"cropped height limit");
+                var cropped = SharedOptions([first], first, hd with { Height=720, Crop="0,0,640,480" }, out notice);
+                Check(notice!=null && cropped.Single().Height==0,"cropped height limit");
             }
             CheckFiles([]);
             int before = prompts;
@@ -460,7 +463,7 @@ public partial class MainWindow
         Resolutions.Single(r=>(int)r.Tag==720).IsChecked=true;
         Quality.SelectedIndex=1;
         var originalSmall=EditorOptions(small);
-        mixedSizes=true;
+        expectedNotice="720p 时，1 个";
         start=false;
         share=false;
         await EnqueueVideo(false);
@@ -482,10 +485,11 @@ public partial class MainWindow
             Check((video.Width,video.Height)==(entry.Job.Files.Single()==smallPath?(640,480):(1280,720)),"mixed output size");
         }
         queue.Clear();
+        Nav.SelectedIndex=0;
         Apply(true);
         Check(EditorOptions(small).Height==0 && EditorOptions(first).Height==720,"apply per-file heights");
         Files.SelectedItem=small;
-        await CheckAction(false,"smaller source stays synchronized");
+        await CheckAction(true,"smaller source can be chosen as a new cap");
         prior=prompts;
         start=false;
         await EnqueueVideo(false);
@@ -510,5 +514,75 @@ public partial class MainWindow
         for(int i=0; running && i<600; i++) await Task.Delay(100);
         Check(queue.Count==2 && queue[0].State=="等待中" && queue[1].State=="已完成" &&
             File.Exists(queue[1].Result) && queue[1].Job.Files.Single()==file,"start only checked");
+
+        // An original-size reference caps only explicit sharing, not individual export.
+        queue.Clear();
+        Nav.SelectedIndex=0;
+        Files.SelectedItem=third;
+        ResetPage(this,new());
+        Files.SelectedItem=small;
+        ResetPage(this,new());
+        CheckFiles([first,third,small]);
+        await CheckAction(true,"original height alone can be shared");
+        Quality.SelectedIndex=1;
+        expectedNotice="2 个视频等比缩至 480p";
+        start=false;
+        timer.Start();
+        share=false;
+        await EnqueueVideo(false);
+        Check(queue.Count==3 && queue.All(e=>e.Job.Heights.Single()==0),"individual originals");
+        queue.Clear();
+        share=true;
+        await EnqueueVideo(false);
+        Check(queue.Count==3 && queue.All(e=>e.Job.Quality==18 && e.Job.Heights.Single()==
+            (e.Job.Files.Single()==smallPath?0:480)) && EditorOptions(first).Height==0,"480p original reference "+error);
+        queue.Clear();
+        Apply(true);
+        await CheckAction(false,"480p already applied");
+        Files.SelectedItem=first;
+        Check(SelectedHeight==480 && Quality.SelectedIndex==1,"480p reference saved");
+        prior=prompts;
+        start=true;
+        await EnqueueVideo(true);
+        for(int i=0; running && i<600; i++) await Task.Delay(100);
+        Check(prompts==prior && queue.Count==3 && queue.All(e=>e.State=="已完成"),"480p reference start "+error);
+        foreach(var entry in queue)
+        {
+            var video=(await processor.Inspect(entry.Result)).Video;
+            Check((video.Width,video.Height)==(entry.Job.Files.Single()==smallPath?(640,480):(854,480)),"480p reference output");
+        }
+        queue.Clear();
+        Nav.SelectedIndex=0;
+        var lowPath = (await processor.RunTask(new Job {
+            Files=[first.Path], Output=folder, Mode=Mode.Trim, Crop="0,0,640,360", End=3, Device="cpu"
+        })).Single();
+        await Import([lowPath]);
+        var low=assets.Single(a=>a.Path==lowPath);
+        Files.SelectedItem=first;
+        ResetPage(this,new());
+        CheckFiles([first,small,low]);
+        Files.SelectedItem=small;
+        expectedNotice="1 个视频等比缩至 480p";
+        Apply(true);
+        Check(EditorOptions(first).Height==480 && EditorOptions(low).Height==0,"smaller original preserved");
+        Files.SelectedItem=low;
+        expectedNotice="2 个视频等比缩至 360p";
+        Apply(true);
+        Files.SelectedItem=first;
+        Check(SelectedHeight==360 && Resolutions.Single(b=>b.IsChecked==true).IsVisible,"custom height displayed");
+        Files.SelectedItem=low;
+        Check(SelectedHeight==0 && !Resolutions.Any(r=>(int)r.Tag==360),"no custom preset on reference");
+        Files.SelectedItem=small;
+        Check(SelectedHeight==360,"custom height restored");
+        prior=prompts;
+        await EnqueueVideo(true);
+        for(int i=0; running && i<600; i++) await Task.Delay(100);
+        Check(prompts==prior && queue.Count==3 && queue.All(e=>e.State=="已完成"),"360p start "+error);
+        foreach (var entry in queue)
+        {
+            var video=(await processor.Inspect(entry.Result)).Video;
+            Check((video.Width,video.Height)==(entry.Job.Files.Single()==smallPath?(480,360):(640,360)),"360p reference output");
+        }
+        timer.Stop();
     }
 }
