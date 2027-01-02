@@ -262,6 +262,10 @@ public partial class Processor
                 video = "[combined]";
             }
             var vf = new List<string>();
+            // Resample by presentation timestamp. Output -r can shift frames by two ticks
+            // while leaving audio untouched. Joined/stacked inputs already use fps above.
+            if (!j.Fast && j.Fps > 0 && !join && !mix) vf.Add($"fps={j.Fps}");
+
             bool gpuScale = simple && height > 0 && height != h;
             bool directFrames = simple && (hardware[0] || gpuScale);
             if (!directFrames && !join && !mix && !overlay && hardware[0])
@@ -319,7 +323,6 @@ public partial class Processor
             args.AddRange(["-c:v", enc, "-c:a", j.Fast ? "copy" : "aac", "-map_chapters", "-1"]);
             if (!j.Fast)
             {
-                if (j.Fps > 0) args.AddRange(["-r", j.Fps.ToString()]);
                 // WMA packets in ASF can overlap. Align decoded samples before AAC encoding.
                 if (!join && !audioOnly && !separate)
                     for (int k=0;k<audio.Length;k++)

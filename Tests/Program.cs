@@ -62,6 +62,33 @@ void RejectBeforeQueue(string name, Job job, Source source)
     try { Processor.CheckContainer(job, source); fail++; Console.WriteLine("FAIL " + name); }
     catch (ArgumentException) { Console.WriteLine("PASS " + name); }
 }
+// Duration alone misses a constant picture lag. Decode both streams and compare
+// flash/tone onsets near the start, middle and end of an exact eight-second file.
+var sync = Path.Combine(root, "sync.mp4");
+FF("-f","lavfi","-i","color=black:s=320x180:r=30:d=8,drawbox=color=white:t=fill:enable='lt(mod(t+2,3),0.2)'",
+    "-f","lavfi","-i","aevalsrc='if(lt(mod(t+2,3),0.2),0.4*sin(2*PI*900*t),0)':s=48000:d=8",
+    "-c:v","libx264","-c:a","aac",sync);
+foreach (int fps in new[] { 24, 25 })
+{
+    var output = (await e.RunTask(j with { Files=[sync], Fps=fps })).Single();
+    var pixels = Path.Combine(root, $"flash-{fps}.raw");
+    var tonePath = Path.Combine(root, $"tone-{fps}.pcm");
+    FF("-i",output,"-map","0:v:0","-vf","scale=1:1,format=gray","-fps_mode","passthrough","-f","rawvideo",pixels,
+        "-map","0:a:0","-ac","1","-ar","48000","-f","s16le",tonePath);
+    var frames = File.ReadAllBytes(pixels);
+    var audio = File.ReadAllBytes(tonePath);
+    var info = await e.Inspect(output);
+    bool aligned = info.Video.FrameRate == $"{fps}/1" && frames.Length == 8*fps && Math.Abs(info.Duration-8) < .01;
+    foreach (int second in new[] { 1, 4, 7 })
+    {
+        int flash = Array.FindIndex(frames,(second-1)*fps,b => b > 128);
+        int tone = (second-1)*48000;
+        while (tone*2+1 < audio.Length && Math.Abs((int)BitConverter.ToInt16(audio,tone*2)) < 5000) tone++;
+        aligned &= flash == second*fps && Math.Abs(tone/48000d - second) < .005;
+    }
+    if (!aligned) fail++;
+    Console.WriteLine($"{(aligned ? "PASS" : "FAIL")} sync 30 -> {fps} fps, {frames.Length} frames");
+}
 var input = await e.Inspect(video);
 RejectBeforeQueue("burn-two", j with { Burn = true, External = sub, Subs = "first" }, input);
 RejectBeforeQueue("burn-none", j with { Burn = true }, input);
